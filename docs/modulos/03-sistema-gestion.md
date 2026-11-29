@@ -1484,3 +1484,32 @@ Reemplaza a `norde-caja`, la app aparte con la que la oficina lleva el efectivo.
 - Los usuarios son los del panel: el rol ADMIN / USUARIO de `norde-caja` pasa a ser permisos `cash:*`.
 - El log propio se reemplaza por `audit_log`.
 - Arranca vacío. Cuando salga a producción se importa una copia de la base MySQL de `norde-caja` (issue aparte).
+
+## 16. Servidor MCP (ADR 0057)
+
+El panel expone un servidor MCP en `/api/mcp` para leer y editar datos desde Claude (Claude Code o Claude Desktop) u otro cliente MCP, sin pasar por las pantallas.
+
+### 16.1 Acceso
+
+- Se habilita con `MCP_API_TOKEN` y `MCP_ACTOR_USER_ID` en el `.env` del panel. Sin ellos, el endpoint no existe.
+- El cliente manda el token como `Authorization: Bearer <token>`.
+- Actúa como el usuario configurado: tiene sus permisos y cada cambio aparece en el historial a su nombre. Si el usuario se suspende, el MCP deja de funcionar.
+
+Ejemplo con Claude Code:
+
+```bash
+claude mcp add --transport http norde-gestion https://<panel>/api/mcp --header "Authorization: Bearer <token>"
+```
+
+### 16.2 Qué se puede hacer (primera etapa)
+
+- **Propiedades**: buscar (filtros y código), ficha, historial, alta, ubicación, código, operaciones y precios, estado, características, condiciones comerciales, servicios, descripción, atributos personalizados, etiquetas, captador, propietarios, información interna, publicación, papelera y restaurar. Catálogos: ubicaciones, servicios, etiquetas y atributos.
+- **Emprendimientos**: buscar, ficha, historial, alta, datos generales, ubicación, detalles, estado, amenities, agentes y chances, etiquetas, alta de unidades, papelera y restaurar.
+- **Contactos**: buscador global (también encuentra agentes), buscar, ficha, historial, actividad, duplicados, alta, edición, reasignación, etiquetas, notas, papelera y restaurar.
+
+### 16.3 Reglas
+
+- Cada tool es un caso de uso: mismas validaciones, permisos y auditoría que el panel.
+- Las ediciones de una sección de la ficha la reemplazan entera, como el formulario: el cliente lee la ficha y manda todos los valores.
+- Los montos se mandan como texto en unidades ("150000") y vuelven en centavos.
+- Los listados son paginados en el servidor, como en el panel.

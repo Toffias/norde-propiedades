@@ -15,6 +15,7 @@ src/
 ├── app/                      # Rutas de Next.js (layouts, pages). Delgadas: componen features
 ├── features/<module>/        # Por módulo del core: components/, actions.ts, queries.ts
 ├── app/api/webhooks/         # Endpoints públicos firmados (consultas del formulario web)
+├── app/api/mcp/              # Servidor MCP (ADR 0057): tools = casos de uso, en features/mcp/
 ├── jobs/                     # Suscripciones a eventos del outbox (un caso de uso cada una)
 ├── lib/                      # Utilidades de presentación (formatters, auth de sesión)
 ├── config/env.ts             # Único lugar que lee process.env (más public-env.ts: NEXT_PUBLIC_*, ADR 0049)

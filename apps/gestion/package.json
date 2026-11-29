@@ -20,6 +20,7 @@
     "@fontsource/ibm-plex-sans": "catalog:",
     "@fontsource/space-grotesk": "catalog:",
     "@hookform/resolvers": "catalog:",
+    "@modelcontextprotocol/server": "catalog:",
     "@norde/core": "workspace:*",
     "@norde/infra": "workspace:*",
     "@norde/ui": "workspace:*",

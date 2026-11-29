@@ -12,8 +12,8 @@ import { OPERATION_OPTIONS, PROPERTY_TYPE_OPTIONS } from '../properties/search-p
 
 /**
  * El link "Ver todas las opciones en la web": el listado del sitio con la búsqueda que hizo el
- * agente. Los filtros que el listado no tiene (amenities, ambientes máximos) no se pasan, así que
- * la web puede mostrar alguna opción más. Un valor desconocido se descarta.
+ * agente. Los filtros que el listado no tiene (amenities, apto crédito) no se pasan, así que la web
+ * puede mostrar alguna opción más. Un valor desconocido se descarta.
  */
 export function chatListingHref(search: WebChatListingSearch): string {
   const filters: { -readonly [K in keyof ListingFilters]: ListingFilters[K] } = {
@@ -30,18 +30,28 @@ export function chatListingHref(search: WebChatListingSearch): string {
   if (currency) filters.currency = currency;
   if (isPositive(search.minPrice)) filters.minPrice = search.minPrice;
   if (isPositive(search.maxPrice)) filters.maxPrice = search.maxPrice;
-  if (isPositive(search.minRooms)) filters.rooms = fromMinimum('rooms', search.minRooms);
+  if (isPositive(search.minRooms)) {
+    filters.rooms = withinRange('rooms', search.minRooms, search.maxRooms);
+  }
   if (isPositive(search.minBedrooms)) {
-    filters.bedrooms = fromMinimum('bedrooms', search.minBedrooms);
+    filters.bedrooms = withinRange('bedrooms', search.minBedrooms, null);
   }
   return listingHref(filters);
 }
 
-/** "Desde 2 ambientes" como opciones del listado: 2, 3 y "4 o más". */
-function fromMinimum(facet: 'rooms' | 'bedrooms', minimum: number): number[] {
-  return countOptions(facet).filter(
-    (option) => option >= Math.min(minimum, PUBLIC_COUNT_OPTION_LIMITS[facet]),
-  );
+/**
+ * Las opciones del listado que cubren el rango: "2 ambientes" es solo 2, "desde 2" es 2, 3 y "4 o
+ * más", y "de 2 a 3" es 2 y 3. Un máximo menor que el mínimo se ignora.
+ */
+function withinRange(
+  facet: 'rooms' | 'bedrooms',
+  minimum: number,
+  maximum: number | null,
+): number[] {
+  const limit = PUBLIC_COUNT_OPTION_LIMITS[facet];
+  const from = Math.min(minimum, limit);
+  const to = maximum !== null && maximum >= minimum ? Math.min(maximum, limit) : limit;
+  return countOptions(facet).filter((option) => option >= from && option <= to);
 }
 
 function isPositive(value: number | null): value is number {

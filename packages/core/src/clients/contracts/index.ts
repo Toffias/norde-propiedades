@@ -19,6 +19,7 @@ export const OpportunitySearchSchema = z.object({
   minRooms: z.int().min(0).max(50).optional(),
   maxRooms: z.int().min(0).max(50).optional(),
   minBedrooms: z.int().min(0).max(50).optional(),
+  creditEligible: z.boolean().optional(),
   amenities: z.array(z.string().trim().min(1).max(40)).max(10).optional(),
 });
 

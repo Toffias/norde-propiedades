@@ -48,6 +48,7 @@ describe('buildWebChatReply', () => {
 
     const reply = buildWebChatReply(text, {
       photo: undefined,
+      language: 'es',
       buttons: undefined,
       shownProperties: new Map([[property.id, property]]),
       searchResult: undefined,
@@ -61,6 +62,7 @@ describe('buildWebChatReply', () => {
   it('carries the search of the turn, in units, for the link to the site listing', () => {
     const reply = buildWebChatReply('Encontré 14 opciones.', {
       photo: undefined,
+      language: 'es',
       buttons: undefined,
       shownProperties: new Map(),
       searchResult: {
@@ -85,6 +87,7 @@ describe('buildWebChatReply', () => {
       minPrice: null,
       maxPrice: 200_000,
       minRooms: 2,
+      maxRooms: null,
       minBedrooms: null,
       total: 14,
     });
@@ -93,11 +96,44 @@ describe('buildWebChatReply', () => {
   it('does not link the listing when the search found nothing', () => {
     const reply = buildWebChatReply('No encontré nada.', {
       photo: undefined,
+      language: 'es',
       buttons: undefined,
       shownProperties: new Map(),
       searchResult: { search: { operation: 'sale' }, total: 0 },
     });
 
     expect(reply.view.listing).toBeNull();
+  });
+
+  it('skips the listing when the cards already show everything it found', () => {
+    const property = shown('depto-en-mataderos-p-01');
+    const reply = buildWebChatReply(`Es [este depto](${property.url}).`, {
+      photo: undefined,
+      language: 'es',
+      buttons: undefined,
+      shownProperties: new Map([[property.id, property]]),
+      searchResult: { search: { operation: 'rent', location: 'Cosquín' }, total: 1 },
+    });
+
+    expect(reply.view.cards).toHaveLength(1);
+    expect(reply.view.listing).toBeNull();
+  });
+
+  it('translates the fixed card labels when the reply is in English', () => {
+    const property = { ...shown('depto-p-03'), operation: 'Alquiler', price: 'Consultar precio' };
+    const reply = buildWebChatReply(`Here it is: [flat](${property.url}).`, {
+      photo: undefined,
+      language: 'en',
+      buttons: undefined,
+      shownProperties: new Map([[property.id, property]]),
+      searchResult: undefined,
+    });
+
+    expect(reply.view.language).toBe('en');
+    expect(reply.view.cards[0]).toMatchObject({
+      operation: 'Rent',
+      price: 'Price on request',
+      title: property.title,
+    });
   });
 });

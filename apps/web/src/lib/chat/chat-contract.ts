@@ -8,6 +8,12 @@ export const ChatMessageInputSchema = z.object({
   /** Lo genera el navegador: un reintento con el mismo ID no se responde dos veces. */
   messageId: z.uuid(),
   text: z.string().trim().min(1).max(CHAT_MAX_CHARS),
+  /** La ficha abierta cuando escribió: el agente sabe a cuál se refiere con "este depto". */
+  propertySlug: z
+    .string()
+    .regex(/^[a-z0-9-]+$/)
+    .max(200)
+    .optional(),
 });
 
 export type ChatMessageInput = z.infer<typeof ChatMessageInputSchema>;
@@ -33,6 +39,8 @@ export interface ChatPropertyCard {
 export interface ChatReply {
   /** Markdown liviano: negrita, listas y links. */
   readonly text: string;
+  /** Idioma de los textos fijos que acompañan la respuesta (tarjetas, link al listado). */
+  readonly language: 'es' | 'en';
   readonly photoUrl: string | null;
   readonly cards: readonly ChatPropertyCard[];
   /** "Ver todas las opciones en la web": el listado con la búsqueda del agente, si buscó. */

@@ -31,11 +31,17 @@ const Parameters = z.object({
   maxRooms: z.int().min(0).max(20).nullable(),
   minBedrooms: z.int().min(0).max(20).nullable().describe('Dormitorios mínimos'),
   minSurface: z.number().nonnegative().nullable().describe('Superficie total mínima en m²'),
+  creditEligible: z
+    .boolean()
+    .nullable()
+    .describe(
+      'true si el cliente necesita que sea apta crédito (hipotecario). null si no lo pidió',
+    ),
   amenities: z
     .array(z.string().max(40))
     .max(10)
     .nullable()
-    .describe('Ej. ["cochera", "pileta", "apto mascotas", "balcón"]'),
+    .describe('Ej. ["cochera", "pileta", "apto mascotas", "balcón"]. Apto crédito no va acá'),
   page: z.int().min(1).max(50).nullable().describe('Página de resultados, empieza en 1'),
 });
 
@@ -58,6 +64,7 @@ export function searchPropertiesTool(deps: AssistantToolDeps) {
         minRooms: orUndefined(args.minRooms),
         maxRooms: orUndefined(args.maxRooms),
         minBedrooms: orUndefined(args.minBedrooms),
+        ...(args.creditEligible === true ? { creditEligible: true } : {}),
         amenities: orUndefined(args.amenities),
       };
 
@@ -74,6 +81,7 @@ export function searchPropertiesTool(deps: AssistantToolDeps) {
           maxRooms: orUndefined(args.maxRooms),
           minBedrooms: orUndefined(args.minBedrooms),
           minSurfaceM2: orUndefined(args.minSurface),
+          ...(args.creditEligible === true ? { creditEligible: true } : {}),
           amenities: orUndefined(args.amenities),
           page: args.page ?? 1,
           pageSize: 3,

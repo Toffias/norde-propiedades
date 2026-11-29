@@ -41,6 +41,7 @@ export interface OpportunitySearch {
   readonly minRooms?: number | undefined;
   readonly maxRooms?: number | undefined;
   readonly minBedrooms?: number | undefined;
+  readonly creditEligible?: boolean | undefined;
   readonly amenities?: readonly string[] | undefined;
 }
 

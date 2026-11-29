@@ -13,6 +13,7 @@ import { PROMPT_VERSION } from '../../assistant/instructions/build-instructions'
 import { keepAllowedLinks } from '../../assistant/link-policy';
 import { mergeRecentProperties, parseRecentProperties } from '../../assistant/recent-properties';
 import { toolCallsForLog } from '../../assistant/tool-call-log';
+import { propertyUrl } from '../../assistant/property-presenter';
 import { createTurnContext } from '../../assistant/turn-context';
 import type { DailyBudget } from '../shared/daily-budget';
 import type { FailureBreaker } from '../shared/failure-breaker';
@@ -31,6 +32,8 @@ export interface WebChatInbound {
   readonly sessionId: string;
   readonly messageId: string;
   readonly text: string;
+  /** Slug de la ficha del sitio abierta cuando escribió, si estaba en una. */
+  readonly propertySlug?: string | undefined;
 }
 
 export type WebChatTurnResult =
@@ -105,7 +108,7 @@ export class WebChatTurnHandler {
         if (plan.notice === 'contact_limit') return { kind: 'busy' };
         return this.reply(conversation, plainReply(UNSUPPORTED_TEXT), log);
       case 'agent':
-        return this.replyWithAgent(conversation, plan.userText, log);
+        return this.replyWithAgent(conversation, plan.userText, log, inbound.propertySlug);
     }
   }
 
@@ -113,6 +116,7 @@ export class WebChatTurnHandler {
     conversation: ReceiveInboundMessagesOutput,
     userText: string,
     log: Logger,
+    propertySlug: string | undefined,
   ): Promise<WebChatTurnResult> {
     const { deps } = this;
     if (deps.breaker.isOpen()) {
@@ -137,6 +141,8 @@ export class WebChatTurnHandler {
       knownClient: conversation.clientId !== undefined,
       freshMemory: conversation.agentMemory.length === 0,
       memoryResetAfterHours: conversation.memoryReset ? deps.memoryResetAfterHours : undefined,
+      viewingPropertyUrl:
+        propertySlug === undefined ? undefined : propertyUrl(deps.siteUrl, propertySlug),
     });
 
     const turn = await deps.assistant.run({

@@ -22,6 +22,12 @@ const BodySchema = z.object({
   sessionId: z.uuid(),
   messageId: z.uuid(),
   text: z.string().trim().min(1).max(MAX_TEXT_CHARS),
+  /** La ficha abierta en el sitio. Un web anterior no lo manda. */
+  propertySlug: z
+    .string()
+    .regex(/^[a-z0-9-]+$/)
+    .max(200)
+    .optional(),
 });
 
 /**

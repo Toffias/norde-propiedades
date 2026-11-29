@@ -60,6 +60,11 @@ export interface CustomerTurnContext {
    * estas horas y pide que le vuelvan a contar qué busca.
    */
   readonly memoryReset: { readonly afterHours: number } | undefined;
+  /**
+   * La ficha del sitio desde la que escribe el visitante (chat del sitio), como link absoluto: si
+   * dice "este depto", es esa.
+   */
+  readonly viewingPropertyUrl: string | undefined;
   /** Propiedades que el agente vio o mostró en este turno. */
   readonly shownProperties: Map<string, ShownProperty>;
   /** Última búsqueda, para guardarla en la conversación y en la oportunidad. */
@@ -68,6 +73,8 @@ export interface CustomerTurnContext {
   searchResult: { readonly search: ContactSearch; readonly total: number } | undefined;
   /** Foto pedida: se envía como imagen con el texto final de epígrafe. */
   photo: { readonly url: string; readonly propertyId: string } | undefined;
+  /** Idioma de la respuesta, para los textos fijos del canal (tarjetas y botones del sitio). */
+  language: 'es' | 'en';
   /** Opciones cerradas para responder con botones. */
   buttons: readonly { readonly id: string; readonly title: string }[] | undefined;
   /**
@@ -94,6 +101,7 @@ export function createTurnContext(input: {
   readonly freshMemory?: boolean;
   /** Horas de inactividad tras las que se borró la memoria, si se borró en este turno. */
   readonly memoryResetAfterHours?: number | undefined;
+  readonly viewingPropertyUrl?: string | undefined;
 }): CustomerTurnContext {
   const memoryReset =
     input.memoryResetAfterHours === undefined
@@ -111,10 +119,12 @@ export function createTurnContext(input: {
     recentProperties: memoryReset ? [] : (input.recentProperties ?? []),
     unavailableProperties: new Map(),
     memoryReset,
+    viewingPropertyUrl: input.viewingPropertyUrl,
     shownProperties: new Map(),
     lastSearch: input.previousSearch,
     searchResult: undefined,
     photo: undefined,
+    language: 'es',
     buttons: undefined,
     registration: undefined,
     registering: false,

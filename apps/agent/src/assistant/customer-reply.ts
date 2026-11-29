@@ -18,6 +18,11 @@ export const CustomerReplySchema = z.object({
     .describe(
       `Hasta ${MAX_BUTTONS} botones de respuesta rápida, de hasta ${BUTTON_TITLE_LIMIT} caracteres, para preguntas cerradas (ej. "Comprar" / "Alquilar"). Vacío si no hace falta. Tu texto es la pregunta: no repitas las opciones en él`,
     ),
+  language: z
+    .enum(['es', 'en'])
+    .describe(
+      'Idioma de tu respuesta: "en" si le respondés en inglés; "es" en cualquier otro caso. Con él se traducen los botones fijos y las tarjetas del chat del sitio',
+    ),
   photoPropertyId: z
     .string()
     .nullable()
@@ -28,6 +33,11 @@ export const CustomerReplySchema = z.object({
 
 export type CustomerReply = z.infer<typeof CustomerReplySchema>;
 
+/** Al leerla, una respuesta sin idioma (memoria o pruebas anteriores) va en español. */
+const ParsedReplySchema = CustomerReplySchema.extend({
+  language: CustomerReplySchema.shape.language.catch('es'),
+});
+
 /**
  * Pasa la respuesta del modelo al turno: devuelve el texto y completa los botones y la foto, que
  * el canal usa para armar **un** mensaje. Una foto que no existe o no se puede mandar se ignora.
@@ -37,7 +47,7 @@ export async function applyCustomerReply(
   context: CustomerTurnContext,
   deps: Pick<AssistantToolDeps, 'actor' | 'siteUrl' | 'getPropertyDetail'>,
 ): Promise<string | undefined> {
-  const parsed = CustomerReplySchema.safeParse(output);
+  const parsed = ParsedReplySchema.safeParse(output);
   if (!parsed.success) return undefined;
   const reply = parsed.data;
 
@@ -48,6 +58,8 @@ export async function applyCustomerReply(
   if (buttons.length > 0) {
     context.buttons = buttons.map((title, i) => ({ id: `opt_${i + 1}`, title }));
   }
+
+  context.language = reply.language;
 
   if (reply.photoPropertyId) {
     const photo = await coverPhoto(reply.photoPropertyId, deps);

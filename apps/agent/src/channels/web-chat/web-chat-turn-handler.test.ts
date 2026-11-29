@@ -46,6 +46,7 @@ const reply = (text: string, extras: { buttons?: string[]; photoPropertyId?: str
     JSON.stringify({
       text,
       buttons: extras.buttons ?? [],
+      language: 'es',
       photoPropertyId: extras.photoPropertyId ?? null,
     }),
   );
@@ -84,6 +85,7 @@ const NO_FILTERS = {
   maxRooms: null,
   minBedrooms: null,
   minSurface: null,
+  creditEligible: null,
   amenities: null,
   page: null,
 };
@@ -202,6 +204,7 @@ describe('WebChatTurnHandler', () => {
     expect(result).toEqual({
       kind: 'reply',
       reply: {
+        language: 'es',
         text: 'Encontré 1 opción:\n1. **[2 ambientes en Palermo](https://norde.com.ar/propiedades/2-ambientes-palermo)**',
         photoUrl: null,
         cards: [
@@ -218,17 +221,8 @@ describe('WebChatTurnHandler', () => {
             surfaceM2: 48,
           },
         ],
-        listing: {
-          operation: 'rent',
-          propertyType: null,
-          location: 'Palermo',
-          currency: null,
-          minPrice: null,
-          maxPrice: null,
-          minRooms: null,
-          minBedrooms: null,
-          total: 1,
-        },
+        // La única que encontró ya está en la tarjeta: el link al listado no suma.
+        listing: null,
         buttons: [],
       },
     });
@@ -277,6 +271,7 @@ describe('WebChatTurnHandler', () => {
       kind: 'reply',
       reply: {
         text: 'Así es el living.',
+        language: 'es',
         photoUrl: COVER_URL,
         cards: [],
         listing: null,
@@ -412,7 +407,14 @@ describe('WebChatTurnHandler', () => {
 
     expect(first).toEqual({
       kind: 'reply',
-      reply: { text: FALLBACK_TEXT, photoUrl: null, cards: [], listing: null, buttons: [] },
+      reply: {
+        text: FALLBACK_TEXT,
+        language: 'es',
+        photoUrl: null,
+        cards: [],
+        listing: null,
+        buttons: [],
+      },
     });
     expect(second).toEqual({ kind: 'unavailable' });
     expect(third).toEqual({ kind: 'unavailable' });

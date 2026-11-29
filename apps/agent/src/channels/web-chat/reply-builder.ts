@@ -28,6 +28,7 @@ export interface WebChatListingSearch {
   readonly minPrice: number | null;
   readonly maxPrice: number | null;
   readonly minRooms: number | null;
+  readonly maxRooms: number | null;
   readonly minBedrooms: number | null;
   /** Cuántas propiedades encontró la búsqueda. */
   readonly total: number;
@@ -36,6 +37,8 @@ export interface WebChatListingSearch {
 /** Lo que dibuja el widget del sitio: el texto (markdown liviano), una foto, tarjetas y botones. */
 export interface WebChatReplyView {
   readonly text: string;
+  /** Idioma de los textos fijos del widget (tarjetas, "Ver todas las opciones"). */
+  readonly language: 'es' | 'en';
   readonly photoUrl: string | null;
   readonly cards: readonly WebChatPropertyCard[];
   /** Solo si el agente buscó en este turno y encontró algo. */
@@ -55,15 +58,26 @@ export interface WebChatReply {
  */
 export function buildWebChatReply(
   finalText: string | undefined,
-  context: Pick<CustomerTurnContext, 'photo' | 'buttons' | 'shownProperties' | 'searchResult'>,
+  context: Pick<
+    CustomerTurnContext,
+    'photo' | 'buttons' | 'shownProperties' | 'searchResult' | 'language'
+  >,
 ): WebChatReply {
   const text = (finalText ?? '').trim().slice(0, TEXT_LIMIT) || FALLBACK_TEXT;
   const buttons = context.buttons ?? [];
+  const cards = mentionedProperties(text, [...context.shownProperties.values()]).map((card) =>
+    localizedCard(card, context.language),
+  );
+  // Si las tarjetas ya muestran todo lo encontrado (una propiedad buscada por su calle), el link
+  // al listado no suma nada.
+  const listing =
+    cards.length >= (context.searchResult?.total ?? 0) ? null : listingSearch(context.searchResult);
   const view = {
     text,
+    language: context.language,
     photoUrl: context.photo?.url ?? null,
-    cards: mentionedProperties(text, [...context.shownProperties.values()]),
-    listing: listingSearch(context.searchResult),
+    cards,
+    listing,
     buttons,
   };
 
@@ -87,8 +101,25 @@ export function buildWebChatReply(
 /** Respuesta de texto fijo (aviso o error), sin foto ni botones. */
 export function plainReply(text: string): WebChatReply {
   return {
-    view: { text, photoUrl: null, cards: [], listing: null, buttons: [] },
+    view: { text, language: 'es', photoUrl: null, cards: [], listing: null, buttons: [] },
     stored: { type: 'text', text },
+  };
+}
+
+const ENGLISH_LABELS: Readonly<Record<string, string>> = {
+  Venta: 'Sale',
+  Alquiler: 'Rent',
+  'Alquiler temporario': 'Temporary rent',
+  'Consultar precio': 'Price on request',
+};
+
+/** La operación y "Consultar precio" en el idioma de la respuesta. El título va como se publicó. */
+function localizedCard(card: WebChatPropertyCard, language: 'es' | 'en'): WebChatPropertyCard {
+  if (language === 'es') return card;
+  return {
+    ...card,
+    operation: ENGLISH_LABELS[card.operation] ?? card.operation,
+    price: ENGLISH_LABELS[card.price] ?? card.price,
   };
 }
 
@@ -130,6 +161,7 @@ function listingSearch(result: CustomerTurnContext['searchResult']): WebChatList
     minPrice: toUnits(search.minPriceCents),
     maxPrice: toUnits(search.maxPriceCents),
     minRooms: search.minRooms ?? null,
+    maxRooms: search.maxRooms ?? null,
     minBedrooms: search.minBedrooms ?? null,
     total: result.total,
   };

@@ -20,6 +20,8 @@ const ChatEntrySchema = z.object({
   id: z.string().min(1).max(64),
   role: z.enum(['visitor', 'assistant']),
   text: z.string().max(5000),
+  // Los mensajes guardados antes del idioma no tienen el campo.
+  language: z.enum(['es', 'en']).default('es'),
   photoUrl: z.string().max(500).nullable(),
   // Los mensajes guardados antes de las tarjetas no tienen el campo.
   cards: z.array(ChatPropertyCardSchema).max(10).default([]),

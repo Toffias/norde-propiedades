@@ -11,11 +11,13 @@ import {
 } from 'lucide-react';
 import { WhatsAppIcon } from '@norde/ui/components/whatsapp-icon';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 
 import { SkeletonImage } from '../layout/skeleton-image';
 import { CHAT_MAX_CHARS, type ChatReply } from '../../lib/chat/chat-contract';
 import { internalPath } from '../../lib/chat/markdown';
+import { openPropertySlug } from '../../lib/chat/open-property';
 import { resetChatSession, sendChatMessage } from '../../lib/chat/send-chat-message';
 import {
   isTranscriptInactive,
@@ -77,6 +79,7 @@ function assistantEntry(reply: ChatReply): ChatEntry {
     id: crypto.randomUUID(),
     role: 'assistant',
     text: reply.text,
+    language: reply.language,
     photoUrl: reply.photoUrl,
     cards: [...reply.cards],
     listingUrl: reply.listingUrl,
@@ -91,6 +94,7 @@ function errorEntry(message: string, busy = false): ChatEntry {
     id: crypto.randomUUID(),
     role: 'assistant',
     text: message,
+    language: 'es',
     photoUrl: null,
     cards: [],
     listingUrl: null,
@@ -138,6 +142,7 @@ export function ChatWidget({
   readonly idleResetMs: number;
 }) {
   const [phase, setPhase] = useState<Phase>('closed');
+  const pathname = usePathname();
   const [expanded, setExpanded] = useState(false);
   /** El visitante eligió el tamaño: el chat deja de agrandarse solo. */
   const [sizeChosen, setSizeChosen] = useState(false);
@@ -251,6 +256,7 @@ export function ChatWidget({
         id: messageId,
         role: 'visitor',
         text: trimmed,
+        language: 'es',
         photoUrl: null,
         cards: [],
         listingUrl: null,
@@ -263,7 +269,12 @@ export function ChatWidget({
     saveDraft('');
     setPending(true);
     try {
-      const result = await sendChatMessage({ messageId, text: trimmed });
+      const propertySlug = openPropertySlug(pathname);
+      const result = await sendChatMessage({
+        messageId,
+        text: trimmed,
+        ...(propertySlug && { propertySlug }),
+      });
       if (result.status === 'error') {
         setEntries((current) => [...current, errorEntry(result.message, result.busy === true)]);
         restoreDraft(trimmed);
@@ -445,10 +456,21 @@ export function ChatWidget({
                       </div>
                       {entry.busy && <BusyActions onInternalNavigation={onInternalNavigation} />}
                       {entry.cards.length > 0 && (
-                        <ul aria-label="Propiedades sugeridas" className="space-y-2">
+                        <ul
+                          aria-label={
+                            entry.language === 'en'
+                              ? 'Suggested properties'
+                              : 'Propiedades sugeridas'
+                          }
+                          className="space-y-2"
+                        >
                           {entry.cards.map((card) => (
                             <li key={card.id}>
-                              <ChatPropertyCard card={card} siteUrl={siteUrl} />
+                              <ChatPropertyCard
+                                card={card}
+                                siteUrl={siteUrl}
+                                language={entry.language}
+                              />
                             </li>
                           ))}
                         </ul>
@@ -460,9 +482,15 @@ export function ChatWidget({
                           rel="noopener noreferrer"
                           className="border-primary/40 text-primary hover:bg-primary/10 focus-visible:ring-ring/50 flex w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed px-3 py-2.5 text-sm font-bold transition-colors outline-none focus-visible:ring-[3px]"
                         >
-                          Ver todas las opciones en la web
+                          {entry.language === 'en'
+                            ? 'See all the options on the website'
+                            : 'Ver todas las opciones en la web'}
                           <ExternalLink aria-hidden className="size-4" />
-                          <span className="sr-only"> (se abre en otra pestaña)</span>
+                          <span className="sr-only">
+                            {entry.language === 'en'
+                              ? ' (opens in a new tab)'
+                              : ' (se abre en otra pestaña)'}
+                          </span>
                         </a>
                       )}
                     </div>

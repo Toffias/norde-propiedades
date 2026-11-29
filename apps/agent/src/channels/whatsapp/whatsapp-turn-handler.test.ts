@@ -55,6 +55,7 @@ const reply = (text: string, extras: { buttons?: string[]; photoPropertyId?: str
     JSON.stringify({
       text,
       buttons: extras.buttons ?? [],
+      language: 'es',
       photoPropertyId: extras.photoPropertyId ?? null,
     }),
   );
@@ -94,6 +95,7 @@ const NO_FILTERS = {
   maxRooms: null,
   minBedrooms: null,
   minSurface: null,
+  creditEligible: null,
   amenities: null,
   page: null,
 };

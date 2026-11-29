@@ -33,11 +33,13 @@ const listing = {
   minPrice: null,
   maxPrice: null,
   minRooms: 2,
+  maxRooms: null,
   minBedrooms: null,
   total: 9,
 };
 const reply = {
   text: '¡Hola! Tengo estas opciones.',
+  language: 'en',
   photoUrl: null,
   cards: [card],
   listing,
@@ -82,7 +84,14 @@ describe('WebChatClient', () => {
     });
     expect(await client.send(message)).toEqual({
       kind: 'reply',
-      reply: { text: 'Hola', photoUrl: null, cards: [], listing: null, buttons: [] },
+      reply: {
+        text: 'Hola',
+        language: 'es',
+        photoUrl: null,
+        cards: [],
+        listing: null,
+        buttons: [],
+      },
     });
   });
 

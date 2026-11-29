@@ -34,6 +34,21 @@ describe('buildInstructions', () => {
     expect(instructions).not.toContain('- WhatsApp:');
   });
 
+  it('tells the agent which listing the visitor is looking at, only if there is one', () => {
+    const url = 'https://norde.com.ar/propiedades/departamento-en-liniers-nap11928018';
+    const viewing = buildInstructions(
+      createTurnContext({ ...base, channel: 'web_chat', viewingPropertyUrl: url }),
+      contact,
+    );
+    const elsewhere = buildInstructions(
+      createTurnContext({ ...base, channel: 'web_chat' }),
+      contact,
+    );
+
+    expect(viewing).toContain(`te escribe desde la ficha ${url}`);
+    expect(elsewhere).not.toContain('te escribe desde la ficha');
+  });
+
   it('marks the seen properties that can no longer be offered', () => {
     const context = createTurnContext({ ...base, recentProperties: seen });
     context.unavailableProperties.set('p1', 'reserved');

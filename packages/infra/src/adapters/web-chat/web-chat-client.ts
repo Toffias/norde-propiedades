@@ -9,6 +9,8 @@ export interface WebChatMessage {
   /** Lo genera el navegador por mensaje: un reintento con el mismo ID no se responde dos veces. */
   readonly messageId: string;
   readonly text: string;
+  /** Slug de la ficha del sitio abierta cuando escribió, si estaba en una. */
+  readonly propertySlug?: string | undefined;
 }
 
 const HttpUrlSchema = z.url({ protocol: /^https?$/ });
@@ -38,6 +40,8 @@ const WebChatListingSearchSchema = z.object({
   minPrice: z.number().nullable(),
   maxPrice: z.number().nullable(),
   minRooms: z.number().nullable(),
+  // Un agente anterior no lo manda.
+  maxRooms: z.number().nullable().default(null),
   minBedrooms: z.number().nullable(),
   total: z.int().nonnegative(),
 });
@@ -46,6 +50,8 @@ export type WebChatListingSearch = z.infer<typeof WebChatListingSearchSchema>;
 
 const WebChatReplySchema = z.object({
   text: z.string(),
+  // Un agente anterior no lo manda.
+  language: z.enum(['es', 'en']).default('es'),
   photoUrl: HttpUrlSchema.nullable(),
   // Un agente anterior a las tarjetas no manda el campo.
   cards: z.array(WebChatPropertyCardSchema).max(10).default([]),

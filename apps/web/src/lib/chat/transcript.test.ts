@@ -37,6 +37,7 @@ const entry: ChatEntry = {
   id: 'a1',
   role: 'assistant',
   text: 'Mirá esta opción',
+  language: 'en',
   photoUrl: null,
   cards: [
     {
@@ -65,10 +66,18 @@ describe('transcript', () => {
   });
 
   it('reads entries saved before the cards existed', () => {
-    const { cards: _cards, listingUrl: _listingUrl, busy: _busy, ...older } = entry;
+    const {
+      cards: _cards,
+      listingUrl: _listingUrl,
+      busy: _busy,
+      language: _language,
+      ...older
+    } = entry;
     store.set('norde-chat:v1', JSON.stringify([older]));
 
-    expect(loadTranscript()).toEqual([{ ...entry, cards: [], listingUrl: null, busy: false }]);
+    expect(loadTranscript()).toEqual([
+      { ...entry, language: 'es', cards: [], listingUrl: null, busy: false },
+    ]);
   });
 
   it('starts empty when the stored value is not valid', () => {

@@ -95,6 +95,8 @@ export function presentSummary(property: PropertySummary, siteUrl: string) {
     neighborhood: property.neighborhood,
     city: property.city,
     amenities: property.amenities,
+    // Solo si es apta: en cada búsqueda son tokens.
+    ...(property.creditEligible ? { creditEligible: true } : {}),
     url: propertyUrl(siteUrl, property.slug),
     hasPhotos: property.photoCount > 0,
   };
@@ -147,6 +149,8 @@ export function presentDetail(property: PropertyDetail, siteUrl: string) {
     ...presentSummary(property, siteUrl),
     petsAllowed: petsAnswer(property.amenities),
     description: property.description,
+    // Lo que dice Características: si la descripción dice otra cosa, se muestran los dos.
+    ageYears: property.ageYears,
     address: property.address ?? 'A confirmar con el asesor',
     photos: property.photoCount,
   };

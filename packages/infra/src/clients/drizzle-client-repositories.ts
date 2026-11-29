@@ -73,6 +73,7 @@ const SearchSchema = z
     minRooms: z.number(),
     maxRooms: z.number(),
     minBedrooms: z.number(),
+    creditEligible: z.boolean(),
     amenities: z.array(z.string()),
   })
   .partial();

@@ -261,7 +261,14 @@ describe('Web chat endpoint', () => {
   });
 
   it('answers with the reply of the turn', async () => {
-    const reply = { text: '¡Hola!', photoUrl: null, cards: [], listing: null, buttons: [] };
+    const reply = {
+      text: '¡Hola!',
+      language: 'es' as const,
+      photoUrl: null,
+      cards: [],
+      listing: null,
+      buttons: [],
+    };
     result = { kind: 'reply', reply };
 
     const response = await post(JSON.stringify(message));

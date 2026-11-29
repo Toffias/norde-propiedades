@@ -31,6 +31,7 @@ import {
   isNull,
   lte,
   ne,
+  not,
   or,
   sql,
   type SQL,
@@ -251,6 +252,21 @@ export class DrizzlePropertySearchQuery implements PropertySearchQuery {
     return record;
   }
 
+  /** Apta crédito: el dato marcado o, si vienen los términos, el título que lo publica. */
+  private creditEligibility(c: PropertyFilterCriteria): SQL | undefined {
+    if (c.creditEligible === undefined) return undefined;
+    const marked = eq(properties.creditEligible, c.creditEligible);
+    const title = c.creditEligibleTitle;
+    if (!c.creditEligible || title === undefined || title.mentions.length === 0) return marked;
+    // `search_text` (título, dirección y zona) ya está en minúsculas y sin acentos, con índice
+    // trigram. Los términos no aparecen en una dirección ni en un barrio.
+    const has = (term: string) => sql`${properties.searchText} like ${`%${escapeLike(term)}%`}`;
+    return or(
+      marked,
+      and(or(...title.mentions.map(has)), ...title.denials.map((term) => not(has(term)))),
+    );
+  }
+
   private filters(c: PropertyFilterCriteria): (SQL | undefined)[] {
     const location = c.location === undefined ? [] : this.locationWords(c.location);
     // La dirección que se publica (`publicAddress`): con la exacta oculta, buscar una calle o una
@@ -281,7 +297,7 @@ export class DrizzlePropertySearchQuery implements PropertySearchQuery {
       c.age === undefined ? undefined : withinAge(c.age),
       c.furnished === true ? eq(properties.isFurnished, true) : undefined,
       c.withParking === true ? sql`${properties.parkingSpaces} > 0` : undefined,
-      c.creditEligible === undefined ? undefined : eq(properties.creditEligible, c.creditEligible),
+      this.creditEligibility(c),
       c.featuredOnly === true ? eq(properties.featured, true) : undefined,
       c.excludePropertyId === undefined ? undefined : ne(properties.id, c.excludePropertyId),
       // Las unidades de la ficha de un emprendimiento, por `properties_development_idx`.

@@ -214,3 +214,24 @@ describe('GetPublicSearchFacets', () => {
     expect(unwrapErr(result)).toEqual({ type: 'Forbidden' });
   });
 });
+
+describe('SearchProperties credit filter', () => {
+  it('finds properties marked as credit eligible or whose title publishes it', async () => {
+    const properties = new InMemoryPropertySearchQuery([
+      aPropertyRecord({ title: 'Marcada', creditEligible: true }),
+      aPropertyRecord({ title: 'PH • PARQUE AVELLANEDA • APTO CRÉDITO' }),
+      aPropertyRecord({ title: 'PH • NO APTO CRÉDITO' }),
+      aPropertyRecord({ title: 'PH sin mención' }),
+    ]);
+
+    const page = unwrap(
+      await new SearchProperties({ properties }).execute({ creditEligible: true }, reader),
+    );
+
+    expect(page.items.map((i) => i.title).sort()).toEqual([
+      'Marcada',
+      'PH • PARQUE AVELLANEDA • APTO CRÉDITO',
+    ]);
+    expect(page.items.every((i) => i.creditEligible)).toBe(true);
+  });
+});

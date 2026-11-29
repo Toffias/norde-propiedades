@@ -18,6 +18,7 @@ import {
   publicCoordinates,
   publicPrice,
 } from '../domain/public-listing';
+import { isCreditEligible } from '../domain/credit-eligibility';
 import { showsReservedCover } from '../domain/reserved-cover';
 
 import type {
@@ -115,6 +116,7 @@ export function toPropertySummary(
     neighborhood: record.neighborhood,
     city: record.city,
     amenities: record.features.filter((f) => f.kind === 'amenity').map((f) => f.name),
+    creditEligible: isCreditEligible(record),
     cover: photos[0] ?? null,
     photoCount: photos.length,
     isReserved: showsReservedCover(record.status),
@@ -139,7 +141,6 @@ export function toPropertyDetail(record: PropertyRecord): PropertyDetail | undef
     frontM: record.frontM,
     depthM: record.depthM,
     isFurnished: record.isFurnished,
-    creditEligible: record.creditEligible,
     professionalUse: record.professionalUse,
     features: record.features,
     photos: publicImages(record.media, 'photo', record.status),

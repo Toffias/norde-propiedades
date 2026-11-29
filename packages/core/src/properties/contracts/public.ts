@@ -330,6 +330,8 @@ export interface PropertySummary {
   readonly city: string;
   /** Nombres de los amenities (los servicios y ambientes van en la ficha). */
   readonly amenities: readonly string[];
+  /** Apta crédito: con el dato marcado o porque el título lo publica. */
+  readonly creditEligible: boolean;
   readonly cover: PublicImage | null;
   readonly photoCount: number;
   /** Reservada: la web la sigue mostrando, con la portada "Reservado". */
@@ -383,7 +385,6 @@ export interface PropertyDetail extends PropertySummary {
   readonly frontM: number | null;
   readonly depthM: number | null;
   readonly isFurnished: boolean;
-  readonly creditEligible: boolean;
   readonly professionalUse: boolean;
   readonly features: readonly PublicFeature[];
   readonly photos: readonly PublicImage[];

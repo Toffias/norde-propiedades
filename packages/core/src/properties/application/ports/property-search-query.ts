@@ -129,7 +129,14 @@ export interface PropertySearchCriteria {
   readonly amenities?: readonly string[] | undefined;
   /** Tiene que tener todas. */
   readonly featureIds?: readonly string[] | undefined;
+  /** `true`: con el dato marcado o, si viene `creditEligibleTitle`, con el título que lo publica. */
   readonly creditEligible?: boolean | undefined;
+  /**
+   * El título (en minúsculas y sin acentos) tiene alguna de `mentions` y ninguna de `denials`
+   * ("no apto crédito").
+   */
+  readonly creditEligibleTitle?:
+    { readonly mentions: readonly string[]; readonly denials: readonly string[] } | undefined;
   readonly featuredOnly?: boolean | undefined;
   readonly excludePropertyId?: string | undefined;
   /** Solo las unidades de este emprendimiento. */

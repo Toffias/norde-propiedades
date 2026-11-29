@@ -373,6 +373,23 @@ describe('DrizzlePropertySearchQuery', () => {
     expect(await titles({ minSurfaceM2: 25, maxRooms: 1 })).toEqual(['Mono']);
   });
 
+  it('matches credit eligibility by the data or by a title that publishes it', async () => {
+    await insertProperty({ title: 'Marcada', creditEligible: true });
+    await insertProperty({ title: 'PH 2 ambientes • APTO CRÉDITO' });
+    await insertProperty({ title: 'PH 2 ambientes • NO APTO CRÉDITO' });
+    await insertProperty({ title: 'PH 2 ambientes' });
+    const creditEligibleTitle = {
+      mentions: ['apto cred'],
+      denials: ['no apto cred'],
+    };
+
+    expect(await titles({ creditEligible: true, creditEligibleTitle })).toEqual(
+      expect.arrayContaining(['Marcada', 'PH 2 ambientes • APTO CRÉDITO']),
+    );
+    expect(await titles({ creditEligible: true, creditEligibleTitle })).toHaveLength(2);
+    expect(await titles({ creditEligible: true })).toEqual(['Marcada']);
+  });
+
   it('filters by the web options: any of the room ranges, surface range, age and flags', async () => {
     await insertProperty({
       title: 'Mono',

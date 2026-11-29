@@ -1,5 +1,6 @@
 import type { CompanySettingsReader } from '../../settings';
 import { CURRENCIES, type Currency, type SearchPropertiesInputSchema } from '../contracts';
+import { CREDIT_ELIGIBLE_TITLE } from '../domain/credit-eligibility';
 import { listedStatusesFor, type PublicAudience } from '../domain/property-status';
 import {
   ageRange,
@@ -62,6 +63,7 @@ export function toPublicFilterCriteria(
     ...(bathrooms && { bathroomRanges: countOptionRanges('bathrooms', bathrooms) }),
     ...(age && { age: ageRange(age) }),
     ...(furnished && { furnished: true }),
+    ...(rest.creditEligible === true && { creditEligibleTitle: CREDIT_ELIGIBLE_TITLE }),
     ...(withParking && { withParking: true }),
     ...(maxPriceIncludesExpenses &&
       currency === 'ARS' &&

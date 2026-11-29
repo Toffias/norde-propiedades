@@ -298,6 +298,22 @@ export function aPropertyMediaRecord(
 }
 
 /** Implementación simple en memoria: suficiente para probar casos de uso, no la búsqueda SQL. */
+/** Como la consulta real: el dato marcado o, con términos, el título que lo publica. */
+function matchesCredit(record: PropertyRecord, criteria: PropertyFilterCriteria): boolean {
+  if (criteria.creditEligible === undefined) return true;
+  if (record.creditEligible === criteria.creditEligible) return true;
+  const terms = criteria.creditEligibleTitle;
+  if (!criteria.creditEligible || terms === undefined) return false;
+  const title = record.title
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase();
+  return (
+    terms.mentions.some((term) => title.includes(term)) &&
+    !terms.denials.some((term) => title.includes(term))
+  );
+}
+
 export class InMemoryPropertySearchQuery implements PropertySearchQuery {
   readonly criteria: PropertyFilterCriteria[] = [];
 
@@ -402,7 +418,8 @@ export class InMemoryPropertySearchQuery implements PropertySearchQuery {
         matchesRanges(r.bedrooms, criteria.bedroomRanges) &&
         matchesRanges(r.bathrooms, criteria.bathroomRanges) &&
         (criteria.furnished !== true || r.isFurnished) &&
-        (criteria.withParking !== true || (r.parkingSpaces ?? 0) > 0),
+        (criteria.withParking !== true || (r.parkingSpaces ?? 0) > 0) &&
+        matchesCredit(r, criteria),
     );
   }
 

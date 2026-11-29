@@ -72,6 +72,15 @@ const EnvSchema = z.object({
    */
   INQUIRY_WEBHOOK_SIGNED_RATE_PER_MINUTE: z.coerce.number().int().positive().default(600),
   /**
+   * Servidor MCP del panel (`/api/mcp`, ADR 0057): el token Bearer que manda el cliente y el
+   * usuario en cuyo nombre actúa (sus permisos y su auditoría). Los dos o ninguno; sin ellos, el
+   * endpoint no se expone. Generá el token con `openssl rand -base64 48`.
+   */
+  MCP_API_TOKEN: z.string().min(32).optional(),
+  MCP_ACTOR_USER_ID: z.uuid().optional(),
+  /** Pedidos rechazados (sin token válido) por minuto por IP al endpoint MCP. */
+  MCP_REJECTED_PER_MINUTE: z.coerce.number().int().positive().default(10),
+  /**
    * Revalidación del sitio público (ADR 0023): `https://<web>/api/revalidate` y el secreto que
    * comparte con apps/web (HMAC-SHA256 del body). Las dos o ninguna; sin ellas, la web se
    * refresca sola cada hora.
@@ -182,6 +191,10 @@ const ValidatedEnvSchema = EnvSchema.superRefine((env, context) => {
       path: [missing],
       message: 'Set both WEB_REVALIDATE_* or none',
     });
+  }
+  if ((env.MCP_API_TOKEN === undefined) !== (env.MCP_ACTOR_USER_ID === undefined)) {
+    const missing = env.MCP_API_TOKEN ? 'MCP_ACTOR_USER_ID' : 'MCP_API_TOKEN';
+    context.addIssue({ code: 'custom', path: [missing], message: 'Set both MCP_* or none' });
   }
   if (env.STORAGE_DRIVER !== 's3') return;
   for (const key of S3_REQUIRED) {

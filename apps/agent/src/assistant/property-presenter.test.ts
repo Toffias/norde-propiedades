@@ -1,9 +1,9 @@
-import { SearchProperties, type PropertySummary } from '@norde/core/properties';
+import { GetPropertyDetail, SearchProperties, type PropertySummary } from '@norde/core/properties';
 import { aPropertyRecord, InMemoryPropertySearchQuery } from '@norde/core/properties/testing';
 import { Actor } from '@norde/core/shared';
 import { describe, expect, it } from 'vitest';
 
-import { presentSummary, propertyReference } from './property-presenter';
+import { presentDetail, presentSummary, propertyReference } from './property-presenter';
 
 const actor = Actor.system('agent-ia', ['properties:read']);
 
@@ -96,5 +96,20 @@ describe('propertyReference', () => {
     expect(propertyReference(' 0198a1b2-0000-7000-8000-000000000001 ')).toEqual({
       propertyId: '0198a1b2-0000-7000-8000-000000000001',
     });
+  });
+});
+
+describe('presentDetail', () => {
+  it('gives the model the description as plain text, without its HTML', async () => {
+    const record = aPropertyRecord({
+      description: '<p><strong>Luminoso</strong>&nbsp;al frente.</p><ul><li>Balcón</li></ul>',
+    });
+    const query = new GetPropertyDetail({ properties: new InMemoryPropertySearchQuery([record]) });
+    const result = await query.execute({ propertyId: record.id }, actor);
+    if (result.isErr()) throw new Error('The property was not found');
+
+    expect(presentDetail(result.value, 'https://norde.com.ar').description).toBe(
+      'Luminoso al frente.\n\n• Balcón',
+    );
   });
 });

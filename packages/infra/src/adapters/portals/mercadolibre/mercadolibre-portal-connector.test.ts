@@ -237,6 +237,27 @@ describe('MercadoLibrePortalConnector.create', () => {
       type: 'PortalUnavailable',
     });
   });
+
+  it('sends a formatted description as plain text, without its HTML', async () => {
+    const { connector, requests } = setup([
+      ...NOT_CREATED,
+      () => Response.json(CREATED, { status: 201 }),
+    ]);
+
+    unwrap(
+      await connector.create('mercadolibre', {
+        ...CONTENT,
+        source: {
+          ...CONTENT.source,
+          description: '<p><strong>Luminoso</strong>,&nbsp;al frente.</p><ul><li>Balcón</li></ul>',
+        },
+      }),
+    );
+
+    expect(requests[2]?.body).toMatchObject({
+      description: { plain_text: 'Luminoso, al frente.\n\n• Balcón' },
+    });
+  });
 });
 
 describe('MercadoLibrePortalConnector.update', () => {

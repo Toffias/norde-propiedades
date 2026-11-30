@@ -1,6 +1,7 @@
 import { AggregateRoot } from '../../shared/domain/aggregate-root';
 import type { Id } from '../../shared/domain/id';
 import { err, ok, type Result } from '../../shared/domain/result';
+import { normalizeRichText } from '../../shared/domain/rich-text';
 import {
   MAX_AGENT_WEIGHT,
   MIN_AGENT_WEIGHT,
@@ -457,7 +458,7 @@ export class Development extends AggregateRoot<DevelopmentId, DevelopmentEvent> 
     const next = {
       constructionStatus: change.constructionStatus,
       deliveryDate: change.deliveryDate,
-      description: change.description.trim(),
+      description: normalizeRichText(change.description),
       financingDetails: optionalText(change.financingDetails),
       deal: { ...change.deal },
     };

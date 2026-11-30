@@ -295,6 +295,27 @@ describe('Property.updateDescription', () => {
     expect(property.toSnapshot().description).toBe('');
   });
 
+  it('stores formatted text sanitized and measures the minimum on the visible text', () => {
+    const property = aProperty();
+    const padded = `<p><strong>Luminoso</strong></p>${'<p><br></p>'.repeat(10)}`;
+    expect(
+      unwrapErr(property.updateDescription({ portalTitle: '', description: padded }, LATER)).type,
+    ).toBe('DescriptionTooShort');
+
+    expect(
+      unwrap(
+        property.updateDescription(
+          {
+            portalTitle: '',
+            description: `<p onclick="x"><b>${DESCRIPTION}</b></p><script>x</script>`,
+          },
+          LATER,
+        ),
+      ),
+    ).toBe(true);
+    expect(property.toSnapshot().description).toBe(`<p><strong>${DESCRIPTION}</strong></p>`);
+  });
+
   it('keeps a short description imported from Tokko', () => {
     const property = aProperty();
     expect(

@@ -3,7 +3,7 @@ import type {
   PublishedDevelopmentDetail,
 } from '@norde/core/properties/contracts';
 
-import { htmlToText } from '../html-to-text';
+import { htmlToText } from '@norde/core/shared';
 import { formatMoney } from '../properties/format';
 import { FEATURE_KIND_LABELS } from '../properties/labels';
 import { toListingImage, type ListingAttribute, type ListingImage } from '../properties/view';

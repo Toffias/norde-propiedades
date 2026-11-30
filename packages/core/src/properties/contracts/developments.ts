@@ -326,6 +326,7 @@ export interface DevelopmentDetail {
   readonly commercialContact:
     { readonly id: string; readonly name: string | undefined } | undefined;
   readonly websiteUrl: string | undefined;
+  /** HTML saneado (ver `sanitizeRichText`): se puede renderizar tal cual. */
   readonly description: string;
   readonly financingDetails: string | undefined;
   readonly isFinanced: boolean;

@@ -9,7 +9,7 @@ import type {
   PortalSyncError,
   PropertyListingContent,
 } from '@norde/core/portals';
-import { err, ok, type Result } from '@norde/core/shared';
+import { err, htmlToText, ok, type Result } from '@norde/core/shared';
 import { z } from 'zod';
 
 import type { InfraLogger } from '../../../shared/logger';
@@ -160,7 +160,7 @@ export class MercadoLibrePortalConnector implements PortalConnector {
       condition: 'not_specified',
       listing_type_id: ML_LISTING_TYPES[content.listingType],
       channels: ['marketplace'],
-      description: { plain_text: content.source.description },
+      description: { plain_text: htmlToText(content.source.description) },
     });
     if (created.isErr()) return err(created.error);
     const parsed = CreatedSchema.safeParse(created.value);
@@ -207,7 +207,7 @@ export class MercadoLibrePortalConnector implements PortalConnector {
       const updated = await this.#call(portal, 'PUT', path, body.value);
       if (updated.isErr()) return err(updated.error);
       const description = await this.#call(portal, 'PUT', `${path}/description`, {
-        plain_text: content.source.description,
+        plain_text: htmlToText(content.source.description),
       });
       if (description.isErr()) return err(description.error);
       // Se compara simple contra destacado: un aviso vinculado de Tokko en `gold` o `gold_special`
@@ -325,7 +325,7 @@ export class MercadoLibrePortalConnector implements PortalConnector {
       condition: 'new',
       listing_type_id: listingType.value,
       channels: ['marketplace'],
-      description: { plain_text: content.source.description },
+      description: { plain_text: htmlToText(content.source.description) },
     });
     if (created.isErr()) return err(created.error);
     const parsed = CreatedSchema.safeParse(created.value);
@@ -360,7 +360,7 @@ export class MercadoLibrePortalConnector implements PortalConnector {
     });
     if (updated.isErr()) return err(updated.error);
     const description = await this.#call(portal, 'PUT', `${path}/description`, {
-      plain_text: content.source.description,
+      plain_text: htmlToText(content.source.description),
     });
     return description.isErr() ? err(description.error) : ok(undefined);
   }

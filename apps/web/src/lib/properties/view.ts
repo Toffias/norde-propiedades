@@ -8,7 +8,7 @@ import type {
 } from '@norde/core/properties/contracts';
 
 import { routes } from '../seo/routes';
-import { htmlToText } from '../html-to-text';
+import { htmlToText } from '@norde/core/shared';
 import { nonEmpty } from '../strings';
 import { formatMoney, formatPrice, formatShortPrice, formatSurface, plural } from './format';
 import {

@@ -56,11 +56,12 @@ import { CURRENCY_LABELS, OPERATION_LABELS } from '../../labels';
 import {
   SelectField,
   SwitchField,
-  TextareaField,
   TextField,
   submitWith,
 } from '../../../shared/components/form-fields';
 import { Facts, InlineFormActions, InlineSection } from '../../../shared/components/inline-section';
+import { RichText } from '../../../shared/components/rich-text';
+import { RichTextField } from '../../../shared/components/rich-text-editor';
 import { LocationMapView } from './location-map-view';
 
 /** Centavos → lo que se escribe en el formulario ("120000", "1500,50"). */
@@ -575,9 +576,11 @@ export function DescriptionSection({
           <Facts items={[{ label: 'Título para portales', value: detail.portalTitle }]} />
           <div className="flex flex-col gap-0.5">
             <p className="text-xs text-muted-foreground">Descripción</p>
-            <p className="text-sm whitespace-pre-line">
-              {detail.description === '' ? 'Sin descripción todavía.' : detail.description}
-            </p>
+            {detail.description === '' ? (
+              <p className="text-sm">Sin descripción todavía.</p>
+            ) : (
+              <RichText html={detail.description} />
+            )}
           </div>
         </div>
       }
@@ -616,12 +619,11 @@ function DescriptionForm({
           maxLength={120}
           description="Vacío: se sugiere a partir del tipo, la operación y el barrio."
         />
-        <TextareaField
+        <RichTextField
           control={form.control}
           name="description"
           label="Descripción"
-          rows={8}
-          description={`Hasta ${MAX_DESCRIPTION_LENGTH.toLocaleString('es-AR')} caracteres.`}
+          description={`Hasta ${MAX_DESCRIPTION_LENGTH.toLocaleString('es-AR')} caracteres, con el formato.`}
         />
         <InlineFormActions controls={controls} />
       </form>

@@ -1,4 +1,11 @@
-import { err, ok, type Actor, type ForbiddenError, type Result } from '../../../shared';
+import {
+  err,
+  ok,
+  sanitizeRichText,
+  type Actor,
+  type ForbiddenError,
+  type Result,
+} from '../../../shared';
 import {
   DevelopmentIdInputSchema,
   type DevelopmentDetail,
@@ -83,7 +90,7 @@ export class GetDevelopmentDetail {
           ? undefined
           : { id: s.commercialContactClientId, name: contactName },
       websiteUrl: s.websiteUrl,
-      description: s.description,
+      description: sanitizeRichText(s.description),
       financingDetails: s.financingDetails,
       ...s.deal,
       features,

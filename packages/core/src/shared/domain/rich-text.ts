@@ -1,6 +1,6 @@
 // Las descripciones importadas de Tokko (y las que se pegan desde otros sitios) traen HTML
-// (`<div>`, `<br>`, `<span style>`, `&nbsp;`). El sitio no renderiza HTML ajeno: lo pasa a texto
-// plano conservando los saltos de línea, que la ficha muestra con `whitespace-pre-line`.
+// (`<div>`, `<br>`, `<span style>`, `&nbsp;`). Los canales que no admiten formato (el sitio, los
+// portales con texto plano, el agente) lo pasan a texto plano conservando los saltos de línea.
 
 const DROPPED_ELEMENTS = /<(script|style|head|title)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
 const COMMENTS = /<!--[\s\S]*?-->/g;

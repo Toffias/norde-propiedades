@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { htmlToText } from './html-to-text';
+import { htmlToText } from './rich-text';
 
 describe('htmlToText', () => {
   it('leaves plain text untouched, line breaks included', () => {

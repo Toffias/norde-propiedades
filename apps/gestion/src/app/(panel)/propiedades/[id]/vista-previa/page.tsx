@@ -6,6 +6,7 @@ import { EyeIcon, FileTextIcon, ListChecksIcon } from 'lucide-react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
+import { RichText } from '../../../../../features/shared/components/rich-text';
 import { getContainer } from '../../../../../container';
 import {
   FEATURE_KIND_LABELS,
@@ -129,7 +130,7 @@ export default async function PropertyPreviewPage({
 
       {detail.description !== '' && (
         <SectionCard title="Descripción" icon={FileTextIcon}>
-          <p className="text-sm whitespace-pre-line">{detail.description}</p>
+          <RichText html={detail.description} />
         </SectionCard>
       )}
       {detail.features.length > 0 && (

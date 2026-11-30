@@ -31,6 +31,7 @@ import { loadPropertyQuickViewAction, type PropertyQuickView } from '../actions'
 import { OPERATION_LABELS, PROPERTY_STATUS_DISPLAY, PROPERTY_TYPE_LABELS } from '../labels';
 import { userName } from '../property-format';
 import { FallbackImage } from './property-photo';
+import { RichText } from '../../shared/components/rich-text';
 
 type Loaded =
   | { readonly ok: true; readonly value: PropertyQuickView }
@@ -244,14 +245,14 @@ function Carousel({
   );
 }
 
-function Description({ text }: { readonly text: string }) {
+function Description({ html }: { readonly html: string }) {
   const [expanded, setExpanded] = useState(false);
-  if (text === '') return <p className="text-sm text-muted-foreground">Sin descripción todavía.</p>;
-  // A ojo: con más de ~400 caracteres, el recorte de 5 líneas se come parte del texto.
-  const long = text.length > 400 || text.split('\n').length > 5;
+  if (html === '') return <p className="text-sm text-muted-foreground">Sin descripción todavía.</p>;
+  // A ojo: con más de ~400 caracteres (o varias líneas), el recorte de 5 líneas se come texto.
+  const long = html.length > 400 || (html.match(/<(p|div|li|br)\b/g)?.length ?? 0) > 5;
   return (
     <div className="flex flex-col items-start gap-1">
-      <p className={cn('text-sm whitespace-pre-line', !expanded && 'line-clamp-5')}>{text}</p>
+      <RichText html={html} className={cn(!expanded && 'line-clamp-5')} />
       {long && (
         <Button
           type="button"
@@ -357,7 +358,7 @@ function QuickViewBody({ value }: { readonly value: PropertyQuickView }) {
 
         <div className="flex flex-col gap-1">
           <h3 className="text-xs text-muted-foreground">Descripción</h3>
-          <Description text={detail.description} />
+          <Description html={detail.description} />
         </div>
       </div>
     </div>

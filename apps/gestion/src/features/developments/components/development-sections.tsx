@@ -41,6 +41,8 @@ import {
   InlineSection,
   type InlineFormControls,
 } from '../../shared/components/inline-section';
+import { RichText } from '../../shared/components/rich-text';
+import { RichTextField } from '../../shared/components/rich-text-editor';
 import {
   updateDevelopmentDetailsAction,
   updateDevelopmentFeaturesAction,
@@ -355,7 +357,11 @@ function DetailsSection({
           />
           <div className="flex flex-col gap-0.5">
             <p className="text-xs text-muted-foreground">Descripción</p>
-            <p className="text-sm whitespace-pre-line">{text(detail.description)}</p>
+            {detail.description === '' ? (
+              <p className="text-sm">{EMPTY_VALUE}</p>
+            ) : (
+              <RichText html={detail.description} />
+            )}
           </div>
         </div>
       }
@@ -416,7 +422,7 @@ function DetailsForm({
           description="Anticipo, cuotas, índice de ajuste."
           rows={3}
         />
-        <TextareaField control={control} name="description" label="Descripción" rows={6} />
+        <RichTextField control={control} name="description" label="Descripción" />
         <InlineFormActions controls={controls} />
       </form>
     </Form>

@@ -207,8 +207,13 @@ export class TokkoPropertyImporter {
       );
     }
     expectOk(
-      property.updateDeal({ ...EMPTY_DEAL_ATTRIBUTES, expensesCents: row.expensesCents }, now),
+      property.updateDeal(
+        { ...EMPTY_DEAL_ATTRIBUTES, ...row.dealFlags, expensesCents: row.expensesCents },
+        now,
+      ),
     );
+    const featureIds = await catalogFeatureIds(tx, row.featureKeys);
+    if (featureIds.length > 0) expectOk(property.updateFeatures(featureIds, now));
     if (row.internalComments !== undefined) {
       expectOk(
         property.updateInternalInfo(
@@ -244,6 +249,16 @@ export class TokkoPropertyImporter {
           surfaceTotalM2: s.characteristics.surfaceTotalM2,
           surfaceCoveredM2: s.characteristics.surfaceCoveredM2,
           expensesCents: s.deal.expensesCents?.toString(),
+          orientation: s.characteristics.orientation,
+          condition: s.characteristics.condition,
+          disposition: s.characteristics.disposition,
+          professionalUse: s.characteristics.professionalUse || undefined,
+          isFurnished: s.characteristics.isFurnished || undefined,
+          acceptsSwap: s.deal.acceptsSwap || undefined,
+          immediateDeed: s.deal.immediateDeed || undefined,
+          hasFinancing: s.deal.hasFinancing || undefined,
+          creditEligible: s.deal.creditEligible || undefined,
+          featureIds: s.featureIds.length === 0 ? undefined : [...s.featureIds].sort(),
         },
       ),
     );
@@ -387,4 +402,20 @@ export class TokkoPropertyImporter {
     this.#developments.set(key, id);
     return id ?? undefined;
   }
+}
+
+/**
+ * Los IDs de los ítems del catálogo con esas claves (servicios, ambientes y adicionales de Tokko).
+ * Un ítem que ya no está en el catálogo o que se desactivó no se asigna.
+ */
+export async function catalogFeatureIds(
+  tx: PropertiesTransaction,
+  keys: readonly string[],
+): Promise<string[]> {
+  const ids: string[] = [];
+  for (const featureKey of keys) {
+    const found = await tx.features.findByKey(featureKey);
+    if (found?.toSnapshot().isActive === true) ids.push(found.id);
+  }
+  return ids;
 }

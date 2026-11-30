@@ -93,6 +93,11 @@ const PropertySchema = z.object({
   expenses: number,
   floors_amount: number,
   zonification: text,
+  orientation: text,
+  disposition: text,
+  property_condition: text,
+  credit_eligible: text,
+  tags: z.array(z.object({ name: text })).nullish(),
   publication_title: text,
   description: text,
   description_only: text,
@@ -246,6 +251,14 @@ function toProperty(raw: RawProperty): TokkoApiProperty {
     expenses: raw.expenses ?? undefined,
     floors: raw.floors_amount ?? undefined,
     zoning: clean(raw.zonification),
+    orientation: clean(raw.orientation),
+    disposition: clean(raw.disposition),
+    condition: clean(raw.property_condition),
+    creditEligible: clean(raw.credit_eligible),
+    tags: (raw.tags ?? []).flatMap((tag) => {
+      const name = clean(tag.name);
+      return name === undefined ? [] : [{ name }];
+    }),
     title: clean(raw.publication_title),
     // `description` puede traer el pie de la inmobiliaria; `description_only`, no.
     description: clean(raw.description_only) ?? clean(raw.description),

@@ -42,6 +42,21 @@ export interface ImportedOwner {
 }
 
 /** Una propiedad de Tokko (una fila de la exportación o de la API), lista para crearla. */
+/** Las condiciones comerciales de sí o no que trae Tokko (las demás quedan en no). */
+export interface ImportedDealFlags {
+  readonly acceptsSwap: boolean;
+  readonly immediateDeed: boolean;
+  readonly hasFinancing: boolean;
+  readonly creditEligible: boolean;
+}
+
+export const NO_DEAL_FLAGS: ImportedDealFlags = {
+  acceptsSwap: false,
+  immediateDeed: false,
+  hasFinancing: false,
+  creditEligible: false,
+};
+
 export interface ImportedProperty {
   readonly code: string;
   readonly kind: PropertyKind;
@@ -51,6 +66,10 @@ export interface ImportedProperty {
   readonly operations: readonly [OperationInput, ...OperationInput[]];
   readonly characteristics: PropertyCharacteristics;
   readonly expensesCents: bigint | undefined;
+  /** Solo desde la API: los servicios, ambientes y adicionales, por su `key` del catálogo. */
+  readonly featureKeys: readonly string[];
+  /** Solo desde la API: las condiciones comerciales de sí o no que vienen en sí. */
+  readonly dealFlags: ImportedDealFlags;
   readonly internalComments: string | undefined;
   readonly owners: readonly ImportedOwner[];
   readonly developmentName: string | undefined;
@@ -180,6 +199,8 @@ export function readTokkoValues(
     operations: [first, ...others],
     characteristics: valid.value,
     expensesCents,
+    featureKeys: [],
+    dealFlags: NO_DEAL_FLAGS,
     internalComments: tokkoInternalComments({
       floors: value('floors'),
       occupation: value('occupation'),

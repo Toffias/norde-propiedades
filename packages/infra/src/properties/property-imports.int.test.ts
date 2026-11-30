@@ -24,6 +24,7 @@ import { LocalFileStorage } from '../adapters/storage/local-file-storage';
 import {
   auditLog,
   developments,
+  features,
   locations,
   mediaItems,
   properties,
@@ -161,6 +162,28 @@ describe('Tokko property imports', () => {
 
   it('brings the properties from the Tokko API one at a time, with their photos', async () => {
     await seedCatalog();
+    // Los dos ítems del catálogo inicial (migración 0009) que traen los tags de Tokko.
+    const now = clock.now();
+    await db.insert(features).values(
+      [
+        ['01920000-0000-7000-8002-000000000010', 'room', 'room-balcon', 'Balcón'],
+        [
+          '01920000-0000-7000-8002-00000000002a',
+          'amenity',
+          'amenity-apto-mascotas',
+          'Apto mascotas',
+        ],
+      ].map(([id = '', kind = '', key = '', name = '']) => ({
+        id,
+        kind,
+        key,
+        name,
+        createdAt: now,
+        updatedAt: now,
+        createdBy: 'system:import',
+        updatedBy: 'system:import',
+      })),
+    );
     const storage = new LocalFileStorage(await mkdtemp(join(tmpdir(), 'norde-import-')));
     const photo = 'https://static.tokkobroker.com/pictures/1.jpg';
     const tokko: TokkoApiProperty = {
@@ -189,6 +212,11 @@ describe('Tokko property imports', () => {
       expenses: undefined,
       floors: undefined,
       zoning: undefined,
+      orientation: 'Norte',
+      disposition: 'Frente',
+      condition: 'Excelente',
+      creditEligible: 'Apto crédito',
+      tags: [{ name: 'Balcón' }, { name: 'Apto mascotas' }, { name: 'Luminoso' }],
       title: 'PH en Ramos Mejía',
       description: 'Un PH luminoso.',
       internalComments: undefined,
@@ -272,6 +300,21 @@ describe('Tokko property imports', () => {
       .from(properties)
       .where(eq(properties.code, 'NPH9101'));
     expect(ph?.description).toBe('Un PH luminoso.');
+    // Los tags de Tokko quedan como ítems del catálogo inicial (migración 0009).
+    const imported = await uow.run((tx) =>
+      tx.properties.findById(unwrap(parseId<'Property'>(ph?.id ?? ''))),
+    );
+    const snapshot = imported?.toSnapshot();
+    expect([...(snapshot?.featureIds ?? [])].sort()).toEqual([
+      '01920000-0000-7000-8002-000000000010',
+      '01920000-0000-7000-8002-00000000002a',
+    ]);
+    expect(snapshot?.characteristics).toMatchObject({
+      orientation: 'north',
+      disposition: 'front',
+      condition: 'excellent',
+    });
+    expect(snapshot?.deal.creditEligible).toBe(true);
     // El emprendimiento se creó antes y la unidad quedó vinculada en la misma corrida.
     const [torre] = await db
       .select({

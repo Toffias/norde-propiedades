@@ -12,6 +12,7 @@ import {
   type Result,
 } from '../../../shared';
 import type { Property } from '../../domain/property';
+import type { DealAttributes, PropertyCharacteristics } from '../../domain/property-details';
 import type {
   PropertyImport,
   PropertyImportRowOutcome,
@@ -40,6 +41,7 @@ import type { PropertyImportNotFoundError } from '../queries/get-property-import
 import { TokkoDevelopmentImporter } from '../tokko-development-importer';
 import { TokkoPhotoImporter } from '../tokko-photo-importer';
 import {
+  catalogFeatureIds,
   expectOk,
   TokkoPropertyImporter,
   type ImportRowProblem,
@@ -72,8 +74,10 @@ interface Run {
  * - Lo que no existe se crea con las reglas de la exportación (ubicación, productor, propietarios),
  *   más el título, la descripción, las coordenadas y las fotos. Los emprendimientos van primero
  *   para que las unidades queden vinculadas en la misma corrida.
- * - Lo que ya existe se completa sin pisar nada: lo que esté vacío, los comentarios internos de
- *   Tokko si no están, el emprendimiento de una unidad suelta y las fotos si la galería está vacía.
+ * - Lo que ya existe se completa sin pisar nada (decidido con Norde el 2026-11-30): lo que esté
+ *   vacío, los servicios, ambientes y adicionales que falten (sin quitar ninguno), los atributos de
+ *   sí o no que en Tokko están en sí, los comentarios internos de Tokko si no están, el
+ *   emprendimiento de una unidad suelta y las fotos si la galería está vacía.
  *
  * Las fotos se bajan de Tokko al storage y quedan "procesando" hasta que el job de siempre genera
  * sus variantes. Cada propiedad va en sus propias transacciones junto con el avance: si el job se
@@ -286,9 +290,9 @@ export class RunTokkoApiPropertyImport {
   }
 
   /**
-   * Le agrega a una propiedad que ya estaba lo que no tiene: descripción, coordenadas, los
-   * comentarios de Tokko, su emprendimiento si es una unidad suelta, sus propietarios si no tiene
-   * ninguno y las fotos. Lo cargado en Norde no se pisa.
+   * Le agrega a una propiedad que ya estaba lo que no tiene: descripción, coordenadas, servicios,
+   * características, condiciones comerciales, los comentarios de Tokko, su emprendimiento si es una
+   * unidad suelta, sus propietarios si no tiene ninguno y las fotos. Lo cargado en Norde no se pisa.
    */
   private async complete(
     run: Run,
@@ -305,7 +309,8 @@ export class RunTokkoApiPropertyImport {
       const property = await tx.properties.findById(id);
       if (!property || property.isDeleted) return { changed: false, galleryEmpty: false };
       const before = propertyDetailAuditState(property);
-      const changed = this.fillGaps(property, row);
+      const featureIds = await catalogFeatureIds(tx, row.featureKeys);
+      const changed = this.fillGaps(property, row, featureIds);
       const joined = await this.joinDevelopment(tx, run.runner, property, developmentId);
       const linked = await this.linkOwners(tx, run.runner, property, owners.clientIds);
       if (changed || joined) {
@@ -401,8 +406,15 @@ export class RunTokkoApiPropertyImport {
     return joined;
   }
 
-  /** Completa la descripción, las coordenadas y los comentarios internos. Si cambió algo. */
-  private fillGaps(property: Property, row: ApiImportedProperty): boolean {
+  /**
+   * Completa lo que la propiedad no tiene con lo que trae Tokko: descripción, coordenadas,
+   * servicios, características, condiciones comerciales y comentarios internos. Si cambió algo.
+   */
+  private fillGaps(
+    property: Property,
+    row: ApiImportedProperty,
+    featureIds: readonly string[],
+  ): boolean {
     const now = this.deps.clock.now();
     const s = property.toSnapshot();
     let changed = false;
@@ -429,16 +441,37 @@ export class RunTokkoApiPropertyImport {
           ),
         ) || changed;
     }
-    const current = s.internal.internalComments ?? '';
-    if (row.tokkoComments !== undefined && !current.includes(row.tokkoComments)) {
-      const block = `${TOKKO_COMMENTS_HEADING}\n${row.tokkoComments}`;
+    const missingFeatures = featureIds.filter((id) => !s.featureIds.includes(id));
+    if (missingFeatures.length > 0) {
+      changed =
+        expectOk(property.updateFeatures([...s.featureIds, ...missingFeatures], now)) || changed;
+    }
+    // Con lo de Tokko las medidas podrían no cerrar (cubierta mayor que la total): entonces no se
+    // completan las características y la propiedad queda como estaba.
+    const characteristics = property.updateCharacteristics(
+      fillCharacteristics(s.characteristics, row.characteristics),
+      now,
+    );
+    if (characteristics.isOk()) changed = characteristics.value || changed;
+    changed =
+      expectOk(
+        property.updateDeal(
+          fillDeal(s.deal, { ...row.dealFlags, expensesCents: row.expensesCents }),
+          now,
+        ),
+      ) || changed;
+
+    const current = property.toSnapshot().internal;
+    const comments = current.internalComments?.trim() ?? '';
+    const blocks = [
+      row.otherTags,
+      row.tokkoComments && `${TOKKO_COMMENTS_HEADING}\n${row.tokkoComments}`,
+    ].filter((block): block is string => block !== undefined && !comments.includes(block));
+    if (blocks.length > 0) {
       changed =
         expectOk(
           property.updateInternalInfo(
-            {
-              ...s.internal,
-              internalComments: current.trim() === '' ? block : `${current.trim()}\n\n${block}`,
-            },
+            { ...current, internalComments: [comments, ...blocks].filter(Boolean).join('\n\n') },
             now,
           ),
         ) || changed;
@@ -462,4 +495,48 @@ export class RunTokkoApiPropertyImport {
     });
     return ok({ status: job.status });
   }
+}
+
+/** Las características de Norde, con las que no tienen dato completadas con las de Tokko. */
+export function fillCharacteristics(
+  current: PropertyCharacteristics,
+  tokko: PropertyCharacteristics,
+): PropertyCharacteristics {
+  return {
+    rooms: current.rooms ?? tokko.rooms,
+    bedrooms: current.bedrooms ?? tokko.bedrooms,
+    bathrooms: current.bathrooms ?? tokko.bathrooms,
+    toilets: current.toilets ?? tokko.toilets,
+    parkingSpaces: current.parkingSpaces ?? tokko.parkingSpaces,
+    ageYears: current.ageYears ?? tokko.ageYears,
+    orientation: current.orientation ?? tokko.orientation,
+    condition: current.condition ?? tokko.condition,
+    disposition: current.disposition ?? tokko.disposition,
+    isFurnished: current.isFurnished || tokko.isFurnished,
+    professionalUse: current.professionalUse || tokko.professionalUse,
+    surfaceTotalM2: current.surfaceTotalM2 ?? tokko.surfaceTotalM2,
+    surfaceCoveredM2: current.surfaceCoveredM2 ?? tokko.surfaceCoveredM2,
+    surfaceSemiCoveredM2: current.surfaceSemiCoveredM2 ?? tokko.surfaceSemiCoveredM2,
+    surfaceLandM2: current.surfaceLandM2 ?? tokko.surfaceLandM2,
+    frontM: current.frontM ?? tokko.frontM,
+    depthM: current.depthM ?? tokko.depthM,
+  };
+}
+
+/**
+ * Las condiciones comerciales de Norde con lo que trae Tokko: un sí de Tokko completa un no, nunca
+ * al revés, y las expensas solo si no hay. La exclusividad no viene de Tokko.
+ */
+export function fillDeal(
+  current: DealAttributes,
+  tokko: Omit<DealAttributes, 'isExclusive'>,
+): DealAttributes {
+  return {
+    isExclusive: current.isExclusive,
+    acceptsSwap: current.acceptsSwap || tokko.acceptsSwap,
+    immediateDeed: current.immediateDeed || tokko.immediateDeed,
+    hasFinancing: current.hasFinancing || tokko.hasFinancing,
+    creditEligible: current.creditEligible || tokko.creditEligible,
+    expensesCents: current.expensesCents ?? tokko.expensesCents,
+  };
 }

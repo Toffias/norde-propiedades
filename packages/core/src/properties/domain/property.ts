@@ -1,6 +1,7 @@
 import { AggregateRoot } from '../../shared/domain/aggregate-root';
 import type { Id } from '../../shared/domain/id';
 import { err, ok, type Result } from '../../shared/domain/result';
+import { htmlToText, normalizeRichText } from '../../shared/domain/rich-text';
 
 import type { Coordinates } from './coordinates';
 import { propertySlug, suggestPortalTitle, suggestPublishAddress } from './listing-text';
@@ -615,13 +616,13 @@ export class Property extends AggregateRoot<PropertyId, PropertyEvent> {
 
   /**
    * Título para portales y descripción. Sin título, se vuelve a sugerir. La descripción lleva al
-   * menos {@link MIN_DESCRIPTION_LENGTH} caracteres.
+   * menos {@link MIN_DESCRIPTION_LENGTH} caracteres de texto visible (sin contar el formato).
    */
   updateDescription(
     change: { readonly portalTitle: string | undefined; readonly description: string },
     now: Date,
   ): Result<boolean, PropertyInTrashError | DescriptionTooShortError> {
-    if (change.description.trim().length < MIN_DESCRIPTION_LENGTH) {
+    if (htmlToText(change.description).length < MIN_DESCRIPTION_LENGTH) {
       return err({ type: 'DescriptionTooShort', minimum: MIN_DESCRIPTION_LENGTH });
     }
     return this.importDescription(change, now);
@@ -629,7 +630,8 @@ export class Property extends AggregateRoot<PropertyId, PropertyEvent> {
 
   /**
    * Título y descripción tal como vienen de Tokko al importar: se guardan aunque la descripción sea
-   * más corta que el mínimo (se completa después, al editarla).
+   * más corta que el mínimo (se completa después, al editarla). La descripción se guarda con el
+   * formato saneado (ver `normalizeRichText`).
    */
   importDescription(
     change: { readonly portalTitle: string | undefined; readonly description: string },
@@ -644,7 +646,7 @@ export class Property extends AggregateRoot<PropertyId, PropertyEvent> {
         operation: first?.operation ?? 'sale',
         neighborhood: this.#state.address.neighborhood,
       });
-    const description = change.description.trim();
+    const description = normalizeRichText(change.description);
     if (portalTitle === this.#state.portalTitle && description === this.#state.description) {
       return ok(false);
     }

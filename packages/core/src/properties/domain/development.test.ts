@@ -209,6 +209,25 @@ describe('Development edits', () => {
     expect(unwrap(development.updateDetails(change, LATER))).toBe(false);
   });
 
+  it('stores a formatted description sanitized', () => {
+    const development = Development.restore(developmentSnapshot());
+    expect(
+      unwrap(
+        development.updateDetails(
+          {
+            constructionStatus: undefined,
+            deliveryDate: undefined,
+            description: '<div style="color:red">Torre <i>de 12 pisos</i></div><img src=x>',
+            financingDetails: undefined,
+            deal: { isFinanced: false, acceptsSwap: false, immediateDeed: false },
+          },
+          LATER,
+        ),
+      ),
+    ).toBe(true);
+    expect(development.toSnapshot().description).toBe('<div>Torre <em>de 12 pisos</em></div>');
+  });
+
   it('dedupes features and tags and reports no change in another order', () => {
     const development = Development.restore(developmentSnapshot());
     expect(unwrap(development.updateFeatures(['f1', 'f2', 'f1'], LATER))).toBe(true);

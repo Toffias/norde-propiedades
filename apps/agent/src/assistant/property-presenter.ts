@@ -5,6 +5,7 @@ import type {
   PropertySummary,
   PropertyType,
 } from '@norde/core/properties';
+import { htmlToText } from '@norde/core/shared';
 
 import type { ShownProperty } from './turn-context';
 
@@ -148,7 +149,7 @@ export function presentDetail(property: PropertyDetail, siteUrl: string) {
   return {
     ...presentSummary(property, siteUrl),
     petsAllowed: petsAnswer(property.amenities),
-    description: property.description,
+    description: htmlToText(property.description),
     // Lo que dice Características: si la descripción dice otra cosa, se muestran los dos.
     ageYears: property.ageYears,
     address: property.address ?? 'A confirmar con el asesor',

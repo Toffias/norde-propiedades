@@ -90,3 +90,33 @@
 .driver-popover.norde-tour .driver-popover-arrow-side-bottom {
   border-bottom-color: var(--popover);
 }
+
+/*
+ * Descripciones con formato (`RichText` y el editor): Tailwind les saca el estilo a las listas y a
+ * las negritas, acá se lo devolvemos. Un párrafo vacío conserva su línea, como en el editor.
+ */
+.rich-text {
+  overflow-wrap: anywhere;
+}
+
+.rich-text strong {
+  font-weight: 600;
+}
+
+.rich-text ul,
+.rich-text ol {
+  padding-left: 1.5rem;
+}
+
+.rich-text ul {
+  list-style: disc;
+}
+
+.rich-text ol {
+  list-style: decimal;
+}
+
+.rich-text p:empty,
+.rich-text div:empty {
+  min-height: 1lh;
+}

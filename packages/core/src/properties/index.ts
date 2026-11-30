@@ -874,6 +874,7 @@ export type {
   TokkoApiPhoto,
   TokkoApiPrice,
   TokkoApiProperty,
+  TokkoApiTag,
   TokkoPropertySource,
   TokkoUnavailableError,
 } from './application/ports/tokko-property-source';

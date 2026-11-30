@@ -38,6 +38,11 @@ export interface TokkoApiPhoto {
   readonly isFloorPlan: boolean;
 }
 
+/** Un tag de Tokko: servicio, ambiente o adicional (`type` 1, 2 y 3) u otro dato, por su nombre. */
+export interface TokkoApiTag {
+  readonly name: string;
+}
+
 export interface TokkoApiProperty {
   readonly referenceCode: string;
   /** El nombre del tipo en español ("Departamento", "Casa"). */
@@ -71,6 +76,13 @@ export interface TokkoApiProperty {
   readonly expenses: number | undefined;
   readonly floors: number | undefined;
   readonly zoning: string | undefined;
+  /** Como los escribe Tokko: "Norte", "Contrafrente", "Muy bueno", "Apto crédito". */
+  readonly orientation: string | undefined;
+  readonly disposition: string | undefined;
+  readonly condition: string | undefined;
+  readonly creditEligible: string | undefined;
+  /** Servicios, ambientes y adicionales cargados en Tokko. */
+  readonly tags: readonly TokkoApiTag[];
   readonly title: string | undefined;
   readonly description: string | undefined;
   /** Los comentarios internos que cargaron en Tokko. */

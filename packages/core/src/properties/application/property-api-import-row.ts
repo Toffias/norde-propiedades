@@ -4,6 +4,14 @@ import { Coordinates } from '../domain/coordinates';
 import { MAX_MEDIA_PER_OWNER } from '../domain/media-item';
 import type { PropertyImportField } from '../domain/property-import';
 import { cleanReferenceCode } from '../domain/property';
+import {
+  tokkoCondition,
+  tokkoCreditEligible,
+  tokkoDisposition,
+  tokkoOrientation,
+  tokkoTag,
+  type TokkoFlag,
+} from '../domain/tokko-attributes';
 import { tokkoApiPlace, tokkoReferenceCode } from '../domain/tokko-property';
 
 import type {
@@ -11,7 +19,12 @@ import type {
   TokkoApiPhoto,
   TokkoApiProperty,
 } from './ports/tokko-property-source';
-import { readTokkoValues, type ImportedProperty, type RowProblem } from './property-import-row';
+import {
+  readTokkoValues,
+  type ImportedDealFlags,
+  type ImportedProperty,
+  type RowProblem,
+} from './property-import-row';
 
 /** Una propiedad de la API de Tokko, lista para crearla o para completar la que ya está. */
 export interface ApiImportedProperty extends ImportedProperty {
@@ -19,10 +32,41 @@ export interface ApiImportedProperty extends ImportedProperty {
   readonly tokkoComments: string | undefined;
   /** En el orden de Tokko, como mucho las que entran en la galería. */
   readonly photos: readonly TokkoApiPhoto[];
+  /** Los tags de Tokko sin equivalente en Norde, para sumarlos a los comentarios internos. */
+  readonly otherTags: string | undefined;
 }
 
 /** El encabezado con el que los comentarios de Tokko se suman a los internos. */
 export const TOKKO_COMMENTS_HEADING = 'Comentarios de Tokko';
+
+/** El encabezado de los tags de Tokko que no tienen equivalente en Norde. */
+export const TOKKO_OTHER_TAGS_HEADING = 'Otros atributos de Tokko';
+
+/**
+ * Los tags de Tokko traducidos: los ítems del catálogo (por su `key`, sin repetir), los atributos de
+ * sí o no que vienen en sí y, en el orden de Tokko, los nombres de los que no tienen equivalente.
+ */
+function readTags(property: TokkoApiProperty): {
+  readonly featureKeys: readonly string[];
+  readonly flags: ReadonlySet<TokkoFlag>;
+  readonly others: readonly string[];
+} {
+  const featureKeys = new Set<string>();
+  const flags = new Set<TokkoFlag>();
+  const others: string[] = [];
+  for (const tag of property.tags) {
+    const match = tokkoTag(tag.name);
+    if (match === undefined) {
+      if (!others.includes(tag.name)) others.push(tag.name);
+    } else if (match.kind === 'feature') {
+      featureKeys.add(match.featureKey);
+    } else {
+      flags.add(match.flag);
+    }
+  }
+  if (tokkoCreditEligible(property.creditEligible)) flags.add('creditEligible');
+  return { featureKeys: [...featureKeys], flags, others };
+}
 
 /** El dato de la operación en la exportación: 1 venta, 2 alquiler, 3 alquiler temporario. */
 const OPERATION_FIELDS: Readonly<Record<number, PropertyImportField>> = {
@@ -116,9 +160,29 @@ export function readTokkoApiProperty(
   const coordinates =
     latitude === 0 && longitude === 0 ? undefined : Coordinates.create(latitude, longitude);
   const tokkoComments = optionalText(property.internalComments);
+  const tags = readTags(property);
+  const dealFlags: ImportedDealFlags = {
+    acceptsSwap: tags.flags.has('acceptsSwap'),
+    immediateDeed: tags.flags.has('immediateDeed'),
+    hasFinancing: tags.flags.has('hasFinancing'),
+    creditEligible: tags.flags.has('creditEligible'),
+  };
+  const otherTags =
+    tags.others.length === 0 ? undefined : `${TOKKO_OTHER_TAGS_HEADING}: ${tags.others.join(', ')}`;
 
   return ok({
     ...row,
+    characteristics: {
+      ...row.characteristics,
+      orientation: tokkoOrientation(property.orientation),
+      condition: tokkoCondition(property.condition),
+      disposition: tokkoDisposition(property.disposition),
+      isFurnished: tags.flags.has('isFurnished'),
+      professionalUse: tags.flags.has('professionalUse'),
+    },
+    featureKeys: tags.featureKeys,
+    dealFlags,
+    otherTags,
     address: {
       ...row.address,
       floor: row.address.floor ?? optionalText(property.floor),
@@ -134,7 +198,11 @@ export function readTokkoApiProperty(
       ...row.operations.slice(1).map((o) => ({ ...o, priceOnRequest: !property.showPrice })),
     ],
     internalComments:
-      [row.internalComments, tokkoComments && `${TOKKO_COMMENTS_HEADING}\n${tokkoComments}`]
+      [
+        row.internalComments,
+        otherTags,
+        tokkoComments && `${TOKKO_COMMENTS_HEADING}\n${tokkoComments}`,
+      ]
         .filter((part): part is string => part !== undefined)
         .join('\n\n') || undefined,
     owners: property.owners.filter(

@@ -65,6 +65,11 @@ function apiProperty(overrides: Partial<TokkoApiProperty> = {}): TokkoApiPropert
     expenses: 0,
     floors: 2,
     zoning: undefined,
+    orientation: undefined,
+    disposition: undefined,
+    condition: undefined,
+    creditEligible: undefined,
+    tags: [],
     title: 'Casa con jardín en Villa Luro',
     description: 'Hermosa casa de 4 ambientes.',
     internalComments: 'Llaves en la oficina.',
@@ -131,6 +136,33 @@ function seedCatalog(uow: InMemoryPropertiesUnitOfWork) {
   return { villaLuro };
 }
 
+/** Algunos ítems del catálogo inicial, con IDs propios del test. El último está desactivado. */
+const FEATURES = [
+  ['service-agua-corriente', 'service', 'Agua corriente', true],
+  ['room-balcon', 'room', 'Balcón', true],
+  ['room-cocina', 'room', 'Cocina', true],
+  ['amenity-apto-mascotas', 'amenity', 'Apto mascotas', true],
+  ['amenity-sauna', 'amenity', 'Sauna', false],
+] as const;
+
+const featureId = (featureKey: string) =>
+  id<'Feature'>(100 + FEATURES.findIndex(([key]) => key === featureKey));
+
+function seedFeatures(uow: InMemoryPropertiesUnitOfWork) {
+  FEATURES.forEach(([key, kind, name, isActive], position) => {
+    uow.features.rows.set(featureId(key), {
+      id: featureId(key),
+      kind,
+      key,
+      name,
+      position,
+      isActive,
+      createdAt: TEST_NOW,
+      updatedAt: TEST_NOW,
+    });
+  });
+}
+
 function setup(properties: TokkoApiProperty[] = [apiProperty()], configured = true) {
   const uow = new InMemoryPropertiesUnitOfWork();
   const clock = new FixedClock(TEST_NOW);
@@ -147,6 +179,7 @@ function setup(properties: TokkoApiProperty[] = [apiProperty()], configured = tr
   const imports = new InMemoryPropertyImportQuery(uow.propertyImports);
   const users = new InMemoryUserNames(new Map([[ADMIN_ID, 'Laura Admin']]));
   const catalog = seedCatalog(uow);
+  seedFeatures(uow);
   return {
     uow,
     storage,
@@ -507,5 +540,159 @@ describe('Tokko API properties import', () => {
 
     expect(ctx.directory.owners).toEqual([]);
     expect(ctx.uow.owners.rows.size).toBe(1);
+  });
+
+  it('imports the Tokko tags, orientation, disposition, condition and credit eligibility', async () => {
+    const ctx = setup([
+      apiProperty({
+        orientation: 'Norte',
+        disposition: 'Contrafrente',
+        condition: 'Muy bueno',
+        creditEligible: 'Apto crédito',
+        tags: [
+          { name: 'Agua Corriente' },
+          { name: 'Balcón' },
+          { name: 'Cocina' },
+          { name: 'Apto mascotas' },
+          { name: 'Sauna' },
+          { name: 'Apto profesional' },
+          { name: 'Escritura inmediata' },
+          { name: 'Luminoso' },
+          { name: 'Termo eléctrico' },
+        ],
+      }),
+    ]);
+    await runImport(ctx);
+
+    const created = byCode(ctx, 'NHO1001');
+    // Sauna está desactivada en el catálogo: no se asigna.
+    expect([...(created?.featureIds ?? [])].sort()).toEqual(
+      [
+        featureId('service-agua-corriente'),
+        featureId('room-balcon'),
+        featureId('room-cocina'),
+        featureId('amenity-apto-mascotas'),
+      ].sort(),
+    );
+    expect(created?.characteristics).toMatchObject({
+      orientation: 'north',
+      disposition: 'back',
+      condition: 'very_good',
+      professionalUse: true,
+      isFurnished: false,
+    });
+    expect(created?.deal).toMatchObject({
+      immediateDeed: true,
+      creditEligible: true,
+      acceptsSwap: false,
+    });
+    expect(created?.internal.internalComments).toContain(
+      'Otros atributos de Tokko: Luminoso, Termo eléctrico',
+    );
+    expect(
+      ctx.uow.audit.entries.find((e) => e.action === 'property.imported')?.changes,
+    ).toMatchObject({
+      orientation: { before: null, after: 'north' },
+      creditEligible: { before: null, after: true },
+    });
+    const imported = ctx.uow.audit.entries.find((e) => e.action === 'property.imported');
+    expect(imported?.changes?.featureIds?.after).toContain(featureId('room-balcon'));
+  });
+
+  it('syncs the attributes of a property already imported, without removing or overwriting', async () => {
+    const base = propertySnapshot();
+    const existing = propertySnapshot({
+      id: '00000000-0000-7000-8009-0000000000e1',
+      code: 'NHO1001',
+      featureIds: [featureId('room-cocina'), 'norde-only-feature'],
+      characteristics: {
+        ...base.characteristics,
+        rooms: 5,
+        orientation: 'south',
+        condition: undefined,
+        professionalUse: false,
+      },
+      deal: { ...base.deal, isExclusive: true, creditEligible: false },
+    });
+    const ctx = setup([
+      apiProperty({
+        orientation: 'Norte',
+        condition: 'Excelente',
+        creditEligible: 'Apto crédito',
+        tags: [{ name: 'Cocina' }, { name: 'Balcón' }, { name: 'Apto profesional' }],
+        photos: [],
+      }),
+    ]);
+    ctx.uow.properties.rows.set(existing.id, existing);
+    const importId = await runImport(ctx);
+
+    const synced = ctx.uow.properties.rows.get(existing.id);
+    expect(ctx.uow.properties.rows.size).toBe(1);
+    // Suma el balcón y deja la cocina y lo que solo cargó Norde.
+    expect(synced?.featureIds).toEqual([
+      featureId('room-cocina'),
+      'norde-only-feature',
+      featureId('room-balcon'),
+    ]);
+    // Lo cargado en Norde queda (5 ambientes, orientación sur); lo vacío se completa.
+    expect(synced?.characteristics).toMatchObject({
+      rooms: 5,
+      orientation: 'south',
+      condition: 'excellent',
+      professionalUse: true,
+    });
+    expect(synced?.deal).toMatchObject({ isExclusive: true, creditEligible: true });
+    expect(
+      ctx.uow.audit.entries.find((e) => e.action === 'property.import_completed')?.changes,
+    ).toMatchObject({
+      condition: { before: null, after: 'excellent' },
+      creditEligible: { before: false, after: true },
+      featureIds: {
+        before: [featureId('room-cocina'), 'norde-only-feature'].sort(),
+        after: [featureId('room-cocina'), featureId('room-balcon'), 'norde-only-feature'].sort(),
+      },
+    });
+    expect(ctx.uow.propertyImports.rows.get(importId)).toMatchObject({
+      totals: { completed: 1, created: 0 },
+    });
+  });
+
+  it('runs again with the attributes without changing anything the second time', async () => {
+    const ctx = setup([
+      apiProperty({
+        orientation: 'Norte',
+        tags: [{ name: 'Balcón' }, { name: 'Luminoso' }],
+      }),
+    ]);
+    await runImport(ctx);
+    const audits = ctx.uow.audit.entries.length;
+    const secondId = await runImport(ctx);
+
+    expect(ctx.uow.properties.rows.size).toBe(1);
+    const comments = byCode(ctx, 'NHO1001')?.internal.internalComments ?? '';
+    expect(comments.split('Otros atributos de Tokko')).toHaveLength(2);
+    expect(
+      ctx.uow.audit.entries.slice(audits).some((e) => e.action === 'property.import_completed'),
+    ).toBe(false);
+    expect(ctx.uow.propertyImports.rows.get(secondId)).toMatchObject({
+      totals: { existing: 1, completed: 0, created: 0 },
+    });
+  });
+
+  it('still adds the features when the Tokko measures do not fit with the ones in Norde', async () => {
+    const base = propertySnapshot();
+    const existing = propertySnapshot({
+      id: '00000000-0000-7000-8009-0000000000e1',
+      code: 'NHO1001',
+      characteristics: { ...base.characteristics, surfaceTotalM2: 50, surfaceCoveredM2: undefined },
+    });
+    // Tokko trae 100 m² cubiertos: con los 50 totales de Norde no cierra.
+    const ctx = setup([apiProperty({ tags: [{ name: 'Balcón' }], photos: [] })]);
+    ctx.uow.properties.rows.set(existing.id, existing);
+    await runImport(ctx);
+
+    const synced = ctx.uow.properties.rows.get(existing.id);
+    expect(synced?.characteristics.surfaceCoveredM2).toBeUndefined();
+    expect(synced?.featureIds).toEqual([featureId('room-balcon')]);
   });
 });

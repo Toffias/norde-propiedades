@@ -210,7 +210,7 @@ La cola, el batcher y los contadores de avisos viven en memoria, así que el bot
 - Tope de gasto en USD de las últimas 24 h (`AGENT_DAILY_BUDGET_USD`, 10 USD si no se configura; ADR 0046), sumando los dos canales, los turnos que fallan (hasta 8 llamadas al modelo) y las transcripciones de audios: al llegar, WhatsApp no responde y el chat del sitio contesta "no disponible".
 - Si una tool falla, el modelo recibe un texto genérico, nunca el error crudo (un error de la base trae el SQL y sus parámetros, y quedaría en la memoria). Los logs de errores del agente guardan solo el nombre y la primera línea del mensaje (#222).
 
-**Web chat**: solo el costo del LLM. Límites por IP: 40 mensajes cada 10 minutos (`CHAT_MESSAGES_PER_10_MIN` en el `.env` de la web), 150 por día y 10 conversaciones nuevas por día (así "Nueva conversación" no reinicia los límites del agente).
+**Web chat**: solo el costo del LLM. Límites por IP, configurables en el `.env` de la web: 40 mensajes cada 10 minutos (`CHAT_MESSAGES_PER_10_MIN`), 150 mensajes en 24 horas (`CHAT_MESSAGES_PER_DAY`) y 10 conversaciones nuevas en 24 horas (`CHAT_NEW_SESSIONS_PER_DAY`; así "Nueva conversación" no reinicia los límites del agente). Viven en memoria: se vacían al reiniciar la web. Cuando uno corta, el log de la web dice cuál (`limit`). Para probar el chat muchas veces desde un mismo IP (UAT), hay que subir los tres.
 
 ---
 

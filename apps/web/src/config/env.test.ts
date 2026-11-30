@@ -57,4 +57,18 @@ describe('parseEnv', () => {
       /CHAT_MESSAGES_PER_10_MIN/,
     );
   });
+
+  it('defaults the daily chat limits to 150 messages and 10 new conversations, read from the env', () => {
+    const defaults = parseEnv(env({}));
+    expect(defaults.CHAT_MESSAGES_PER_DAY).toBe(150);
+    expect(defaults.CHAT_NEW_SESSIONS_PER_DAY).toBe(10);
+    const custom = parseEnv(
+      env({ CHAT_MESSAGES_PER_DAY: '5000', CHAT_NEW_SESSIONS_PER_DAY: '500' }),
+    );
+    expect(custom.CHAT_MESSAGES_PER_DAY).toBe(5000);
+    expect(custom.CHAT_NEW_SESSIONS_PER_DAY).toBe(500);
+    expect(() => parseEnv(env({ CHAT_NEW_SESSIONS_PER_DAY: '0' }))).toThrow(
+      /CHAT_NEW_SESSIONS_PER_DAY/,
+    );
+  });
 });

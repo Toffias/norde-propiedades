@@ -69,6 +69,13 @@ const EnvSchema = z.object({
   CHAT_IDLE_RESET_HOURS: z.coerce.number().int().positive().default(24),
   /** Mensajes del chat por IP cada 10 minutos: frena a quien escribe en loop antes del agente. */
   CHAT_MESSAGES_PER_10_MIN: z.coerce.number().int().positive().default(40),
+  /** Mensajes del chat por IP en 24 horas: cada uno es un turno del LLM. */
+  CHAT_MESSAGES_PER_DAY: z.coerce.number().int().positive().default(150),
+  /**
+   * Conversaciones nuevas por IP en 24 horas. Cada una arranca con los límites por sesión del agente
+   * en cero: sin este tope, "Nueva conversación" los esquivaría.
+   */
+  CHAT_NEW_SESSIONS_PER_DAY: z.coerce.number().int().positive().default(10),
 
   /**
    * `true` solo para crear el primer editor desde `/admin` con la base vacía. Sin ella, el alta del

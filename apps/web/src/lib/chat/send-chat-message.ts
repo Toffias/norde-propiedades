@@ -8,8 +8,8 @@ import { getEnv } from '../../config/env';
 import { getLogger } from '../../config/logger';
 import { getContainer, type WebChatReply } from '../../container';
 import { clientRateKey } from '../client-ip';
-import { createRateLimiter } from '../rate-limit';
 
+import { createChatLimits, type ChatLimitHit, type ChatLimits } from './chat-limits';
 import { resolveChatSession } from './chat-session';
 import { ChatMessageInputSchema, type ChatActionResult, type ChatReply } from './chat-contract';
 import { chatListingHref } from './listing-link';
@@ -21,24 +21,31 @@ import { chatListingHref } from './listing-link';
 const SESSION_COOKIE = 'norde_chat';
 const SESSION_MAX_AGE_S = 30 * 24 * 3600;
 
-const DAY_MS = 24 * 3_600_000;
-
 /**
- * Mensajes por IP cada 10 minutos (`CHAT_MESSAGES_PER_10_MIN`). El agente suma sus propios límites
- * por sesión. Se arma al primer mensaje: el módulo también se carga en el build, sin entorno.
+ * Topes por IP del chat (`CHAT_MESSAGES_PER_10_MIN`, `CHAT_MESSAGES_PER_DAY`,
+ * `CHAT_NEW_SESSIONS_PER_DAY`). El agente suma sus propios límites por sesión. Se arman al primer
+ * mensaje: el módulo también se carga en el build, sin entorno.
  */
-let allowShortTerm: ((key: string) => boolean) | undefined;
-function allow(ip: string): boolean {
-  allowShortTerm ??= createRateLimiter(getEnv().CHAT_MESSAGES_PER_10_MIN, () => Date.now());
-  return allowShortTerm(ip);
+let chatLimits: ChatLimits | undefined;
+function limits(): ChatLimits {
+  if (!chatLimits) {
+    const env = getEnv();
+    chatLimits = createChatLimits(
+      {
+        messagesPer10Min: env.CHAT_MESSAGES_PER_10_MIN,
+        messagesPerDay: env.CHAT_MESSAGES_PER_DAY,
+        newSessionsPerDay: env.CHAT_NEW_SESSIONS_PER_DAY,
+      },
+      () => Date.now(),
+    );
+  }
+  return chatLimits;
 }
-/** Mensajes por IP por día: cada uno es un turno del LLM. */
-const allowToday = createRateLimiter(150, () => Date.now(), DAY_MS);
-/**
- * Conversaciones nuevas por IP por día. "Nueva conversación" crea otra sesión con contadores en
- * cero en el agente: sin este tope, se esquivarían sus límites por sesión.
- */
-const allowNewSession = createRateLimiter(10, () => Date.now(), DAY_MS);
+
+/** Deja constancia de qué tope cortó, sin el IP (dato personal). */
+function logLimitHit(limit: ChatLimitHit): void {
+  getLogger().child({ component: 'site-chat' }).warn({ limit }, 'Chat message rate limited');
+}
 
 const UNAVAILABLE =
   'El asistente no está disponible en este momento. Probá de nuevo en unos minutos.';
@@ -59,7 +66,7 @@ async function sessionId(ip: string): Promise<string | undefined> {
   const session = resolveChatSession({
     cookie: store.get(SESSION_COOKIE)?.value,
     secret: env.PAYLOAD_SECRET,
-    allowNew: () => allowNewSession(ip),
+    allowNew: () => limits().allowNewSession(ip),
     newId: randomUUID,
   });
   switch (session.kind) {
@@ -91,9 +98,16 @@ export async function sendChatMessage(input: unknown): Promise<ChatActionResult>
   const chat = getContainer().chat;
   if (!chat) return { status: 'error', message: UNAVAILABLE };
   const ip = await clientRateKey();
-  if (!allow(ip) || !allowToday(ip)) return BUSY_RESULT;
+  const hit = limits().checkMessage(ip);
+  if (hit) {
+    logLimitHit(hit);
+    return BUSY_RESULT;
+  }
   const session = await sessionId(ip);
-  if (!session) return BUSY_RESULT;
+  if (!session) {
+    logLimitHit('new_sessions_per_day');
+    return BUSY_RESULT;
+  }
 
   const logger = getLogger().child({ component: 'site-chat' });
   try {
@@ -102,6 +116,7 @@ export async function sendChatMessage(input: unknown): Promise<ChatActionResult>
       case 'reply':
         return { status: 'ok', reply: outcome.reply && toChatReply(outcome.reply) };
       case 'busy':
+        logger.warn('Chat message stopped by the agent session limits');
         return BUSY_RESULT;
       case 'unavailable':
         return { status: 'error', message: UNAVAILABLE };

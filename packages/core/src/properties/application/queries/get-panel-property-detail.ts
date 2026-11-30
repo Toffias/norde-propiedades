@@ -1,4 +1,11 @@
-import { err, ok, type Actor, type ForbiddenError, type Result } from '../../../shared';
+import {
+  err,
+  ok,
+  sanitizeRichText,
+  type Actor,
+  type ForbiddenError,
+  type Result,
+} from '../../../shared';
 import {
   PropertyIdInputSchema,
   type PanelPropertyDetail,
@@ -62,7 +69,7 @@ export async function buildPanelPropertyDetail(
     address: s.address,
     publishAddress: s.publishAddress,
     portalTitle: s.portalTitle,
-    description: s.description,
+    description: sanitizeRichText(s.description),
     locationId: s.locationId,
     locationPath,
     coordinates:

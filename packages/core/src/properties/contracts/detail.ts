@@ -378,6 +378,7 @@ export interface PanelPropertyDetail {
   };
   readonly publishAddress: string;
   readonly portalTitle: string;
+  /** HTML saneado (ver `sanitizeRichText`): se puede renderizar tal cual. */
   readonly description: string;
   readonly locationId: string | undefined;
   /** De la raíz (país) hacia abajo. */

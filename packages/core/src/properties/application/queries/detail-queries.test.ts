@@ -135,6 +135,23 @@ describe('GetPanelPropertyDetail', () => {
     });
   });
 
+  it('returns the description as sanitized HTML, ready to render', async () => {
+    const { uow, users, lookups } = setup();
+    uow.properties.rows.set(
+      PROPERTY_ID,
+      propertySnapshot({
+        description: 'Living<script>alert(1)</script><div onclick="x">con&nbsp;balcón</div>',
+      }),
+    );
+    const detail = unwrap(
+      await new GetPanelPropertyDetail({ uow, lookups, users }).execute(
+        { propertyId: PROPERTY_ID },
+        READER,
+      ),
+    );
+    expect(detail.description).toBe('Living<div>con&nbsp;balcón</div>');
+  });
+
   it('reports a missing property and needs the read permission', async () => {
     const { uow, users, lookups } = setup();
     const query = new GetPanelPropertyDetail({ uow, lookups, users });

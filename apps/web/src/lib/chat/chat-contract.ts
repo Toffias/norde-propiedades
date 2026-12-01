@@ -29,6 +29,10 @@ export interface ChatPropertyCard {
   readonly operation: string;
   /** "USD 165.000", "Consultar precio". */
   readonly price: string;
+  /** Expensas, si tiene ("$ 80.000"). */
+  readonly expenses: string | null;
+  /** Alquiler en pesos con expensas: el total por mes ("$ 830.000"). */
+  readonly monthlyTotal: string | null;
   readonly location: string;
   readonly rooms: number | null;
   readonly bedrooms: number | null;
@@ -45,6 +49,8 @@ export interface ChatReply {
   readonly cards: readonly ChatPropertyCard[];
   /** "Ver todas las opciones en la web": el listado con la búsqueda del agente, si buscó. */
   readonly listingUrl: string | null;
+  /** Filtros de la búsqueda que el listado no aplica: se avisan junto al link. */
+  readonly listingOmits: readonly string[];
   readonly buttons: readonly { readonly id: string; readonly title: string }[];
 }
 

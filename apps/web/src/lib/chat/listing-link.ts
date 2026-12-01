@@ -12,8 +12,9 @@ import { OPERATION_OPTIONS, PROPERTY_TYPE_OPTIONS } from '../properties/search-p
 
 /**
  * El link "Ver todas las opciones en la web": el listado del sitio con la búsqueda que hizo el
- * agente. Los filtros que el listado no tiene (amenities, apto crédito) no se pasan, así que la web
- * puede mostrar alguna opción más. Un valor desconocido se descarta.
+ * agente. Los filtros que el listado no tiene (amenities, apto crédito, expensas) no se pasan, así
+ * que la web puede mostrar alguna opción más: el chat los avisa (`catalogOmits`). Un valor
+ * desconocido se descarta.
  */
 export function chatListingHref(search: WebChatListingSearch): string {
   const filters: { -readonly [K in keyof ListingFilters]: ListingFilters[K] } = {
@@ -33,6 +34,7 @@ export function chatListingHref(search: WebChatListingSearch): string {
   if (isPositive(search.minRooms)) {
     filters.rooms = withinRange('rooms', search.minRooms, search.maxRooms);
   }
+  if (search.withParking) filters.parking = true;
   if (isPositive(search.minBedrooms)) {
     filters.bedrooms = withinRange('bedrooms', search.minBedrooms, null);
   }

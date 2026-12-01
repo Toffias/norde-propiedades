@@ -12,6 +12,8 @@ const EMPTY = {
   minRooms: null,
   maxRooms: null,
   minBedrooms: null,
+  withParking: false,
+  catalogOmits: [],
   total: 12,
 };
 
@@ -30,6 +32,10 @@ describe('chatListingHref', () => {
     expect(href).toBe(
       '/propiedades?operacion=venta&tipo=departamento&zona=Villa+Urquiza&moneda=usd&hasta=200000&ambientes=2&ambientes=3&ambientes=4',
     );
+  });
+
+  it('keeps the parking filter, which the listing has', () => {
+    expect(chatListingHref({ ...EMPTY, withParking: true })).toBe('/propiedades?cochera=si');
   });
 
   it('keeps an exact number of rooms instead of widening it', () => {

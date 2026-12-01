@@ -83,6 +83,7 @@ function assistantEntry(reply: ChatReply): ChatEntry {
     photoUrl: reply.photoUrl,
     cards: [...reply.cards],
     listingUrl: reply.listingUrl,
+    listingOmits: [...reply.listingOmits],
     buttons: [...reply.buttons],
     error: false,
     busy: false,
@@ -98,6 +99,7 @@ function errorEntry(message: string, busy = false): ChatEntry {
     photoUrl: null,
     cards: [],
     listingUrl: null,
+    listingOmits: [],
     buttons: [],
     error: true,
     busy,
@@ -260,6 +262,7 @@ export function ChatWidget({
         photoUrl: null,
         cards: [],
         listingUrl: null,
+        listingOmits: [],
         buttons: [],
         error: false,
         busy: false,
@@ -476,22 +479,12 @@ export function ChatWidget({
                         </ul>
                       )}
                       {entry.listingUrl && (
-                        <a
+                        <ListingLink
                           href={entry.listingUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="border-primary/40 text-primary hover:bg-primary/10 focus-visible:ring-ring/50 flex w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed px-3 py-2.5 text-sm font-bold transition-colors outline-none focus-visible:ring-[3px]"
-                        >
-                          {entry.language === 'en'
-                            ? 'See all the options on the website'
-                            : 'Ver todas las opciones en la web'}
-                          <ExternalLink aria-hidden className="size-4" />
-                          <span className="sr-only">
-                            {entry.language === 'en'
-                              ? ' (opens in a new tab)'
-                              : ' (se abre en otra pestaña)'}
-                          </span>
-                        </a>
+                          omits={entry.listingOmits}
+                          language={entry.language}
+                          noteId={`${entry.id}-listing-note`}
+                        />
                       )}
                     </div>
                   ),
@@ -633,5 +626,55 @@ function ChatPhoto({ url, siteUrl }: { readonly url: string; readonly siteUrl: s
       sizes="320px"
       className="aspect-4/3 w-full rounded-xl object-cover"
     />
+  );
+}
+
+/**
+ * "Ver todas las opciones en la web": el listado con la búsqueda del agente. Si el listado no
+ * aplica alguno de sus filtros (el tope de expensas, por ejemplo), lo dice antes de abrirlo.
+ */
+function ListingLink({
+  href,
+  omits,
+  language,
+  noteId,
+}: {
+  readonly href: string;
+  readonly omits: readonly string[];
+  readonly language: 'es' | 'en';
+  readonly noteId: string;
+}) {
+  const partial = omits.length > 0;
+  const label =
+    language === 'en'
+      ? partial
+        ? 'See similar options on the website'
+        : 'See all the options on the website'
+      : partial
+        ? 'Ver opciones parecidas en la web'
+        : 'Ver todas las opciones en la web';
+  return (
+    <div className="space-y-1.5">
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-describedby={partial ? noteId : undefined}
+        className="border-primary/40 text-primary hover:bg-primary/10 focus-visible:ring-ring/50 flex w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed px-3 py-2.5 text-sm font-bold transition-colors outline-none focus-visible:ring-[3px]"
+      >
+        {label}
+        <ExternalLink aria-hidden className="size-4" />
+        <span className="sr-only">
+          {language === 'en' ? ' (opens in a new tab)' : ' (se abre en otra pestaña)'}
+        </span>
+      </a>
+      {partial && (
+        <p id={noteId} className="text-muted-foreground px-2 text-center text-xs leading-snug">
+          {language === 'en'
+            ? `The website does not filter by: ${omits.join(', ')}. It may show options that do not meet them.`
+            : `La web no filtra por: ${omits.join(', ')}. Puede mostrar opciones que no lo cumplen.`}
+        </p>
+      )}
+    </div>
   );
 }

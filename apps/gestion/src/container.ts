@@ -196,7 +196,12 @@ import {
   MoveAgentBranchRecords,
 } from '@norde/core/clients';
 import type { RequestSearchSubscriptionOutput } from '@norde/core/clients/contracts';
-import { EraseClientConversations, MoveMergedClientConversations } from '@norde/core/conversations';
+import {
+  EraseClientConversations,
+  GetAiMonitoringSummary,
+  ListAiLimitHits,
+  MoveMergedClientConversations,
+} from '@norde/core/conversations';
 import {
   CountUnreadNotifications,
   ListNotifications,
@@ -439,6 +444,7 @@ import {
   createPropertiesUnitOfWork,
   createSettingsUnitOfWork,
   DrizzleAuditHistoryQuery,
+  DrizzleAiMonitoringQuery,
   DrizzleAuditLog,
   DrizzleClientListQuery,
   DrizzleOpportunityPipelineQuery,
@@ -667,6 +673,11 @@ export interface Container {
   readonly news: { readonly listNews: ListNews; readonly getNewsActivity: GetNewsActivity };
   /** Mi cuenta: el historial de lo que hizo quien mira. */
   readonly account: { readonly listMyActivity: ListMyActivity };
+  /** Logs de IA: consumo del agente y topes alcanzados (ADR 0058). */
+  readonly aiMonitoring: {
+    readonly summary: GetAiMonitoringSummary;
+    readonly listHits: ListAiLimitHits;
+  };
   /** Difusión en portales (#14): cuentas de MercadoLibre. Sin `PORTALS_ENABLED`, no existe. */
   readonly portals: PortalsUseCases | undefined;
 }
@@ -1791,6 +1802,7 @@ function createContainer(): Container {
     }),
   );
   const listUsers = new ListUsers({ users: new DrizzleUserListQuery(database.db) });
+  const aiMonitoring = new DrizzleAiMonitoringQuery(database.db);
 
   return {
     database,
@@ -1818,6 +1830,10 @@ function createContainer(): Container {
     news: createNewsUseCases(database.db, clock),
     account: {
       listMyActivity: new ListMyActivity({ activity: new DrizzleActorActivityQuery(database.db) }),
+    },
+    aiMonitoring: {
+      summary: new GetAiMonitoringSummary({ monitoring: aiMonitoring, clock }),
+      listHits: new ListAiLimitHits({ monitoring: aiMonitoring }),
     },
     portals: createPortalsUseCases(database.db, env, { ids, clock }, { properties, settings }),
     identity: {

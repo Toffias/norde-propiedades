@@ -69,6 +69,12 @@ export const COMPANY_GROUPS: readonly CompanyGroup[] = [
     description: 'Documentos de la empresa, ordenados en carpetas',
     sections: [{ label: 'Archivos', href: '/mi-empresa/archivos' }],
   },
+  {
+    label: 'Agente de IA',
+    description:
+      'Consumo de OpenAI y topes del agente de WhatsApp y del chat del sitio, con su variable',
+    sections: [{ label: 'Logs de IA', href: '/mi-empresa/logs-ia' }],
+  },
 ];
 
 /** Los grupos como submenú de "Mi empresa": cada uno lleva a su primera sección. */

@@ -232,16 +232,19 @@ function useUploads(owner: MediaOwnerInput, items: readonly MediaRow[]) {
 /**
  * La pestaña Multimedia: subir varias fotos (con su avance), ordenar arrastrando, elegir la portada
  * y, por foto, mostrar en la web, incluir en el PDF, marcar como plano, rotar, describir, bajar o
- * borrar. Más los videos y recorridos 360 por link.
+ * borrar. Más los videos (y los recorridos 360, si están prendidos) por link.
  */
 export function MediaGallery({
   owner,
   items,
   canEdit,
+  tours360,
 }: {
   readonly owner: MediaOwnerInput;
   readonly items: readonly MediaRow[];
   readonly canEdit: boolean;
+  /** Si se pueden cargar recorridos 360 (`TOURS_360_ENABLED`). */
+  readonly tours360: boolean;
 }) {
   const router = useRouter();
   // El orden recién arrastrado vale hasta que el servidor manda la galería actualizada.
@@ -402,8 +405,8 @@ export function MediaGallery({
         />
       )}
 
-      <SectionCard title="Videos y recorridos 360" icon={VideoIcon}>
-        <MediaLinks owner={owner} links={links} canEdit={canEdit} />
+      <SectionCard title={tours360 ? 'Videos y recorridos 360' : 'Videos'} icon={VideoIcon}>
+        <MediaLinks owner={owner} links={links} canEdit={canEdit} tours360={tours360} />
       </SectionCard>
     </div>
   );
@@ -894,10 +897,12 @@ function MediaLinks({
   owner,
   links,
   canEdit,
+  tours360,
 }: {
   readonly owner: MediaOwnerInput;
   readonly links: readonly MediaRow[];
   readonly canEdit: boolean;
+  readonly tours360: boolean;
 }) {
   const id = useId();
   const [kind, setKind] = useState<'video' | 'tour_360'>('video');
@@ -920,7 +925,9 @@ function MediaLinks({
   return (
     <div className="flex flex-col gap-4">
       {links.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Sin videos ni recorridos.</p>
+        <p className="text-sm text-muted-foreground">
+          {tours360 ? 'Sin videos ni recorridos.' : 'Sin videos.'}
+        </p>
       ) : (
         <ul className="flex flex-col divide-y divide-border">
           {links.map((link) => (
@@ -956,35 +963,40 @@ function MediaLinks({
       )}
       {canEdit && (
         <form
-          className="grid gap-3 sm:grid-cols-[180px_1fr_auto] sm:items-end"
+          className={cn(
+            'grid gap-3 sm:items-end',
+            tours360 ? 'sm:grid-cols-[180px_1fr_auto]' : 'sm:grid-cols-[1fr_auto]',
+          )}
           onSubmit={(event) => {
             event.preventDefault();
             add();
           }}
         >
+          {tours360 && (
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor={`${id}-kind`}>Tipo</Label>
+              <Select
+                value={kind}
+                onValueChange={(value) => {
+                  setKind(value === 'tour_360' ? 'tour_360' : 'video');
+                }}
+              >
+                <SelectTrigger id={`${id}-kind`} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="video">Video (YouTube)</SelectItem>
+                  <SelectItem value="tour_360">Recorrido 360 (Matterport, Kuula)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${id}-kind`}>Tipo</Label>
-            <Select
-              value={kind}
-              onValueChange={(value) => {
-                setKind(value === 'tour_360' ? 'tour_360' : 'video');
-              }}
-            >
-              <SelectTrigger id={`${id}-kind`} className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="video">Video (YouTube, Vimeo)</SelectItem>
-                <SelectItem value="tour_360">Recorrido 360 (Matterport, Kuula)</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${id}-url`}>Link</Label>
+            <Label htmlFor={`${id}-url`}>{tours360 ? 'Link' : 'Link de YouTube'}</Label>
             <Input
               id={`${id}-url`}
               type="url"
-              placeholder="https://"
+              placeholder={tours360 ? 'https://' : 'https://youtu.be/…'}
               value={url}
               onChange={(event) => {
                 setUrl(event.target.value);

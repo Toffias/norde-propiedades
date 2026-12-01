@@ -45,7 +45,7 @@ export const MEDIA_ERROR_MESSAGES = {
     `La foto pesa más de ${Math.round(error.maxBytes / MEGABYTE).toString()} MB.`,
   TooManyMedia: (error) => `La galería admite hasta ${error.max.toString()} ítems.`,
   InvalidMediaUrl:
-    'Pegá un link de YouTube o Vimeo (videos) o de Matterport, Kuula o Roundme (recorridos).',
+    'Pegá un link de YouTube (videos) o de Matterport, Kuula o Roundme (recorridos).',
   NotAnImage: 'Eso solo se puede hacer con una foto.',
   MediaNotFound: 'Esa foto ya no está en la galería.',
   InvalidMediaOrder: 'La galería cambió mientras la ordenabas. Recargá la página y probá de nuevo.',
@@ -55,6 +55,9 @@ export const MEDIA_ERROR_MESSAGES = {
   InvalidAttachmentName: 'El nombre del archivo no es válido (hasta 150 caracteres).',
   AttachmentNotFound: 'Ese archivo ya no está en la ficha.',
 } satisfies ErrorMessages<MediaError>;
+
+/** Con los recorridos 360 apagados (`TOURS_360_ENABLED`), el único link que se carga es de YouTube. */
+export const INVALID_VIDEO_URL_MESSAGE = 'Pegá un link de YouTube.';
 
 export const MEDIA_LIST_ERROR_MESSAGES = {
   Forbidden: 'No tenés permiso para ver esta información.',

@@ -25,7 +25,7 @@ import { invalidInput } from '../property-support';
 
 export type AddMediaLinkError = EditMediaError | InvalidMediaUrlError | TooManyMediaError;
 
-/** Suma un video (YouTube, Vimeo) o un recorrido 360 (Matterport, Kuula) a la galería. */
+/** Suma un video (YouTube) o un recorrido 360 (Matterport, Kuula) a la galería. */
 export class AddMediaLink {
   constructor(
     private readonly deps: {

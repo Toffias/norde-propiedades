@@ -20,7 +20,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
-import { companyFeatures } from '../../../../config/env';
+import { companyFeatures, tours360Enabled } from '../../../../config/env';
 import { getContainer } from '../../../../container';
 import { AttachmentsGrid } from '../../../../features/media/components/attachments-grid';
 import { DetailSections } from '../../../../features/properties/components/detail/detail-sections';
@@ -219,7 +219,14 @@ async function renderTab(
     case 'multimedia': {
       const gallery = await properties.listMedia.execute({ owner, pageSize: GALLERY_PAGE }, actor);
       if (gallery.isErr()) return <TabError error={gallery.error} />;
-      return <MediaGallery owner={owner} items={gallery.value.items} canEdit={permissions.edit} />;
+      return (
+        <MediaGallery
+          owner={owner}
+          items={gallery.value.items}
+          canEdit={permissions.edit}
+          tours360={tours360Enabled()}
+        />
+      );
     }
     case 'archivos': {
       const { value } = parseListParams(ListAttachmentsQuerySchema.omit({ owner: true }), query);

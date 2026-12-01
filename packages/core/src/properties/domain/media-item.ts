@@ -117,8 +117,8 @@ export type MediaChanged = DomainEvent<'properties.media_changed', MediaPayload>
 export type MediaEvent =
   MediaVariantsRequested | ReservedCoverRequested | MediaDeleted | MediaChanged;
 
-/** Proveedores de video y recorridos virtuales que se pueden embeber en la web. */
-const VIDEO_HOSTS = ['youtube.com', 'www.youtube.com', 'youtu.be', 'vimeo.com', 'player.vimeo.com'];
+/** Proveedores de video y recorridos virtuales que se pueden embeber en la web. Norde usa solo YouTube. */
+const VIDEO_HOSTS = ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'];
 const TOUR_HOSTS = ['my.matterport.com', 'kuula.co', 'www.kuula.co', 'roundme.com'];
 
 /**
@@ -215,7 +215,7 @@ export class MediaItem extends AggregateRoot<MediaItemId, MediaEvent> {
     return ok(item);
   }
 
-  /** Un video (YouTube, Vimeo) o un recorrido 360 (Matterport, Kuula): solo el link. */
+  /** Un video (YouTube) o un recorrido 360 (Matterport, Kuula): solo el link. */
   static link(input: {
     readonly id: MediaItemId;
     readonly owner: MediaOwner;

@@ -21,11 +21,12 @@ import {
 import type { Result } from '@norde/core/shared';
 import { revalidatePath } from 'next/cache';
 
+import { tours360Enabled } from '../../config/env';
 import { getContainer } from '../../container';
 import { ACTION_OK, actionFailed, type ActionResult } from '../../lib/action-result';
 import { messageForError } from '../../lib/errors';
 import { requireSession } from '../../lib/session';
-import { MEDIA_ERROR_MESSAGES, type MediaError } from './messages';
+import { INVALID_VIDEO_URL_MESSAGE, MEDIA_ERROR_MESSAGES, type MediaError } from './messages';
 
 // Server Actions de la galería y los archivos de una ficha: una por caso de uso. El dueño
 // (propiedad o emprendimiento) decide qué pantallas se revalidan.
@@ -84,9 +85,13 @@ export async function uploadMediaAction(form: FormData): Promise<UploadMediaActi
 
 export async function addMediaLinkAction(input: AddMediaLinkInput): Promise<ActionResult> {
   const { actor } = await requireSession();
+  const tours360 = tours360Enabled();
+  const invalidUrl = tours360 ? MEDIA_ERROR_MESSAGES.InvalidMediaUrl : INVALID_VIDEO_URL_MESSAGE;
   const parsed = AddMediaLinkInputSchema.safeParse(input);
-  if (!parsed.success) return actionFailed(MEDIA_ERROR_MESSAGES.InvalidMediaUrl);
+  if (!parsed.success) return actionFailed(invalidUrl);
+  if (parsed.data.kind === 'tour_360' && !tours360) return actionFailed(INVALID);
   const result = await properties().addMediaLink.execute(parsed.data, actor);
+  if (result.isErr() && result.error.type === 'InvalidMediaUrl') return actionFailed(invalidUrl);
   return done(result, parsed.data.owner);
 }
 

@@ -489,11 +489,32 @@ describe('DrizzlePropertySearchQuery', () => {
     await addFeatures(pool.id, [POOL]);
 
     expect(await titles({ featureIds: [POOL, GRILL] })).toEqual(['Pileta y parrilla']);
-    expect(await titles({ amenities: ['pileta climatizada'] })).toEqual([
+    expect(await titles({ amenities: [{ term: 'pileta climatizada' }] })).toEqual([
       'Solo pileta',
       'Pileta y parrilla',
     ]);
-    expect(await titles({ amenities: ['PARRI'] })).toEqual(['Pileta y parrilla']);
+    expect(await titles({ amenities: [{ term: 'PARRI' }] })).toEqual(['Pileta y parrilla']);
+  });
+
+  it('matches parking and professional use amenities by their Características fields', async () => {
+    await insertProperty({ title: 'Con cochera', parkingSpaces: 1 });
+    await insertProperty({ title: 'Apto profesional', professionalUse: true });
+    await insertProperty({ title: 'Sin nada', parkingSpaces: 0 });
+
+    expect(await titles({ amenities: [{ term: 'cochera', orField: 'parkingSpaces' }] })).toEqual([
+      'Con cochera',
+    ]);
+    expect(
+      await titles({ amenities: [{ term: 'apto profesional', orField: 'professionalUse' }] }),
+    ).toEqual(['Apto profesional']);
+  });
+
+  it('caps the expenses, counting missing expenses as none', async () => {
+    await insertProperty({ title: 'Baratas', expensesCents: 8_000_000n });
+    await insertProperty({ title: 'Caras', expensesCents: 19_000_000n });
+    await insertProperty({ title: 'Sin expensas' });
+
+    expect(await titles({ maxExpensesCents: 10_000_000n })).toEqual(['Sin expensas', 'Baratas']);
   });
 
   it('leaves out the excluded property (similar properties)', async () => {

@@ -297,6 +297,10 @@ export class DrizzlePropertySearchQuery implements PropertySearchQuery {
       c.age === undefined ? undefined : withinAge(c.age),
       c.furnished === true ? eq(properties.isFurnished, true) : undefined,
       c.withParking === true ? sql`${properties.parkingSpaces} > 0` : undefined,
+      c.professionalUse === true ? eq(properties.professionalUse, true) : undefined,
+      c.maxExpensesCents === undefined
+        ? undefined
+        : sql`coalesce(${properties.expensesCents}, 0) <= ${c.maxExpensesCents}`,
       this.creditEligibility(c),
       c.featuredOnly === true ? eq(properties.featured, true) : undefined,
       c.excludePropertyId === undefined ? undefined : ne(properties.id, c.excludePropertyId),
@@ -316,10 +320,17 @@ export class DrizzlePropertySearchQuery implements PropertySearchQuery {
           sql`exists (select 1 from ${propertyFeatures} where ${propertyFeatures.propertyId} = ${properties.id} and ${propertyFeatures.featureId} = ${featureId})`,
       ),
       ...(c.amenities ?? []).map((amenity) => {
-        const term = normalizeTerm(amenity);
+        const term = normalizeTerm(amenity.term);
         const name = sql`${features.name}`;
         // Coincidencia parcial en los dos sentidos: "pileta" ~ "Pileta climatizada".
-        return sql`exists (select 1 from ${propertyFeatures} join ${features} on ${features.id} = ${propertyFeatures.featureId} where ${propertyFeatures.propertyId} = ${properties.id} and ${features.isActive} and (${contains(name, term)} or ${term} like '%' || ${normalized(name)} || '%'))`;
+        const feature = sql`exists (select 1 from ${propertyFeatures} join ${features} on ${features.id} = ${propertyFeatures.featureId} where ${propertyFeatures.propertyId} = ${properties.id} and ${features.isActive} and (${contains(name, term)} or ${term} like '%' || ${normalized(name)} || '%'))`;
+        if (amenity.orField === 'parkingSpaces') {
+          return or(feature, sql`${properties.parkingSpaces} > 0`);
+        }
+        if (amenity.orField === 'professionalUse') {
+          return or(feature, eq(properties.professionalUse, true));
+        }
+        return feature;
       }),
     ];
   }

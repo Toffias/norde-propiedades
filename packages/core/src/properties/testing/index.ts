@@ -88,7 +88,7 @@ import type {
   PropertySearchCriteria,
   PropertySearchQuery,
 } from '../application/ports/property-search-query';
-import type { CountFacet, CountRange } from '../domain/public-search';
+import type { AmenityCriterion, CountFacet, CountRange } from '../domain/public-search';
 import type {
   PublicLocationCriteria,
   PublicLocationQuery,
@@ -298,6 +298,15 @@ export function aPropertyMediaRecord(
 }
 
 /** Implementación simple en memoria: suficiente para probar casos de uso, no la búsqueda SQL. */
+/** Como la consulta real: una característica con ese nombre o, si corresponde, el dato. */
+function matchesAmenity(record: PropertyRecord, amenity: AmenityCriterion): boolean {
+  const term = amenity.term.toLowerCase();
+  if (record.features.some((f) => f.name.toLowerCase().includes(term))) return true;
+  if (amenity.orField === 'parkingSpaces') return (record.parkingSpaces ?? 0) > 0;
+  if (amenity.orField === 'professionalUse') return record.professionalUse;
+  return false;
+}
+
 /** Como la consulta real: el dato marcado o, con términos, el título que lo publica. */
 function matchesCredit(record: PropertyRecord, criteria: PropertyFilterCriteria): boolean {
   if (criteria.creditEligible === undefined) return true;
@@ -419,6 +428,11 @@ export class InMemoryPropertySearchQuery implements PropertySearchQuery {
         matchesRanges(r.bathrooms, criteria.bathroomRanges) &&
         (criteria.furnished !== true || r.isFurnished) &&
         (criteria.withParking !== true || (r.parkingSpaces ?? 0) > 0) &&
+        (criteria.minBedrooms === undefined || (r.bedrooms ?? 0) >= criteria.minBedrooms) &&
+        (criteria.maxExpensesCents === undefined ||
+          (r.expensesCents ?? 0n) <= criteria.maxExpensesCents) &&
+        (criteria.professionalUse !== true || r.professionalUse) &&
+        (criteria.amenities ?? []).every((amenity) => matchesAmenity(r, amenity)) &&
         matchesCredit(r, criteria),
     );
   }

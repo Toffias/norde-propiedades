@@ -66,14 +66,24 @@ export class GetPropertyDetail {
     input: { readonly propertyId: string } | { readonly slug: string } | { readonly code: string },
   ) {
     if ('slug' in input) return this.deps.properties.findBySlug(input.slug);
-    if ('code' in input) {
-      // "dep0001" es el mismo código que "DEP0001"; uno inválido no existe.
-      const code = cleanReferenceCode(input.code.replace(/\s+/g, ''));
-      return code === undefined
-        ? Promise.resolve(undefined)
-        : this.deps.properties.findByCode(code);
-    }
+    if ('code' in input) return this.findByCode(input.code);
     const id = parseId<'Property'>(input.propertyId);
     return id.isErr() ? Promise.resolve(undefined) : this.deps.properties.findById(id.value);
+  }
+
+  /**
+   * "dep0001" es el mismo código que "DEP0001"; uno inválido no existe. Un espacio entre partes
+   * ("NBU66090 AP7398662") puede ser el guion del código o sobrar ("DEP 0001"): se prueban los dos.
+   */
+  private async findByCode(raw: string) {
+    const trimmed = raw.trim();
+    const variants = [trimmed.replace(/\s+/g, '-'), trimmed.replace(/\s+/g, '')];
+    for (const variant of new Set(variants)) {
+      const code = cleanReferenceCode(variant);
+      if (code === undefined) continue;
+      const record = await this.deps.properties.findByCode(code);
+      if (record) return record;
+    }
+    return undefined;
   }
 }

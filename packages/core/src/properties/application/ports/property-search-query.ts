@@ -2,7 +2,13 @@ import type { Currency, MapArea, Operation, PropertyType, PublicSort } from '../
 import type { FeatureKind } from '../../domain/feature';
 import type { MediaKind, MediaProcessingStatus, MediaVariants } from '../../domain/media-item';
 import type { ListingVisibility, PropertyStatus } from '../../domain/property-status';
-import type { AgeRange, CountFacet, CountRange, PriceBounds } from '../../domain/public-search';
+import type {
+  AgeRange,
+  AmenityCriterion,
+  CountFacet,
+  CountRange,
+  PriceBounds,
+} from '../../domain/public-search';
 
 export interface PropertyOperationRecord {
   readonly operation: Operation;
@@ -125,8 +131,14 @@ export interface PropertySearchCriteria {
   readonly age?: AgeRange | undefined;
   readonly furnished?: boolean | undefined;
   readonly withParking?: boolean | undefined;
-  /** Tiene que tener todas (coincidencia parcial y sin acentos con el nombre). */
-  readonly amenities?: readonly string[] | undefined;
+  /**
+   * Tiene que tener todas (coincidencia parcial y sin acentos con el nombre de una característica
+   * o, si la amenity tiene `orField`, con ese dato de Características).
+   */
+  readonly amenities?: readonly AmenityCriterion[] | undefined;
+  /** Expensas (en pesos) hasta este monto; sin expensas cargadas, entra. */
+  readonly maxExpensesCents?: bigint | undefined;
+  readonly professionalUse?: boolean | undefined;
   /** Tiene que tener todas. */
   readonly featureIds?: readonly string[] | undefined;
   /** `true`: con el dato marcado o, si viene `creditEligibleTitle`, con el título que lo publica. */

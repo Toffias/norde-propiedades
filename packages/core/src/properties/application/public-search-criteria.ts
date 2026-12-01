@@ -4,6 +4,7 @@ import { CREDIT_ELIGIBLE_TITLE } from '../domain/credit-eligibility';
 import { listedStatusesFor, type PublicAudience } from '../domain/property-status';
 import {
   ageRange,
+  amenityCriterion,
   countOptionRanges,
   priceBoundsByCurrency,
   type PriceBounds,
@@ -48,6 +49,7 @@ export function toPublicFilterCriteria(
     furnished,
     withParking,
     maxPriceIncludesExpenses,
+    amenities,
     ...rest
   } = filters;
   const filtersPrice = minPriceCents !== undefined || maxPriceCents !== undefined;
@@ -65,6 +67,7 @@ export function toPublicFilterCriteria(
     ...(furnished && { furnished: true }),
     ...(rest.creditEligible === true && { creditEligibleTitle: CREDIT_ELIGIBLE_TITLE }),
     ...(withParking && { withParking: true }),
+    ...(amenities && { amenities: amenities.map(amenityCriterion) }),
     ...(maxPriceIncludesExpenses &&
       currency === 'ARS' &&
       maxPriceCents !== undefined && { maxArsPriceWithExpensesCents: maxPriceCents }),

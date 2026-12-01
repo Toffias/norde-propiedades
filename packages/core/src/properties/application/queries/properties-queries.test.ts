@@ -56,6 +56,28 @@ describe('SearchProperties', () => {
     expect(properties.criteria[1]?.maxArsPriceWithExpensesCents).toBeUndefined();
   });
 
+  it('matches parking and professional use amenities also by their Características fields', async () => {
+    const properties = new InMemoryPropertySearchQuery();
+    const search = new SearchProperties({ properties });
+
+    await search.execute(
+      {
+        amenities: ['cochera', 'Apto Profesional', 'pileta'],
+        maxExpensesCents: 10_000_000n,
+      },
+      reader,
+    );
+
+    expect(properties.criteria[0]).toMatchObject({
+      amenities: [
+        { term: 'cochera', orField: 'parkingSpaces' },
+        { term: 'Apto Profesional', orField: 'professionalUse' },
+        { term: 'pileta' },
+      ],
+      maxExpensesCents: 10_000_000n,
+    });
+  });
+
   it('returns a page of publicly listed properties', async () => {
     const properties = new InMemoryPropertySearchQuery([
       aPropertyRecord({ title: 'Disponible' }),
@@ -327,6 +349,22 @@ describe('GetPropertyDetail', () => {
       const result = await useCase.execute(input, reader);
       expect(result.isErr() && result.error).toEqual({ type: 'PropertyNotFound' });
     }
+  });
+
+  it('finds a compound code written with a space instead of its hyphen', async () => {
+    const compound = aPropertyRecord({ code: 'NBU66090-AP7398662' });
+    const plain = aPropertyRecord({ code: 'DEP0001' });
+    const useCase = new GetPropertyDetail({
+      properties: new InMemoryPropertySearchQuery([compound, plain]),
+    });
+
+    const spaced = await useCase.execute({ code: 'nbu66090 AP7398662' }, reader);
+    const hyphen = await useCase.execute({ code: 'NBU66090-AP7398662' }, reader);
+    const extraSpace = await useCase.execute({ code: 'DEP 0001' }, reader);
+
+    expect(spaced.isOk() && spaced.value.id).toBe(compound.id);
+    expect(hyphen.isOk() && hyphen.value.id).toBe(compound.id);
+    expect(extraSpace.isOk() && extraSpace.value.id).toBe(plain.id);
   });
 
   it('does not show a draft as "no longer available": it was never offered', async () => {

@@ -105,6 +105,7 @@ export function createContainer(
   // Casos de uso
   const properties = new DrizzlePropertySearchQuery(db);
   const searchProperties = new SearchProperties({ properties });
+  const searchListedProperties = new SearchProperties({ properties, audience: 'web' });
   const getPropertyDetail = new GetPropertyDetail({ properties });
   const getOfferAvailability = new GetOfferAvailability({ properties });
   const findPropertyByPortalAd = new FindPropertyByPortalAd({ ads: new DrizzlePortalAdLookup(db) });
@@ -197,6 +198,7 @@ export function createContainer(
           actor: AGENT_ACTOR,
           siteUrl: env.PUBLIC_SITE_URL,
           searchProperties,
+          searchListedProperties,
           getPropertyDetail,
           getOfferAvailability,
           contact: {

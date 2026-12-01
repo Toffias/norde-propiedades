@@ -23,6 +23,9 @@ const WebChatPropertyCardSchema = z.object({
   photoUrl: HttpUrlSchema.nullable(),
   operation: z.string(),
   price: z.string(),
+  // Un agente anterior no los manda.
+  expenses: z.string().nullable().default(null),
+  monthlyTotal: z.string().nullable().default(null),
   location: z.string(),
   rooms: z.number().nullable(),
   bedrooms: z.number().nullable(),
@@ -43,6 +46,10 @@ const WebChatListingSearchSchema = z.object({
   // Un agente anterior no lo manda.
   maxRooms: z.number().nullable().default(null),
   minBedrooms: z.number().nullable(),
+  // Un agente anterior no los manda.
+  withParking: z.boolean().default(false),
+  /** Filtros de la búsqueda que el listado no aplica ("tope de expensas"). */
+  catalogOmits: z.array(z.string().max(60)).max(15).default([]),
   total: z.int().nonnegative(),
 });
 

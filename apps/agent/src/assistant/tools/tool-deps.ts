@@ -8,6 +8,8 @@ export interface AssistantToolDeps {
   readonly actor: Actor;
   readonly siteUrl: string;
   readonly searchProperties: Pick<SearchProperties, 'execute'>;
+  /** Lo que muestra la web, con las reservadas: para identificar una propiedad nombrada por la calle. */
+  readonly searchListedProperties: Pick<SearchProperties, 'execute'>;
   readonly getPropertyDetail: Pick<GetPropertyDetail, 'execute'>;
   readonly findPropertyByPortalAd: Pick<FindPropertyByPortalAd, 'execute'>;
   readonly registerContact: Pick<RegisterContact, 'execute'>;

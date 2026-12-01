@@ -19,6 +19,8 @@ const shown = (id: string): ShownProperty => ({
   photoUrl: null,
   operation: 'Venta',
   price: 'USD 100.000',
+  expenses: null,
+  monthlyTotal: null,
   location: 'Palermo, CABA',
   rooms: 2,
   bedrooms: 1,

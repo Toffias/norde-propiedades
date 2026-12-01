@@ -20,6 +20,10 @@ export interface ShownProperty {
   readonly photoUrl: string | null;
   readonly operation: string;
   readonly price: string;
+  /** Expensas, si tiene ("$ 80.000"). */
+  readonly expenses: string | null;
+  /** Alquiler en pesos con expensas: el total por mes ("$ 830.000"). */
+  readonly monthlyTotal: string | null;
   readonly location: string;
   readonly rooms: number | null;
   readonly bedrooms: number | null;
@@ -69,8 +73,17 @@ export interface CustomerTurnContext {
   readonly shownProperties: Map<string, ShownProperty>;
   /** Última búsqueda, para guardarla en la conversación y en la oportunidad. */
   lastSearch: ContactSearch | undefined;
-  /** La búsqueda hecha en **este** turno y cuántas propiedades encontró (el chat del sitio la linkea). */
-  searchResult: { readonly search: ContactSearch; readonly total: number } | undefined;
+  /**
+   * La búsqueda hecha en **este** turno y cuántas propiedades encontró (el chat del sitio la
+   * linkea). `catalogOmits`: los filtros que el listado de la web no puede aplicar.
+   */
+  searchResult:
+    | {
+        readonly search: ContactSearch;
+        readonly total: number;
+        readonly catalogOmits: readonly string[];
+      }
+    | undefined;
   /** Foto pedida: se envía como imagen con el texto final de epígrafe. */
   photo: { readonly url: string; readonly propertyId: string } | undefined;
   /** Idioma de la respuesta, para los textos fijos del canal (tarjetas y botones del sitio). */

@@ -113,7 +113,7 @@ packages/core/src/
 ├── rentals/                         # (planificado) Contratos de alquiler, actualizaciones por IPC
 ├── appraisals/                      # Tasaciones
 ├── promotions/                      # (planificado) Modal promocional de la web
-├── conversations/                   # Conversaciones del agente, handoff
+├── conversations/                   # Conversaciones del agente, handoff, logs de IA (ADR 0058)
 ├── portals/                         # Publicación en portales, contactos entrantes
 ├── identity/                        # Usuarios, roles, permisos, sucursales, equipos
 ├── settings/                        # Configuración general de la empresa, numeración, archivos
@@ -204,7 +204,7 @@ packages/infra/src/
 | `rentals`       | (Planificado) Contratos, partes, garantes, actualizaciones por IPC, vencimientos             | `RentUpdateCalculated`, `ContractExpiring`                           |
 | `appraisals`    | Tasaciones, conversión a propiedad                                                           | `AppraisalRequested`, `AppraisalStatusChanged`, `AppraisalConverted` |
 | `promotions`    | (Planificado) Promociones del modal de la web                                                | `PromotionActivated`                                                 |
-| `conversations` | Conversaciones del agente, historial, handoff humano                                         | `ConversationHandedOff`, `ConversationReturnedToBot`                 |
+| `conversations` | Conversaciones del agente, historial, handoff humano, consumo y topes del agente (ADR 0058)  | `ConversationHandedOff`, `ConversationReturnedToBot`                 |
 | `portals`       | Publicación en portales, estado de sincronización, contactos entrantes                       | `ListingSyncFailed`, `PortalContactReceived`                         |
 | `identity`      | Usuarios, roles, permisos, sucursales, equipos, favoritos                                    | `UserCreated`, `RoleChanged`                                         |
 | `settings`      | Configuración general de la empresa, numeración de códigos, archivos de la empresa           | `CompanySettingsChanged`                                             |

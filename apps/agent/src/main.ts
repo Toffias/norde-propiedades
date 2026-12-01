@@ -18,6 +18,7 @@ const server = buildServer({
 });
 
 await server.listen({ host: env.HOST, port: env.PORT });
+await container.reportLimits();
 logger.info(
   {
     model: env.OPENAI_MODEL,

@@ -15,6 +15,7 @@ import { mergeRecentProperties, parseRecentProperties } from '../../assistant/re
 import { toolCallsForLog } from '../../assistant/tool-call-log';
 import { propertyUrl } from '../../assistant/property-presenter';
 import { createTurnContext } from '../../assistant/turn-context';
+import type { AiMonitor } from '../shared/ai-monitor';
 import type { DailyBudget } from '../shared/daily-budget';
 import type { FailureBreaker } from '../shared/failure-breaker';
 
@@ -54,6 +55,8 @@ export interface WebChatTurnHandlerDeps {
   readonly memoryResetAfterHours: number;
   /** Tope de gasto en OpenAI, compartido por los canales. */
   readonly budget: DailyBudget;
+  /** Consumo y topes para "Logs de IA" del panel (ADR 0058). */
+  readonly monitor: AiMonitor;
   /** Sitio público: los links del agente a otros dominios se quitan antes de responder. */
   readonly siteUrl: string;
   readonly now: () => Date;
@@ -121,10 +124,12 @@ export class WebChatTurnHandler {
     const { deps } = this;
     if (deps.breaker.isOpen()) {
       log.error('Agent breaker open after consecutive failures: web chat message left unanswered');
+      await deps.monitor.limitHit('failure_breaker', 'web_chat', conversation.conversationId);
       return { kind: 'unavailable' };
     }
     if (deps.budget.exceeded()) {
       log.error('Daily OpenAI budget reached: the web chat answers unavailable');
+      await deps.monitor.limitHit('daily_budget', 'web_chat', conversation.conversationId);
       return { kind: 'unavailable' };
     }
 
@@ -154,6 +159,7 @@ export class WebChatTurnHandler {
     if (!turn.ok) {
       // Un turno fallido también se cobra (hasta `maxTurns` llamadas al modelo).
       const failedCostUsd = deps.budget.record(turn.usage);
+      await deps.monitor.usage('web_chat', 'failed_turn', failedCostUsd, turn.usage);
       // Solo nombre y mensaje: el error del SDK carga el estado del turno con toda la conversación.
       log.error(
         { error: errorSummary(turn.error), ...turn.usage, costUsd: failedCostUsd },
@@ -162,13 +168,17 @@ export class WebChatTurnHandler {
       if (deps.breaker.recordFailure()) {
         log.error('Agent breaker opened: the web chat answers unavailable until it recovers');
       }
-      if (deps.breaker.isOpen()) return { kind: 'unavailable' };
+      if (deps.breaker.isOpen()) {
+        await deps.monitor.limitHit('failure_breaker', 'web_chat', conversation.conversationId);
+        return { kind: 'unavailable' };
+      }
       // El turno fallido no se guarda en la memoria.
       return this.reply(conversation, plainReply(FALLBACK_TEXT), log);
     }
     deps.breaker.recordSuccess();
 
     const costUsd = deps.budget.record(turn.usage);
+    await deps.monitor.usage('web_chat', 'turn', costUsd, turn.usage);
     log.info(
       {
         ...turn.usage,

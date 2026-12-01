@@ -10,7 +10,13 @@ import {
   InMemoryInquiryPropertyLookup,
   seedClient,
 } from '@norde/core/clients/testing';
-import { ReceiveInboundMessages, SendReply, type UsageLimits } from '@norde/core/conversations';
+import {
+  RecordAiLimitHit,
+  RecordAiUsage,
+  ReceiveInboundMessages,
+  SendReply,
+  type UsageLimits,
+} from '@norde/core/conversations';
 import {
   InMemoryConversationsUnitOfWork,
   RecordingMessenger,
@@ -32,6 +38,7 @@ import {
   createCustomerAssistant,
   type CustomerAssistant,
 } from '../../assistant/customer-assistant';
+import { createAiMonitor } from '../shared/ai-monitor';
 import { DailyBudget } from '../shared/daily-budget';
 import { FailureBreaker } from '../shared/failure-breaker';
 
@@ -58,6 +65,7 @@ const actor = Actor.system('agent-ia', [
   'inquiries:receive',
   'conversations:receive',
   'conversations:reply',
+  'ai-monitoring:record',
 ]);
 
 const cover = aPropertyMediaRecord({ updatedAt: new Date('2026-10-01T12:00:00Z') });
@@ -129,6 +137,16 @@ function setup(
       clock,
     }),
   });
+  const monitor = createAiMonitor({
+    recordLimitHit: new RecordAiLimitHit({ uow: conversations, ids, clock }),
+    recordUsage: new RecordAiUsage({ uow: conversations, ids, clock }),
+    actor,
+    limits: {
+      daily_budget: options.budgetUsd ?? 100,
+      failure_breaker: options.breakerThreshold ?? 5,
+    },
+    logger: pino({ level: 'silent' }),
+  });
   const handler = new WebChatTurnHandler({
     receiveInbound: new ReceiveInboundMessages({
       uow: conversations,
@@ -154,6 +172,7 @@ function setup(
     actor,
     siteUrl: 'https://norde.com.ar',
     budget,
+    monitor,
     breaker: new FailureBreaker(options.breakerThreshold ?? 5, 10 * 60_000),
     memoryResetAfterHours: 24,
     now: () => clock.now(),
@@ -419,6 +438,10 @@ describe('WebChatTurnHandler', () => {
     expect(second).toEqual({ kind: 'unavailable' });
     expect(third).toEqual({ kind: 'unavailable' });
     expect(ctx.conversation()?.agentMemory).toEqual([]);
+    expect(ctx.conversations.monitoring.hits.map((h) => [h.limit, h.channel])).toEqual([
+      ['failure_breaker', 'web_chat'],
+      ['failure_breaker', 'web_chat'],
+    ]);
   });
 
   it('counts a failed turn in the budget and logs only the name and message of its error', async () => {
@@ -438,6 +461,14 @@ describe('WebChatTurnHandler', () => {
     const result = await ctx.handler.handle(ctx.message('busco un dos ambientes en Palermo'));
 
     expect(ctx.budget.spentUsd()).toBeCloseTo(0.1);
+    expect(ctx.conversations.monitoring.usage).toEqual([
+      expect.objectContaining({
+        channel: 'web_chat',
+        kind: 'failed_turn',
+        costMicroUsd: 100_000n,
+        inputTokens: 400_000,
+      }),
+    ]);
     const failed = ctx.logs.find((line) => line.includes('Agent turn failed'));
     expect(failed).toContain('Max turns (8) exceeded');
     expect(failed).not.toContain('ana@mail.com');
@@ -475,6 +506,9 @@ describe('WebChatTurnHandler', () => {
 
     expect(await ctx.handler.handle(ctx.message('hola'))).toEqual({ kind: 'unavailable' });
     expect(ctx.model.calls).toHaveLength(0);
+    expect(ctx.conversations.monitoring.hits).toEqual([
+      expect.objectContaining({ limit: 'daily_budget', channel: 'web_chat' }),
+    ]);
   });
 
   it('answers unavailable when the daily cap of the channel is reached', async () => {
@@ -485,6 +519,9 @@ describe('WebChatTurnHandler', () => {
     const result = await ctx.handler.handle(ctx.message('busco depto'));
 
     expect(result).toEqual({ kind: 'unavailable' });
+    expect(ctx.conversations.monitoring.hits).toEqual([
+      expect.objectContaining({ limit: 'web_chat_replies_per_day', limitValue: 1 }),
+    ]);
   });
 
   it('stays silent while a person handles the conversation', async () => {

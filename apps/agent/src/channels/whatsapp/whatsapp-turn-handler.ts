@@ -21,6 +21,7 @@ import { mergeRecentProperties, parseRecentProperties } from '../../assistant/re
 import { toolCallsForLog } from '../../assistant/tool-call-log';
 import { createTurnContext } from '../../assistant/turn-context';
 
+import type { AiMonitor } from '../shared/ai-monitor';
 import type { DailyBudget } from '../shared/daily-budget';
 import type { FailureBreaker } from '../shared/failure-breaker';
 import type { WhatsAppInbound } from './inbound';
@@ -42,6 +43,8 @@ export interface WhatsAppTurnHandlerDeps {
   readonly memoryResetAfterHours: number;
   /** Tope de gasto en OpenAI, compartido por los canales. */
   readonly budget: DailyBudget;
+  /** Consumo y topes para "Logs de IA" del panel (ADR 0058). */
+  readonly monitor: AiMonitor;
   /** Sitio público: los links del agente a otros dominios se quitan antes de responder. */
   readonly siteUrl: string;
   readonly notices: NoticeThrottle;
@@ -146,6 +149,7 @@ export class WhatsAppTurnHandler {
       // OpenAI cobra el audio aunque no tenga palabras.
       if (result.isOk() || result.error.type === 'EmptyTranscript') {
         deps.budget.recordUsd(deps.audioCostUsd);
+        await deps.monitor.usage('whatsapp', 'transcription', deps.audioCostUsd);
       }
       if (result.isErr()) {
         deps.logger.info({ reason: result.error.type }, 'WhatsApp audio not transcribed');
@@ -166,11 +170,13 @@ export class WhatsAppTurnHandler {
     const { deps } = this;
     if (deps.breaker.isOpen()) {
       log.error('Agent breaker open after consecutive failures: message left unanswered');
+      await deps.monitor.limitHit('failure_breaker', 'whatsapp', conversation.conversationId);
       await this.unavailable(conversation, log);
       return;
     }
     if (deps.budget.exceeded()) {
       log.error('Daily OpenAI budget reached: message left unanswered');
+      await deps.monitor.limitHit('daily_budget', 'whatsapp', conversation.conversationId);
       await this.unavailable(conversation, log);
       return;
     }
@@ -198,6 +204,7 @@ export class WhatsAppTurnHandler {
     if (!turn.ok) {
       // Un turno fallido también se cobra (hasta `maxTurns` llamadas al modelo).
       const failedCostUsd = deps.budget.record(turn.usage);
+      await deps.monitor.usage('whatsapp', 'failed_turn', failedCostUsd, turn.usage);
       // Solo nombre y mensaje: el error del SDK carga el estado del turno con toda la conversación.
       log.error(
         { error: errorSummary(turn.error), ...turn.usage, costUsd: failedCostUsd },
@@ -207,6 +214,7 @@ export class WhatsAppTurnHandler {
         log.error('Agent breaker opened: no more fallback replies until it recovers');
       }
       if (deps.breaker.isOpen()) {
+        await deps.monitor.limitHit('failure_breaker', 'whatsapp', conversation.conversationId);
         await this.unavailable(conversation, log);
         return;
       }
@@ -217,6 +225,7 @@ export class WhatsAppTurnHandler {
     deps.breaker.recordSuccess();
 
     const costUsd = deps.budget.record(turn.usage);
+    await deps.monitor.usage('whatsapp', 'turn', costUsd, turn.usage);
     log.info(
       {
         ...turn.usage,

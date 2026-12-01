@@ -325,6 +325,8 @@ describe('gallery edits', () => {
     'https://youtube.com@evil.com/watch',
     'https://evil.com\\@youtube.com/watch',
     'https://youtube.com.evil.com/watch',
+    'https://vimeo.com/123',
+    'https://player.vimeo.com/video/123',
   ])('rejects %s as a video link', async (url) => {
     const { link } = await gallery();
     expect(unwrapErr(await link.execute({ owner: OWNER, kind: 'video', url }, EDITOR))).toEqual({
@@ -334,8 +336,8 @@ describe('gallery edits', () => {
 
   it.each([
     'https://www.YouTube.com/watch?v=abc',
-    'https://vimeo.com:443/123',
-    'https://player.vimeo.com#t=1',
+    'https://youtube.com:443/watch?v=abc',
+    'https://m.youtube.com#t=1',
     ' https://youtu.be/abc ',
   ])('accepts %s as a video link', async (url) => {
     const { link, uow } = await gallery();

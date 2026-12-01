@@ -99,6 +99,8 @@ const EnvSchema = z.object({
   REFERENCE_CODES_ENABLED: z.stringbool().default(false),
   TEAMS_ENABLED: z.stringbool().default(false),
   CUSTOM_ATTRIBUTES_ENABLED: z.stringbool().default(false),
+  /** Recorridos 360 por link en la Multimedia de las fichas: Norde hoy solo carga videos. */
+  TOURS_360_ENABLED: z.stringbool().default(false),
 
   /** Difusión en portales (#14): Mi empresa → Portales y la pestaña Difusión. En construcción. */
   PORTALS_ENABLED: z.stringbool().default(false),
@@ -254,6 +256,11 @@ export function companyFeatures(): CompanyFeatures {
     teams: env.TEAMS_ENABLED,
     customAttributes: env.CUSTOM_ATTRIBUTES_ENABLED,
   };
+}
+
+/** Si se pueden cargar recorridos 360 en la Multimedia de las fichas. */
+export function tours360Enabled(): boolean {
+  return getEnv().TOURS_360_ENABLED;
 }
 
 /** Si se muestra la difusión en portales (#14). */

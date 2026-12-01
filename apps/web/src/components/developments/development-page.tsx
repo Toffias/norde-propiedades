@@ -1,10 +1,9 @@
 import { WhatsAppIcon } from '@norde/ui/components/whatsapp-icon';
-import { MapPin, PlayCircle, Rotate3d } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
-import { SkeletonImage } from '../layout/skeleton-image';
 import { getContainer } from '../../container';
 import { summarize } from '../../lib/blog/text';
 import {
@@ -22,6 +21,7 @@ import { whatsappHref } from '../../lib/whatsapp';
 import { Pagination } from '../blog/pagination';
 import { InquiryForm } from '../properties/inquiry-form';
 import { ListingGrid } from '../properties/listing-card';
+import { ListingMedia } from '../properties/listing-media';
 import { type GalleryHighlight, PropertyGallery } from '../properties/property-gallery';
 import { PropertyMap } from '../properties/property-map';
 import { Breadcrumbs } from '../seo/breadcrumbs';
@@ -116,7 +116,11 @@ export async function DevelopmentPage({
             </section>
           )}
           <Attributes development={development} />
-          <Media development={development} />
+          <ListingMedia
+            floorPlans={development.floorPlans}
+            videoUrls={development.videoUrls}
+            tourUrls={development.tourUrls}
+          />
           {development.coordinates && (
             <section aria-labelledby="map-title">
               <h2 id="map-title" className="text-xl font-extrabold">
@@ -254,67 +258,6 @@ function Attributes({ development }: { readonly development: DevelopmentDetailVi
           </ul>
         </div>
       ))}
-    </section>
-  );
-}
-
-function Media({ development }: { readonly development: DevelopmentDetailView }) {
-  const links = [
-    ...development.videoUrls.map((url, i) => ({
-      url,
-      label: `Ver el video ${i + 1}`,
-      Icon: PlayCircle,
-    })),
-    ...development.tourUrls.map((url, i) => ({
-      url,
-      label: `Recorrido 360° ${i + 1}`,
-      Icon: Rotate3d,
-    })),
-  ];
-  if (development.floorPlans.length === 0 && links.length === 0) return null;
-  return (
-    <section aria-labelledby="media-title" className="space-y-4">
-      <h2 id="media-title" className="text-xl font-extrabold">
-        Planos y videos
-      </h2>
-      {development.floorPlans.length > 0 && (
-        <ul className="grid gap-3 sm:grid-cols-2">
-          {development.floorPlans.map((plan) => (
-            <li
-              key={plan.src}
-              className="bg-card relative aspect-[4/3] overflow-hidden rounded-2xl border"
-            >
-              <a href={plan.src} target="_blank" rel="noopener noreferrer" aria-label={plan.alt}>
-                <SkeletonImage
-                  src={plan.src}
-                  alt={plan.alt}
-                  fill
-                  sizes="(min-width: 640px) 40vw, 100vw"
-                  unoptimized={isExternal(plan.src)}
-                  className="object-contain p-2"
-                />
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-      {links.length > 0 && (
-        <ul className="flex flex-wrap gap-2">
-          {links.map(({ url, label, Icon }) => (
-            <li key={url}>
-              <a
-                href={url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:bg-muted inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition-colors"
-              >
-                <Icon aria-hidden className="size-4" />
-                {label}
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
     </section>
   );
 }

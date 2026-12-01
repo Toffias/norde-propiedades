@@ -1,13 +1,13 @@
 import { WhatsAppIcon } from '@norde/ui/components/whatsapp-icon';
-import { MapPin, PlayCircle, Rotate3d } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { FavoriteButton } from '../../../../components/favorites/favorite-button';
-import { SkeletonImage } from '../../../../components/layout/skeleton-image';
 import { SectionHeading } from '../../../../components/layout/section-heading';
 import { InquiryForm } from '../../../../components/properties/inquiry-form';
+import { ListingMedia } from '../../../../components/properties/listing-media';
 import { ListingGrid } from '../../../../components/properties/listing-card';
 import { PropertyGallery } from '../../../../components/properties/property-gallery';
 import { PropertyMap } from '../../../../components/properties/property-map';
@@ -122,7 +122,11 @@ export default async function PropertyPage({ params }: Props) {
             </section>
           )}
           <PropertyAttributes listing={listing} />
-          <PropertyMedia listing={listing} />
+          <ListingMedia
+            floorPlans={listing.floorPlans}
+            videoUrls={listing.videoUrls}
+            tourUrls={listing.tourUrls}
+          />
           {listing.coordinates && (
             <section aria-labelledby="map-title">
               <h2 id="map-title" className="text-xl font-extrabold">
@@ -257,67 +261,6 @@ function PropertyAttributes({ listing }: { readonly listing: ListingDetail }) {
           </ul>
         </div>
       ))}
-    </section>
-  );
-}
-
-function PropertyMedia({ listing }: { readonly listing: ListingDetail }) {
-  const links = [
-    ...listing.videoUrls.map((url, i) => ({
-      url,
-      label: `Ver el video ${i + 1}`,
-      Icon: PlayCircle,
-    })),
-    ...listing.tourUrls.map((url, i) => ({
-      url,
-      label: `Recorrido 360° ${i + 1}`,
-      Icon: Rotate3d,
-    })),
-  ];
-  if (listing.floorPlans.length === 0 && links.length === 0) return null;
-  return (
-    <section aria-labelledby="media-title" className="space-y-4">
-      <h2 id="media-title" className="text-xl font-extrabold">
-        Planos y videos
-      </h2>
-      {listing.floorPlans.length > 0 && (
-        <ul className="grid gap-3 sm:grid-cols-2">
-          {listing.floorPlans.map((plan) => (
-            <li
-              key={plan.src}
-              className="bg-card relative aspect-[4/3] overflow-hidden rounded-2xl border"
-            >
-              <a href={plan.src} target="_blank" rel="noopener noreferrer" aria-label={plan.alt}>
-                <SkeletonImage
-                  src={plan.src}
-                  alt={plan.alt}
-                  fill
-                  sizes="(min-width: 640px) 40vw, 100vw"
-                  unoptimized={isExternal(plan.src)}
-                  className="object-contain p-2"
-                />
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-      {links.length > 0 && (
-        <ul className="flex flex-wrap gap-2">
-          {links.map(({ url, label, Icon }) => (
-            <li key={url}>
-              <a
-                href={url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:bg-muted inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition-colors"
-              >
-                <Icon aria-hidden className="size-4" />
-                {label}
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
     </section>
   );
 }

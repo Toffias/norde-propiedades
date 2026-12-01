@@ -6,6 +6,7 @@ import { DrizzleUnitOfWork } from '../db/unit-of-work';
 import { DrizzleAuditLog } from '../shared/drizzle-audit-log';
 import { DrizzleOutboxPublisher } from '../shared/drizzle-outbox-publisher';
 
+import { DrizzleAiMonitoringLog } from './drizzle-ai-monitoring';
 import { DrizzleClientConversationMerge } from './drizzle-client-conversation-merge';
 import {
   DrizzleConversationRepository,
@@ -20,6 +21,7 @@ export function createConversationsUnitOfWork(
     conversations: new DrizzleConversationRepository(tx),
     messages: new DrizzleMessageLog(tx),
     clientMerge: new DrizzleClientConversationMerge(tx),
+    monitoring: new DrizzleAiMonitoringLog(tx),
     events: new DrizzleOutboxPublisher(tx, deps.ids, deps.clock),
     audit: new DrizzleAuditLog(tx, deps.ids, deps.clock),
   }));

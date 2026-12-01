@@ -16,6 +16,7 @@ import {
   type ReceiveInboundMessagesOutput,
   type ReplyPlan,
 } from '../../contracts';
+import { usageLimitHit } from '../../domain/ai-monitoring';
 import { Conversation } from '../../domain/conversation';
 import {
   evaluateUsage,
@@ -184,7 +185,22 @@ export class ReceiveInboundMessages {
       ]);
       const usage = evaluateUsage({ contactLastHour, contactLastDay, outboundLastDay }, limits);
       if (!usage.allowed) {
-        return usage.reason === 'channel_day'
+        // Para la pantalla "Logs de IA" (ADR 0058): qué tope frenó y a quién.
+        const global = usage.reason === 'channel_day';
+        await tx.monitoring.recordLimitHit({
+          id: this.deps.ids.next(),
+          limit: usageLimitHit(usage.reason, conversation.channel),
+          channel: conversation.channel,
+          conversationId: global ? null : conversation.id,
+          visitor: null,
+          limitValue: {
+            contact_hour: limits.perContactPerHour,
+            contact_day: limits.perContactPerDay,
+            channel_day: limits.outboundPerDay,
+          }[usage.reason],
+          at: now,
+        });
+        return global
           ? { action: 'silent', reason: 'channel_limit' }
           : { action: 'notice', notice: 'contact_limit' };
       }

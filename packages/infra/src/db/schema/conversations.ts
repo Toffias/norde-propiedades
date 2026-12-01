@@ -1,5 +1,14 @@
 import { sql } from 'drizzle-orm';
-import { index, jsonb, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  index,
+  integer,
+  jsonb,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 import { coreSchema } from './core-schema';
 
@@ -59,3 +68,59 @@ export const conversationMessages = coreSchema.table(
     index('conversation_messages_usage_idx').on(t.channel, t.direction, t.recordedAt),
   ],
 );
+
+// Monitoreo del agente de IA (ADR 0058). Telemetría, no datos de negocio: sin auditoría ni
+// `created_by`. Las filas de una conversación se borran con ella (supresión).
+
+/** Topes alcanzados: una fila por tope, sujeto y hora, con cuántas veces pasó. */
+export const aiLimitHits = coreSchema.table(
+  'ai_limit_hits',
+  {
+    id: uuid('id').primaryKey(),
+    limitKey: text('limit_key').notNull(),
+    channel: text('channel'),
+    conversationId: uuid('conversation_id').references(() => conversations.id, {
+      onDelete: 'cascade',
+    }),
+    /** IP enmascarado del visitante del sitio. */
+    visitor: text('visitor'),
+    /** La conversación, el visitante o '' (tope global): agrupa las filas junto con la hora. */
+    subjectKey: text('subject_key').notNull(),
+    bucketStart: timestamp('bucket_start', { withTimezone: true }).notNull(),
+    /** Cantidad, o centavos de dólar en el presupuesto. */
+    limitValue: bigint('limit_value', { mode: 'number' }).notNull(),
+    hits: integer('hits').notNull().default(1),
+    firstAt: timestamp('first_at', { withTimezone: true }).notNull(),
+    lastAt: timestamp('last_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    uniqueIndex('ai_limit_hits_bucket_uq').on(t.limitKey, t.subjectKey, t.bucketStart),
+    index('ai_limit_hits_last_at_idx').on(t.lastAt),
+    index('ai_limit_hits_limit_last_at_idx').on(t.limitKey, t.lastAt),
+    index('ai_limit_hits_conversation_idx').on(t.conversationId),
+  ],
+);
+
+/** Gasto estimado en OpenAI: cada turno del agente (también los fallidos) y cada transcripción. */
+export const aiUsage = coreSchema.table(
+  'ai_usage',
+  {
+    id: uuid('id').primaryKey(),
+    occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
+    channel: text('channel').notNull(),
+    kind: text('kind').notNull(),
+    /** Millonésimas de dólar, estimadas con los precios del `.env` del agente. */
+    costMicroUsd: bigint('cost_micro_usd', { mode: 'bigint' }).notNull(),
+    inputTokens: integer('input_tokens').notNull().default(0),
+    cachedInputTokens: integer('cached_input_tokens').notNull().default(0),
+    outputTokens: integer('output_tokens').notNull().default(0),
+  },
+  (t) => [index('ai_usage_occurred_at_idx').on(t.occurredAt)],
+);
+
+/** Los valores de los topes con que arrancó cada app (`agent`, `web`). */
+export const aiLimitSettings = coreSchema.table('ai_limit_settings', {
+  source: text('source').primaryKey(),
+  values: jsonb('values').notNull(),
+  reportedAt: timestamp('reported_at', { withTimezone: true }).notNull(),
+});

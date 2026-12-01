@@ -181,6 +181,7 @@ export {
 export { AesGcmSecretCipher, type SecretCipher } from './adapters/crypto/aes-gcm-secret-cipher';
 export { RandomSharedListingTokens } from './adapters/crypto/random-shared-listing-tokens';
 export { createConversationsUnitOfWork } from './conversations/conversations-unit-of-work';
+export { DrizzleAiMonitoringQuery } from './conversations/drizzle-ai-monitoring';
 export { DrizzleClientConversationErasure } from './conversations/drizzle-client-conversation-erasure';
 export {
   DrizzleConversationRepository,

@@ -470,6 +470,13 @@
       "when": 1794781983811,
       "tag": "0066_settings_reserved_banner",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796135120083,
+      "tag": "0067_ai_monitoring",
+      "breakpoints": true
     }
   ]
 }

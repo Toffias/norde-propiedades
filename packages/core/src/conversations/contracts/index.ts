@@ -3,6 +3,8 @@
 
 import { z } from 'zod';
 
+import { multiValueSchema, pageQuerySchema } from '../../shared/contracts';
+
 export const CONVERSATION_CHANNEL_VALUES = ['whatsapp', 'web_chat'] as const;
 export const INBOUND_MESSAGE_KINDS = ['text', 'button', 'audio', 'unsupported'] as const;
 
@@ -124,4 +126,113 @@ export interface SendReplyInput {
   };
   /** Cliente que se registró durante el turno. */
   readonly clientId?: string | undefined;
+}
+
+// Monitoreo del agente de IA (ADR 0058): gasto en OpenAI y topes alcanzados.
+
+export const AI_LIMIT_VALUES = [
+  'daily_budget',
+  'failure_breaker',
+  'contact_per_hour',
+  'contact_per_day',
+  'whatsapp_outbound_per_day',
+  'web_chat_replies_per_day',
+  'web_ip_per_10_min',
+  'web_ip_per_day',
+  'web_ip_new_sessions_per_day',
+] as const;
+export const AI_LIMIT_SOURCE_VALUES = ['agent', 'web'] as const;
+export const AI_USAGE_KIND_VALUES = ['turn', 'failed_turn', 'transcription'] as const;
+
+/** Un tope que frenó una respuesta. `limitValue` va como en el `.env` (dólares en el presupuesto). */
+export const RecordAiLimitHitInputSchema = z.object({
+  limit: z.enum(AI_LIMIT_VALUES),
+  channel: z.enum(CONVERSATION_CHANNEL_VALUES).optional(),
+  conversationId: z.uuid().optional(),
+  /** IP del visitante del sitio: se guarda enmascarado. */
+  visitorIp: z.string().max(100).optional(),
+  limitValue: z.number().nonnegative().max(1_000_000_000),
+});
+export type RecordAiLimitHitInput = z.input<typeof RecordAiLimitHitInputSchema>;
+
+/** Un gasto estimado en OpenAI: un turno del agente (también fallido) o una transcripción. */
+export const RecordAiUsageInputSchema = z.object({
+  channel: z.enum(CONVERSATION_CHANNEL_VALUES),
+  kind: z.enum(AI_USAGE_KIND_VALUES),
+  costUsd: z.number().nonnegative().max(1000),
+  inputTokens: z.number().int().nonnegative().default(0),
+  cachedInputTokens: z.number().int().nonnegative().default(0),
+  outputTokens: z.number().int().nonnegative().default(0),
+});
+export type RecordAiUsageInput = z.input<typeof RecordAiUsageInputSchema>;
+
+/** Los valores de los topes con que arrancó una app, como están en su `.env`. */
+export const ReportAiLimitSettingsInputSchema = z.object({
+  source: z.enum(AI_LIMIT_SOURCE_VALUES),
+  values: z.partialRecord(z.enum(AI_LIMIT_VALUES), z.number().nonnegative().max(1_000_000_000)),
+});
+export type ReportAiLimitSettingsInput = z.input<typeof ReportAiLimitSettingsInputSchema>;
+
+export const ListAiLimitHitsQuerySchema = pageQuerySchema({
+  sortable: ['lastAt'],
+  defaultSort: { field: 'lastAt', direction: 'desc' },
+}).extend({
+  limit: multiValueSchema(z.enum(AI_LIMIT_VALUES)),
+});
+export type ListAiLimitHitsQuery = z.input<typeof ListAiLimitHitsQuerySchema>;
+
+export type AiLimitValue = (typeof AI_LIMIT_VALUES)[number];
+export type AiLimitSourceValue = (typeof AI_LIMIT_SOURCE_VALUES)[number];
+
+/** Una fila del listado: un tope alcanzado por un sujeto dentro de una hora. */
+export interface AiLimitHitItem {
+  readonly id: string;
+  readonly limit: AiLimitValue;
+  readonly channel: (typeof CONVERSATION_CHANNEL_VALUES)[number] | null;
+  readonly conversationId: string | null;
+  /** El contacto del módulo clients, si la conversación ya tiene uno. */
+  readonly clientId: string | null;
+  /** Teléfono enmascarado (WhatsApp) o `null`. */
+  readonly contact: string | null;
+  /** IP enmascarado del visitante del sitio o `null`. */
+  readonly visitor: string | null;
+  /** Valor del tope en ese momento: cantidad, o centavos de dólar en el presupuesto. */
+  readonly limitValue: number;
+  /** Veces que se chocó con el tope en esa hora. */
+  readonly hits: number;
+  readonly firstAt: string;
+  readonly lastAt: string;
+}
+
+export interface AiLimitHitsPage {
+  readonly items: readonly AiLimitHitItem[];
+  readonly total: number;
+  readonly page: number;
+  readonly pageSize: number;
+}
+
+/** Un tope con su valor vigente y cuántas veces se alcanzó. */
+export interface AiLimitStatus {
+  readonly limit: AiLimitValue;
+  readonly source: AiLimitSourceValue;
+  readonly variable: string;
+  /** Valor con que arrancó la app (centavos en el presupuesto); `null` si todavía no lo informó. */
+  readonly value: number | null;
+  readonly hits24h: number;
+  readonly hits7d: number;
+  readonly lastHitAt: string | null;
+}
+
+export interface AiMonitoringSummary {
+  /** Gasto estimado de las últimas 24 h, en millonésimas de dólar. */
+  readonly spentMicroUsd: bigint;
+  readonly turns: number;
+  readonly failedTurns: number;
+  readonly transcriptions: number;
+  /** Mensajes enviados en 24 h por canal (los que cuentan para su tope diario). */
+  readonly whatsappOutbound: number;
+  readonly webChatReplies: number;
+  readonly limits: readonly AiLimitStatus[];
+  /** Cuándo informó cada app sus topes (al arrancar). */
+  readonly reportedAt: Readonly<Record<AiLimitSourceValue, string | null>>;
 }

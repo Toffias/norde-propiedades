@@ -14,6 +14,12 @@ import {
   UnsubscribeFromFollowUps,
 } from '@norde/core/clients';
 import {
+  RecordAiLimitHit,
+  ReportAiLimitSettings,
+  type RecordAiLimitHitInput,
+  type ReportAiLimitSettingsInput,
+} from '@norde/core/conversations';
+import {
   GetPropertyDetail,
   GetPublicPhoto,
   GetPublicPropertyMap,
@@ -27,6 +33,7 @@ import { GetCompanyLogo } from '@norde/core/settings';
 import { Actor } from '@norde/core/shared';
 import {
   createClientsUnitOfWork,
+  createConversationsUnitOfWork,
   createDatabase,
   DrizzleCompanySettingsRepository,
   DrizzleDefaultAssignee,
@@ -64,6 +71,17 @@ const SUBSCRIPTION_ACTOR = Actor.system('web', ['clients:subscribe-searches']);
 
 /** La página `/e/<token>` de un envío: la lee y registra lo que hace el cliente (#104). */
 const SHARED_LISTING_ACTOR = Actor.system('web', ['clients:respond-to-listings']);
+
+/** El chat del sitio registra sus topes por IP para "Logs de IA" del panel (ADR 0058). */
+const CHAT_MONITORING_ACTOR = Actor.system('web', ['ai-monitoring:record']);
+
+/** Lo que el chat del sitio registra para "Logs de IA" del panel. */
+export interface ChatMonitoringUseCases {
+  limitHit(input: RecordAiLimitHitInput): ReturnType<RecordAiLimitHit['execute']>;
+  reportLimits(
+    values: ReportAiLimitSettingsInput['values'],
+  ): ReturnType<ReportAiLimitSettings['execute']>;
+}
 
 /** Casos de uso de propiedades, ya con el actor de la web. */
 export interface PropertiesUseCases {
@@ -159,6 +177,7 @@ export interface Container {
   readonly searchSubscriptions: SearchSubscriptionsUseCases;
   readonly subscriptions: SubscriptionSender | undefined;
   readonly chat: ChatSender | undefined;
+  readonly chatMonitoring: ChatMonitoringUseCases;
 }
 
 function createStorage(env: Env) {
@@ -227,6 +246,19 @@ function createContainer(): Container {
       env.AGENT_CHAT_URL && env.AGENT_CHAT_SECRET
         ? new WebChatClient({ url: env.AGENT_CHAT_URL, secret: env.AGENT_CHAT_SECRET })
         : undefined,
+    chatMonitoring: createChatMonitoring(database),
+  };
+}
+
+function createChatMonitoring(database: DatabaseConnection): ChatMonitoringUseCases {
+  const ids = new UuidV7IdGenerator();
+  const clock = new SystemClock();
+  const uow = createConversationsUnitOfWork(database.db, { ids, clock });
+  const record = new RecordAiLimitHit({ uow, ids, clock });
+  const report = new ReportAiLimitSettings({ uow, clock });
+  return {
+    limitHit: (input) => record.execute(input, CHAT_MONITORING_ACTOR),
+    reportLimits: (values) => report.execute({ source: 'web', values }, CHAT_MONITORING_ACTOR),
   };
 }
 

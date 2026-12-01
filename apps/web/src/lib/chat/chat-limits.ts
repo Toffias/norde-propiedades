@@ -5,6 +5,25 @@ const DAY_MS = 24 * 3_600_000;
 /** Qué tope frenó un mensaje, para el log: cada uno tiene su propia variable. */
 export type ChatLimitHit = 'messages_per_10_min' | 'messages_per_day' | 'new_sessions_per_day';
 
+/** El tope de "Logs de IA" del panel (ADR 0058) que corresponde a cada corte del chat. */
+export const CHAT_LIMIT_MONITORING = {
+  messages_per_10_min: 'web_ip_per_10_min',
+  messages_per_day: 'web_ip_per_day',
+  new_sessions_per_day: 'web_ip_new_sessions_per_day',
+} as const satisfies Record<ChatLimitHit, string>;
+
+/** El valor configurado de cada tope, para registrarlo junto con el corte. */
+export function chatLimitValue(hit: ChatLimitHit, config: ChatLimitsConfig): number {
+  switch (hit) {
+    case 'messages_per_10_min':
+      return config.messagesPer10Min;
+    case 'messages_per_day':
+      return config.messagesPerDay;
+    case 'new_sessions_per_day':
+      return config.newSessionsPerDay;
+  }
+}
+
 export interface ChatLimitsConfig {
   /** `CHAT_MESSAGES_PER_10_MIN`. */
   readonly messagesPer10Min: number;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createChatLimits } from './chat-limits';
+import { CHAT_LIMIT_MONITORING, chatLimitValue, createChatLimits } from './chat-limits';
 
 const HOUR = 3_600_000;
 
@@ -53,5 +53,20 @@ describe('createChatLimits', () => {
     );
     const results = Array.from({ length: 50 }, () => limits.allowNewSession('a'));
     expect(results.every(Boolean)).toBe(true);
+  });
+});
+
+describe('chat limits in the panel monitoring', () => {
+  const config = { messagesPer10Min: 40, messagesPerDay: 150, newSessionsPerDay: 10 };
+
+  it('maps each cut to the limit and value of its variable', () => {
+    expect(CHAT_LIMIT_MONITORING).toEqual({
+      messages_per_10_min: 'web_ip_per_10_min',
+      messages_per_day: 'web_ip_per_day',
+      new_sessions_per_day: 'web_ip_new_sessions_per_day',
+    });
+    expect(chatLimitValue('messages_per_10_min', config)).toBe(40);
+    expect(chatLimitValue('messages_per_day', config)).toBe(150);
+    expect(chatLimitValue('new_sessions_per_day', config)).toBe(10);
   });
 });

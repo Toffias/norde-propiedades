@@ -9,7 +9,14 @@ import { getLogger } from '../../config/logger';
 import { getContainer, type WebChatReply } from '../../container';
 import { clientRateKey } from '../client-ip';
 
-import { createChatLimits, type ChatLimitHit, type ChatLimits } from './chat-limits';
+import {
+  CHAT_LIMIT_MONITORING,
+  chatLimitValue,
+  createChatLimits,
+  type ChatLimitHit,
+  type ChatLimits,
+  type ChatLimitsConfig,
+} from './chat-limits';
 import { resolveChatSession } from './chat-session';
 import { ChatMessageInputSchema, type ChatActionResult, type ChatReply } from './chat-contract';
 import { chatListingHref } from './listing-link';
@@ -27,24 +34,61 @@ const SESSION_MAX_AGE_S = 30 * 24 * 3600;
  * mensaje: el módulo también se carga en el build, sin entorno.
  */
 let chatLimits: ChatLimits | undefined;
+function limitsConfig(): ChatLimitsConfig {
+  const env = getEnv();
+  return {
+    messagesPer10Min: env.CHAT_MESSAGES_PER_10_MIN,
+    messagesPerDay: env.CHAT_MESSAGES_PER_DAY,
+    newSessionsPerDay: env.CHAT_NEW_SESSIONS_PER_DAY,
+  };
+}
 function limits(): ChatLimits {
-  if (!chatLimits) {
-    const env = getEnv();
-    chatLimits = createChatLimits(
-      {
-        messagesPer10Min: env.CHAT_MESSAGES_PER_10_MIN,
-        messagesPerDay: env.CHAT_MESSAGES_PER_DAY,
-        newSessionsPerDay: env.CHAT_NEW_SESSIONS_PER_DAY,
-      },
-      () => Date.now(),
-    );
-  }
+  chatLimits ??= createChatLimits(limitsConfig(), () => Date.now());
   return chatLimits;
 }
 
-/** Deja constancia de qué tope cortó, sin el IP (dato personal). */
-function logLimitHit(limit: ChatLimitHit): void {
-  getLogger().child({ component: 'site-chat' }).warn({ limit }, 'Chat message rate limited');
+/**
+ * "Logs de IA" del panel (ADR 0058): con qué valores corren los topes del chat. Se informa una vez
+ * por proceso, con el primer mensaje.
+ */
+let limitsReported = false;
+async function reportLimits(): Promise<void> {
+  if (limitsReported) return;
+  limitsReported = true;
+  const config = limitsConfig();
+  const logger = getLogger().child({ component: 'site-chat' });
+  try {
+    const result = await getContainer().chatMonitoring.reportLimits({
+      [CHAT_LIMIT_MONITORING.messages_per_10_min]: config.messagesPer10Min,
+      [CHAT_LIMIT_MONITORING.messages_per_day]: config.messagesPerDay,
+      [CHAT_LIMIT_MONITORING.new_sessions_per_day]: config.newSessionsPerDay,
+    });
+    if (result.isErr()) logger.error({ error: result.error }, 'Could not report the chat limits');
+  } catch (error) {
+    // Se reintenta con el próximo mensaje; el chat sigue funcionando.
+    limitsReported = false;
+    logger.error({ err: error }, 'Could not report the chat limits');
+  }
+}
+
+/**
+ * Deja constancia de qué tope cortó: en el log sin el IP (dato personal) y en "Logs de IA" del
+ * panel con el IP enmascarado. Si el registro falla, se loguea y el visitante igual recibe el aviso.
+ */
+async function recordLimitHit(limit: ChatLimitHit, ip: string): Promise<void> {
+  const logger = getLogger().child({ component: 'site-chat' });
+  logger.warn({ limit }, 'Chat message rate limited');
+  try {
+    const result = await getContainer().chatMonitoring.limitHit({
+      limit: CHAT_LIMIT_MONITORING[limit],
+      channel: 'web_chat',
+      visitorIp: ip,
+      limitValue: chatLimitValue(limit, limitsConfig()),
+    });
+    if (result.isErr()) logger.error({ error: result.error }, 'Could not record the chat limit');
+  } catch (error) {
+    logger.error({ err: error }, 'Could not record the chat limit');
+  }
 }
 
 const UNAVAILABLE =
@@ -100,15 +144,16 @@ export async function sendChatMessage(input: unknown): Promise<ChatActionResult>
   const ip = await clientRateKey();
   const hit = limits().checkMessage(ip);
   if (hit) {
-    logLimitHit(hit);
+    await recordLimitHit(hit, ip);
     return BUSY_RESULT;
   }
   const session = await sessionId(ip);
   if (!session) {
-    logLimitHit('new_sessions_per_day');
+    await recordLimitHit('new_sessions_per_day', ip);
     return BUSY_RESULT;
   }
 
+  await reportLimits();
   const logger = getLogger().child({ component: 'site-chat' });
   try {
     const outcome = await chat.send({ sessionId: session, ...parsed.data });

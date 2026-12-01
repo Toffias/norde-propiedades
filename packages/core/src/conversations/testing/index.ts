@@ -3,6 +3,19 @@
 import { err, ok, type Result } from '../../shared';
 import { InMemoryAuditLog, InMemoryEventPublisher } from '../../shared/testing';
 import type { OutboundMessage } from '../contracts';
+import type {
+  AiLimitHitEntry,
+  AiMonitoringLog,
+  AiUsageEntry,
+} from '../application/ports/ai-monitoring-log';
+import type {
+  AiLimitHitCounts,
+  AiLimitHitFilter,
+  AiLimitHitRow,
+  AiLimitSettingsRow,
+  AiMonitoringQuery,
+  AiUsageTotals,
+} from '../application/ports/ai-monitoring-query';
 import type { ChannelMessenger, DeliveryFailedError } from '../application/ports/channel-messenger';
 import type { ClientConversationMerge } from '../application/ports/client-conversation-merge';
 import type {
@@ -14,6 +27,7 @@ import type {
   MessageLog,
   OutboundMessageEntry,
 } from '../application/ports/message-log';
+import type { AiLimit, AiLimitSource } from '../domain/ai-monitoring';
 import {
   Conversation,
   type ConversationChannel,
@@ -83,6 +97,7 @@ export class InMemoryConversationsUnitOfWork implements ConversationsUnitOfWork 
   readonly conversations = new InMemoryConversationRepository();
   readonly messages = new InMemoryMessageLog();
   readonly clientMerge = new FakeClientConversationMerge();
+  readonly monitoring = new InMemoryAiMonitoringLog();
   readonly events = new InMemoryEventPublisher();
   readonly audit = new InMemoryAuditLog();
 
@@ -93,6 +108,8 @@ export class InMemoryConversationsUnitOfWork implements ConversationsUnitOfWork 
       outbound: this.messages.outbound.length,
       events: this.events.published.length,
       audit: this.audit.entries.length,
+      hits: this.monitoring.hits.length,
+      usage: this.monitoring.usage.length,
     };
     const rollback = () => {
       this.conversations.rows.clear();
@@ -101,6 +118,8 @@ export class InMemoryConversationsUnitOfWork implements ConversationsUnitOfWork 
       this.messages.outbound.splice(backup.outbound);
       this.events.published.splice(backup.events);
       this.audit.entries.splice(backup.audit);
+      this.monitoring.hits.splice(backup.hits);
+      this.monitoring.usage.splice(backup.usage);
     };
 
     try {
@@ -150,5 +169,78 @@ export class FakeClientConversationMerge implements ClientConversationMerge {
   moveClient(fromClientId: string, toClientId: string): Promise<readonly string[]> {
     this.moves.push({ from: fromClientId, to: toClientId });
     return Promise.resolve(this.moved);
+  }
+}
+
+/** Guarda lo que registra el monitoreo del agente, sin agrupar por hora. */
+export class InMemoryAiMonitoringLog implements AiMonitoringLog {
+  readonly hits: AiLimitHitEntry[] = [];
+  readonly usage: AiUsageEntry[] = [];
+  readonly settings = new Map<
+    AiLimitSource,
+    { readonly values: Readonly<Partial<Record<AiLimit, number>>>; readonly at: Date }
+  >();
+
+  recordLimitHit(entry: AiLimitHitEntry) {
+    this.hits.push(entry);
+    return Promise.resolve();
+  }
+
+  recordUsage(entry: AiUsageEntry) {
+    this.usage.push(entry);
+    return Promise.resolve();
+  }
+
+  reportLimitSettings(
+    source: AiLimitSource,
+    values: Readonly<Partial<Record<AiLimit, number>>>,
+    at: Date,
+  ) {
+    this.settings.set(source, { values, at });
+    return Promise.resolve();
+  }
+}
+
+/** Query del monitoreo con datos fijos; registra los pedidos de página. */
+export class FakeAiMonitoringQuery implements AiMonitoringQuery {
+  usage: AiUsageTotals = { costMicroUsd: 0n, turns: 0, failedTurns: 0, transcriptions: 0 };
+  outbound: Partial<Record<ConversationChannel, number>> = {};
+  counts: AiLimitHitCounts[] = [];
+  settings: AiLimitSettingsRow[] = [];
+  rows: AiLimitHitRow[] = [];
+  readonly requests: {
+    readonly filter: AiLimitHitFilter;
+    readonly offset: number;
+    readonly limit: number;
+    readonly direction: 'asc' | 'desc';
+  }[] = [];
+  readonly since: Date[] = [];
+
+  usageSince(since: Date) {
+    this.since.push(since);
+    return Promise.resolve(this.usage);
+  }
+
+  outboundSince() {
+    return Promise.resolve(this.outbound);
+  }
+
+  hitCounts() {
+    return Promise.resolve(this.counts);
+  }
+
+  limitSettings() {
+    return Promise.resolve(this.settings);
+  }
+
+  listHits(
+    filter: AiLimitHitFilter,
+    page: { readonly offset: number; readonly limit: number; readonly direction: 'asc' | 'desc' },
+  ) {
+    this.requests.push({ filter, ...page });
+    return Promise.resolve({
+      items: this.rows.slice(page.offset, page.offset + page.limit),
+      total: this.rows.length,
+    });
   }
 }

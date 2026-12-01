@@ -255,6 +255,16 @@ export const PERMISSION_CATALOG: readonly PermissionGroup[] = [
         ],
       },
       {
+        resource: 'ai-monitoring',
+        label: 'Logs de IA',
+        permissions: [
+          {
+            permission: 'ai-monitoring:read',
+            label: 'Ver el consumo del agente de IA y los topes alcanzados',
+          },
+        ],
+      },
+      {
         resource: 'company-files',
         label: 'Archivos de la empresa',
         permissions: [

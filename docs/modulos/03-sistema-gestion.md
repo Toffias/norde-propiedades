@@ -1393,15 +1393,16 @@ Módulo `settings`. Es un único registro de configuración (mono-tenant). Todo 
 
 ### 14.1 Secciones
 
-"Mi empresa" se despliega en el sidebar con cinco grupos, y cada grupo muestra sus secciones como pestañas (un grupo de una sola sección no lleva pestañas). Cada grupo lleva a su primera sección, que nunca es una de las ocultas por flag. La config vive en `apps/gestion/src/features/shell/company-navigation.ts`.
+"Mi empresa" se despliega en el sidebar con seis grupos, y cada grupo muestra sus secciones como pestañas (un grupo de una sola sección no lleva pestañas). Cada grupo lleva a su primera sección, que nunca es una de las ocultas por flag. La config vive en `apps/gestion/src/features/shell/company-navigation.ts`.
 
-| Grupo       | Secciones                                                                 |
-| ----------- | ------------------------------------------------------------------------- |
-| General     | Datos (`/general`), Email, Marca de agua\*, Códigos\*                     |
-| Publicación | Portales, Ficha y PDF                                                     |
-| Catálogos   | Propiedades, Ubicaciones, Servicios y ambientes, Etiquetas, Oportunidades |
-| Equipo      | Usuarios, Roles, Sucursales, Equipos\*                                    |
-| Archivos    | Archivos                                                                  |
+| Grupo        | Secciones                                                                 |
+| ------------ | ------------------------------------------------------------------------- |
+| General      | Datos (`/general`), Email, Marca de agua\*, Códigos\*                     |
+| Publicación  | Portales, Ficha y PDF                                                     |
+| Catálogos    | Propiedades, Ubicaciones, Servicios y ambientes, Etiquetas, Oportunidades |
+| Equipo       | Usuarios, Roles, Sucursales, Equipos\*                                    |
+| Archivos     | Archivos                                                                  |
+| Agente de IA | Logs de IA                                                                |
 
 \* Ocultas por flag (#50).
 
@@ -1414,6 +1415,7 @@ Módulo `settings`. Es un único registro de configuración (mono-tenant). Todo 
 | Email                     | Nombre del remitente y dirección de respuesta. La dirección de envío y la API key de Resend van por entorno. Botón de email de prueba (queda en el historial)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Códigos                   | Prefijos por tipo de propiedad y exclusivos por usuario, equipo o sucursal                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Ficha y PDF               | Contacto de la empresa (con un texto libre de hasta 6 renglones que reemplaza a los datos de la sucursal, salvo que la sucursal tenga el suyo), datos del agente (mostrar, no mostrar o preguntar al armar el PDF), precio, dirección al enviar y al descargar (exacta, aproximada u oculta), fotos del emprendimiento en las unidades, color de marca de todos los PDF (con contraste de al menos 3:1 con el blanco)                                                                                                                                                                                                                                                          |
+| Logs de IA                | No guarda nada: muestra el consumo del agente de IA y cada vez que un tope dejó a alguien sin respuesta, con la variable de entorno que lo configura (ADR 0058). Ver la sección 14.5                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | Archivos                  | Gestor de archivos de la empresa                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 > **Ocultas (#50).** Marca de agua (`WATERMARK_ENABLED`) y Códigos (`REFERENCE_CODES_ENABLED`): Norde tiene la marca de agua deshabilitada y usa solo el prefijo general. Apagadas (por defecto), la pestaña no se muestra y su ruta responde 404. Sin la pantalla de Códigos, toda alta recibe el prefijo general.
@@ -1438,6 +1440,15 @@ Módulo `settings`. Es un único registro de configuración (mono-tenant). Todo 
 - Las credenciales del proveedor de email no se cargan en el panel: van por variables de entorno.
 
 ---
+
+### 14.5 Logs de IA (ADR 0058)
+
+Pantalla de administrador (`/mi-empresa/logs-ia`, permiso `ai-monitoring:read`) para saber si el agente de WhatsApp o el chat del sitio están dejando gente sin respuesta y qué variable subir.
+
+- **Consumo de las últimas 24 h**: gasto estimado en OpenAI contra `AGENT_DAILY_BUDGET_USD`, turnos del agente (con los fallidos y los audios transcritos), envíos de WhatsApp contra `LIMIT_WHATSAPP_OUTBOUND_PER_DAY` y respuestas del chat contra `LIMIT_WEB_CHAT_REPLIES_PER_DAY`. Se pone ámbar desde el 80 % y rojo al alcanzar el tope.
+- **Topes y variables**: cada tope con su variable, la app en cuyo `.env` está, el valor con que arrancó esa app y cuántas veces se alcanzó en 24 h y en 7 días. Los valores los informa cada app: el agente al arrancar y la web con el primer mensaje del chat. Hasta entonces dicen "Sin informar".
+- **Topes alcanzados**: grilla paginada, filtrable por tope, con una fila por tope, persona y hora (cuántas veces, desde cuándo). Muestra a quién frenó: el contacto de WhatsApp con el teléfono enmascarado (link a su ficha si ya es contacto), la IP del visitante sin su última parte o "Todos" en los topes de todo el canal.
+- Solo muestra: para cambiar un tope se edita el `.env` de la app y se la reinicia. No avisa en la campana.
 
 ## 15. Caja chica (#164)
 

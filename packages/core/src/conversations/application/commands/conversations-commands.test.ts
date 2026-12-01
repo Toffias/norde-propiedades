@@ -213,6 +213,15 @@ describe('ReceiveInboundMessages', () => {
     const output = await planFor(ctx, [ctx.message('otra consulta')]);
 
     expect(output.plan).toEqual({ action: 'notice', notice: 'contact_limit' });
+    expect(ctx.uow.monitoring.hits).toEqual([
+      expect.objectContaining({
+        limit: 'contact_per_hour',
+        channel: 'whatsapp',
+        conversationId: output.conversationId,
+        visitor: null,
+        limitValue: 3,
+      }),
+    ]);
   });
 
   it('stays silent when the channel reached its daily cap', async () => {
@@ -228,6 +237,21 @@ describe('ReceiveInboundMessages', () => {
     const output = await planFor(ctx, [ctx.message('¿hay algo en Palermo?')]);
 
     expect(output.plan).toEqual({ action: 'silent', reason: 'channel_limit' });
+    // Tope de todo el canal: no se ata a la conversación.
+    expect(ctx.uow.monitoring.hits).toEqual([
+      expect.objectContaining({
+        limit: 'whatsapp_outbound_per_day',
+        conversationId: null,
+        limitValue: 100,
+      }),
+    ]);
+  });
+
+  it('records no limit hit while the contact is within its limits', async () => {
+    const ctx = setup();
+    await planFor(ctx, [ctx.message('hola')]);
+
+    expect(ctx.uow.monitoring.hits).toEqual([]);
   });
 
   it('resets the agent memory after the idle period', async () => {

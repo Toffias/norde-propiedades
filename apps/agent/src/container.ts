@@ -5,7 +5,10 @@
 import { errorSummary } from '@norde/agent-kit';
 import { RegisterContact, type InquiryPropertyLookup } from '@norde/core/clients';
 import {
+  RecordAiLimitHit,
+  RecordAiUsage,
   ReceiveInboundMessages,
+  ReportAiLimitSettings,
   SendReply,
   TranscribeAudioMessage,
   type ChannelMessenger,
@@ -40,6 +43,7 @@ import {
 import type { Logger } from 'pino';
 
 import { createCustomerAssistant } from './assistant/customer-assistant';
+import { createAiMonitor } from './channels/shared/ai-monitor';
 import { DailyBudget } from './channels/shared/daily-budget';
 import { FailureBreaker } from './channels/shared/failure-breaker';
 import type { WhatsAppInbound } from './channels/whatsapp/inbound';
@@ -63,6 +67,8 @@ const AGENT_ACTOR = Actor.system('agent-ia', [
   'inquiries:receive',
   'conversations:receive',
   'conversations:reply',
+  // Consumo y topes para "Logs de IA" del panel (ADR 0058).
+  'ai-monitoring:record',
 ]);
 
 export interface ContainerOverrides {
@@ -81,6 +87,8 @@ export interface Container {
     | undefined;
   /** `undefined` si el chat del sitio no está configurado (`WEB_CHAT_SECRET`). */
   readonly webChat: WebChatRouteOptions | undefined;
+  /** Informa al panel con qué valores de sus topes arrancó el agente (ADR 0058). */
+  reportLimits(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -152,6 +160,17 @@ export function createContainer(
     policy,
   });
   const sendReply = new SendReply({ uow: conversationsUow, ids, clock, messengers });
+  const monitor = createAiMonitor({
+    recordLimitHit: new RecordAiLimitHit({ uow: conversationsUow, ids, clock }),
+    recordUsage: new RecordAiUsage({ uow: conversationsUow, ids, clock }),
+    actor: AGENT_ACTOR,
+    limits: {
+      daily_budget: env.AGENT_DAILY_BUDGET_USD,
+      failure_breaker: env.AGENT_BREAKER_THRESHOLD,
+    },
+    logger,
+  });
+  const reportLimitSettings = new ReportAiLimitSettings({ uow: conversationsUow, clock });
 
   // El mismo agente para todos los canales.
   const assistant =
@@ -225,6 +244,7 @@ export function createContainer(
       breaker: newBreaker(),
       memoryResetAfterHours: env.CONVERSATION_IDLE_RESET_HOURS,
       budget,
+      monitor,
       siteUrl: env.PUBLIC_SITE_URL,
       notices: new NoticeThrottle(HOUR_MS),
       now: () => clock.now(),
@@ -268,6 +288,7 @@ export function createContainer(
       breaker: newBreaker(),
       memoryResetAfterHours: env.CONVERSATION_IDLE_RESET_HOURS,
       budget,
+      monitor,
       siteUrl: env.PUBLIC_SITE_URL,
       now: () => clock.now(),
       logger,
@@ -293,6 +314,25 @@ export function createContainer(
     },
     whatsapp,
     webChat,
+    reportLimits: async () => {
+      const result = await reportLimitSettings.execute(
+        {
+          source: 'agent',
+          values: {
+            daily_budget: env.AGENT_DAILY_BUDGET_USD,
+            failure_breaker: env.AGENT_BREAKER_THRESHOLD,
+            contact_per_hour: env.LIMIT_CONTACT_MESSAGES_PER_HOUR,
+            contact_per_day: env.LIMIT_CONTACT_MESSAGES_PER_DAY,
+            whatsapp_outbound_per_day: env.LIMIT_WHATSAPP_OUTBOUND_PER_DAY,
+            web_chat_replies_per_day: env.LIMIT_WEB_CHAT_REPLIES_PER_DAY,
+          },
+        },
+        AGENT_ACTOR,
+      );
+      if (result.isErr()) {
+        logger.error({ error: result.error }, 'Could not report the agent limits');
+      }
+    },
     close: async () => {
       // Primero se termina lo que está en curso; después se liberan las conexiones.
       await batcher?.drain();

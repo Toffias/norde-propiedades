@@ -49,3 +49,42 @@ export {
   type MoveMergedClientConversationsError,
 } from './application/handlers/move-merged-client-conversations';
 export type { ClientConversationMerge } from './application/ports/client-conversation-merge';
+export {
+  AI_LIMITS,
+  AI_LIMIT_DEFINITIONS,
+  AI_LIMIT_SOURCES,
+  limitHitBucket,
+  limitHitSubject,
+  limitsOf,
+  type AiLimit,
+  type AiLimitDefinition,
+  type AiLimitSource,
+  type AiUsageKind,
+} from './domain/ai-monitoring';
+export type {
+  AiLimitHitEntry,
+  AiMonitoringLog,
+  AiUsageEntry,
+} from './application/ports/ai-monitoring-log';
+export type {
+  AiLimitHitCounts,
+  AiLimitHitFilter,
+  AiLimitHitRow,
+  AiLimitSettingsRow,
+  AiMonitoringQuery,
+  AiUsageTotals,
+} from './application/ports/ai-monitoring-query';
+export {
+  RecordAiLimitHit,
+  type RecordAiLimitHitError,
+} from './application/commands/record-ai-limit-hit';
+export { RecordAiUsage, type RecordAiUsageError } from './application/commands/record-ai-usage';
+export {
+  ReportAiLimitSettings,
+  type ReportAiLimitSettingsError,
+} from './application/commands/report-ai-limit-settings';
+export { GetAiMonitoringSummary } from './application/queries/get-ai-monitoring-summary';
+export {
+  ListAiLimitHits,
+  type ListAiLimitHitsError,
+} from './application/queries/list-ai-limit-hits';

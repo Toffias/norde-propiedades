@@ -10,6 +10,8 @@ import {
   InMemoryInquiryPropertyLookup,
 } from '@norde/core/clients/testing';
 import {
+  RecordAiLimitHit,
+  RecordAiUsage,
   ReceiveInboundMessages,
   SendReply,
   TranscribeAudioMessage,
@@ -39,6 +41,7 @@ import {
 } from '../../assistant/customer-assistant';
 import { PROMPT_VERSION } from '../../assistant/instructions/build-instructions';
 
+import { createAiMonitor } from '../shared/ai-monitor';
 import { DailyBudget } from '../shared/daily-budget';
 import { FailureBreaker } from '../shared/failure-breaker';
 
@@ -67,6 +70,7 @@ const actor = Actor.system('agent-ia', [
   'inquiries:receive',
   'conversations:receive',
   'conversations:reply',
+  'ai-monitoring:record',
 ]);
 
 // La foto se sirve por la ruta pública del sitio (`/fotos/<id>/<versión>`).
@@ -144,6 +148,16 @@ function setup(
     }),
   });
   const budget = new DailyBudget(options.budgetUsd ?? 100, PRICES);
+  const monitor = createAiMonitor({
+    recordLimitHit: new RecordAiLimitHit({ uow: conversations, ids, clock }),
+    recordUsage: new RecordAiUsage({ uow: conversations, ids, clock }),
+    actor,
+    limits: {
+      daily_budget: options.budgetUsd ?? 100,
+      failure_breaker: options.breakerThreshold ?? 5,
+    },
+    logger: pino({ level: 'silent' }),
+  });
   const handler = new WhatsAppTurnHandler({
     receiveInbound: new ReceiveInboundMessages({
       uow: conversations,
@@ -179,6 +193,7 @@ function setup(
     actor,
     siteUrl: 'https://norde.com.ar',
     budget,
+    monitor,
     breaker: new FailureBreaker(options.breakerThreshold ?? 5, 10 * 60_000),
     memoryResetAfterHours: 24,
     notices: new NoticeThrottle(HOUR),
@@ -454,6 +469,22 @@ describe('WhatsAppTurnHandler', () => {
     expect(ctx.messenger.sent.map((s) => s.message)).toEqual([
       { type: 'text', text: NOTICE_TEXT.agent_unavailable },
     ]);
+    // Cada mensaje sin respuesta queda en "Logs de IA" con el tope que lo frenó.
+    expect(ctx.conversations.monitoring.hits).toEqual([
+      expect.objectContaining({ limit: 'daily_budget', channel: 'whatsapp', limitValue: 0 }),
+      expect.objectContaining({ limit: 'daily_budget', channel: 'whatsapp', limitValue: 0 }),
+    ]);
+  });
+
+  it('records the cost and tokens of each agent turn', async () => {
+    const ctx = setup();
+    ctx.model.enqueue([reply('¡Hola! ¿Qué estás buscando?')]);
+
+    await ctx.handler.handle([ctx.inbound('hola')]);
+
+    expect(ctx.conversations.monitoring.usage).toEqual([
+      expect.objectContaining({ channel: 'whatsapp', kind: 'turn' }),
+    ]);
   });
 
   it('stores the prompt version and the usage with the reply', async () => {
@@ -645,6 +676,15 @@ describe('WhatsAppTurnHandler', () => {
     ]);
     // El turno fallido no queda en la memoria.
     expect(ctx.conversation()?.agentMemory).toEqual([]);
+    expect(ctx.conversations.monitoring.usage.map((u) => u.kind)).toEqual([
+      'failed_turn',
+      'failed_turn',
+    ]);
+    // El segundo mensaje abrió el breaker y el tercero lo encontró abierto.
+    expect(ctx.conversations.monitoring.hits.map((h) => [h.limit, h.limitValue])).toEqual([
+      ['failure_breaker', 2],
+      ['failure_breaker', 2],
+    ]);
   });
 
   it('does not answer acknowledgements nor redeliveries', async () => {
@@ -703,6 +743,9 @@ describe('WhatsAppTurnHandler', () => {
 
     expect(ctx.transcriptions()).toBe(1);
     expect(ctx.budget.spentUsd()).toBeCloseTo(AUDIO_COST_USD);
+    expect(ctx.conversations.monitoring.usage).toEqual([
+      expect.objectContaining({ kind: 'transcription', costMicroUsd: 3000n }),
+    ]);
     // El audio llegó al tope: el agente ya no corre.
     expect(ctx.model.calls).toHaveLength(0);
     expect(ctx.messenger.sent.map((s) => s.message)).toEqual([

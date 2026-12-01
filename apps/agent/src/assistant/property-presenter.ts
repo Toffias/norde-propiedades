@@ -88,6 +88,10 @@ export function presentSummary(property: PropertySummary, siteUrl: string) {
     rooms: property.rooms,
     bedrooms: property.bedrooms,
     bathrooms: property.bathrooms,
+    // Cocheras de Características: solo si tiene (en cada búsqueda son tokens).
+    ...(property.parkingSpaces !== null && property.parkingSpaces > 0
+      ? { parkingSpaces: property.parkingSpaces }
+      : {}),
     surfaceTotalM2: property.surfaceTotalM2,
     // La cubierta solo si suma: en un departamento suele ser igual a la total.
     ...(property.surfaceCoveredM2 !== null && property.surfaceCoveredM2 !== property.surfaceTotalM2
@@ -100,6 +104,8 @@ export function presentSummary(property: PropertySummary, siteUrl: string) {
     ...(property.creditEligible ? { creditEligible: true } : {}),
     url: propertyUrl(siteUrl, property.slug),
     hasPhotos: property.photoCount > 0,
+    // Solo aparece al buscar una propiedad puntual por la calle (`includeReserved`).
+    ...(property.isReserved ? { status: 'Reservada' } : {}),
   };
 }
 
@@ -108,15 +114,15 @@ export function presentSummary(property: PropertySummary, siteUrl: string) {
  * (y no diga que $840.000 entra en un tope de $700.000). Las expensas siempre están en pesos.
  */
 function monthlyTotal(property: PropertySummary): { readonly monthlyTotalWithExpenses?: string } {
+  const total = monthlyTotalWithExpenses(property);
+  return total === null ? {} : { monthlyTotalWithExpenses: total };
+}
+
+function monthlyTotalWithExpenses(property: PropertySummary): string | null {
   const price = property.operations.find((o) => o.operation === 'rent')?.price;
   const expenses = property.expenses;
-  if (!price || !expenses || price.currency !== 'ARS' || expenses.currency !== 'ARS') return {};
-  return {
-    monthlyTotalWithExpenses: formatMoney({
-      amountCents: price.amountCents + expenses.amountCents,
-      currency: 'ARS',
-    }),
-  };
+  if (!price || !expenses || price.currency !== 'ARS' || expenses.currency !== 'ARS') return null;
+  return formatMoney({ amountCents: price.amountCents + expenses.amountCents, currency: 'ARS' });
 }
 
 /** Datos de la tarjeta de la propiedad en el chat del sitio. */
@@ -128,6 +134,9 @@ export function presentCard(property: PropertySummary, siteUrl: string): ShownPr
     photoUrl: property.cover ? new URL(property.cover.src, siteUrl).toString() : null,
     operation: OPERATION_LABEL[property.operation],
     price: property.price ? formatMoney(property.price) : 'Consultar precio',
+    // En alquiler el cliente compara el total por mes: la tarjeta lo muestra con las expensas.
+    expenses: property.expenses ? formatMoney(property.expenses) : null,
+    monthlyTotal: property.operation === 'rent' ? monthlyTotalWithExpenses(property) : null,
     location: [property.neighborhood, property.city].filter(Boolean).join(', '),
     rooms: property.rooms,
     bedrooms: property.bedrooms,
@@ -152,6 +161,11 @@ export function presentDetail(property: PropertyDetail, siteUrl: string) {
     description: htmlToText(property.description),
     // Lo que dice Características: si la descripción dice otra cosa, se muestran los dos.
     ageYears: property.ageYears,
+    // Cocheras de Características (`null`: no se informa).
+    parkingSpaces: property.parkingSpaces,
+    professionalUse: property.professionalUse
+      ? 'Sí: figura como apto profesional en Características'
+      : 'No figura como apto profesional en Características',
     address: property.address ?? 'A confirmar con el asesor',
     photos: property.photoCount,
   };

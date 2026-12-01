@@ -87,6 +87,8 @@ export const SearchPropertiesInputSchema = z.object({
    * precio + expensas no lo pasan.
    */
   maxPriceIncludesExpenses: z.literal(true).optional(),
+  /** Expensas (en pesos) hasta este monto (agente). */
+  maxExpensesCents: z.bigint().nonnegative().optional(),
   minRooms: z.int().min(0).max(50).optional(),
   maxRooms: z.int().min(0).max(50).optional(),
   minBedrooms: z.int().min(0).max(50).optional(),
@@ -102,6 +104,8 @@ export const SearchPropertiesInputSchema = z.object({
   furnished: z.literal(true).optional(),
   /** Con al menos una cochera. */
   withParking: z.literal(true).optional(),
+  /** Con el dato "apto profesional" marcado. */
+  professionalUse: z.literal(true).optional(),
   /** Servicios, ambientes o amenities en texto libre (agente): tiene que tener todos. */
   amenities: z.array(z.string().trim().min(1).max(40)).max(10).optional(),
   /** Características del catálogo (web): tiene que tener todas. */

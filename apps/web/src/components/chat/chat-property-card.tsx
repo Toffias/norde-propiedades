@@ -17,6 +17,8 @@ const LABELS = {
     photo: 'Foto de',
     view: 'Ver propiedad',
     newTab: '(se abre en otra pestaña)',
+    expenses: 'expensas',
+    total: 'Total por mes',
   },
   en: {
     rooms: 'rooms',
@@ -24,6 +26,8 @@ const LABELS = {
     photo: 'Photo of',
     view: 'View property',
     newTab: '(opens in a new tab)',
+    expenses: 'fees',
+    total: 'Monthly total',
   },
 } as const;
 
@@ -82,6 +86,19 @@ export function ChatPropertyCard({
 
       <div className="flex min-w-0 flex-1 flex-col py-0.5 pr-1">
         <p className="text-[15px] leading-tight font-extrabold tracking-tight">{card.price}</p>
+        {card.expenses && (
+          <p className="text-muted-foreground text-xs leading-snug">
+            + {card.expenses} {labels.expenses}
+            {card.monthlyTotal && (
+              <>
+                {' · '}
+                <span className="text-foreground font-semibold">
+                  {labels.total}: {card.monthlyTotal}
+                </span>
+              </>
+            )}
+          </p>
+        )}
         <h3 className="mt-0.5 line-clamp-2 text-[13px] leading-snug font-semibold">{card.title}</h3>
         {card.location && (
           <p className="text-muted-foreground line-clamp-1 text-xs">{card.location}</p>

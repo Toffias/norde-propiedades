@@ -9,6 +9,9 @@ const ChatPropertyCardSchema = z.object({
   photoUrl: z.string().max(500).nullable(),
   operation: z.string().max(40),
   price: z.string().max(40),
+  // Las tarjetas guardadas antes de las expensas no tienen los campos.
+  expenses: z.string().max(40).nullable().default(null),
+  monthlyTotal: z.string().max(40).nullable().default(null),
   location: ShortText,
   rooms: z.number().nullable(),
   bedrooms: z.number().nullable(),
@@ -26,6 +29,7 @@ const ChatEntrySchema = z.object({
   // Los mensajes guardados antes de las tarjetas no tienen el campo.
   cards: z.array(ChatPropertyCardSchema).max(10).default([]),
   listingUrl: z.string().max(1000).nullable().default(null),
+  listingOmits: z.array(z.string().max(60)).max(15).default([]),
   buttons: z.array(z.object({ id: z.string().max(64), title: z.string().max(40) })).max(3),
   /** Aviso de error del sitio, no del agente: se muestra distinto. */
   error: z.boolean(),

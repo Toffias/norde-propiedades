@@ -1,4 +1,5 @@
 import type { OutboundMessage } from '@norde/core/conversations';
+import { amenityCriterion } from '@norde/core/properties';
 
 import type { CustomerTurnContext, ShownProperty } from '../../assistant/turn-context';
 
@@ -30,6 +31,10 @@ export interface WebChatListingSearch {
   readonly minRooms: number | null;
   readonly maxRooms: number | null;
   readonly minBedrooms: number | null;
+  /** Con al menos una cochera (el listado tiene ese filtro). */
+  readonly withParking: boolean;
+  /** Filtros de la búsqueda que el listado no aplica: el link avisa que puede mostrar de más. */
+  readonly catalogOmits: readonly string[];
   /** Cuántas propiedades encontró la búsqueda. */
   readonly total: number;
 }
@@ -163,6 +168,10 @@ function listingSearch(result: CustomerTurnContext['searchResult']): WebChatList
     minRooms: search.minRooms ?? null,
     maxRooms: search.maxRooms ?? null,
     minBedrooms: search.minBedrooms ?? null,
+    withParking: (search.amenities ?? []).some(
+      (amenity) => amenityCriterion(amenity).orField === 'parkingSpaces',
+    ),
+    catalogOmits: result.catalogOmits,
     total: result.total,
   };
 }

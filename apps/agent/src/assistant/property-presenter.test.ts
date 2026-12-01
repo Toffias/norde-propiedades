@@ -113,3 +113,22 @@ describe('presentDetail', () => {
     );
   });
 });
+
+describe('presentDetail Características', () => {
+  it('gives the parking spaces and professional use from Características', async () => {
+    const record = aPropertyRecord({
+      parkingSpaces: 4,
+      professionalUse: true,
+      description: '<p>Cochera para tres autos.</p>',
+    });
+    const query = new GetPropertyDetail({ properties: new InMemoryPropertySearchQuery([record]) });
+    const result = await query.execute({ propertyId: record.id }, actor);
+    if (result.isErr()) throw new Error('The property was not found');
+
+    const detail = presentDetail(result.value, 'https://norde.com.ar');
+
+    expect(detail.parkingSpaces).toBe(4);
+    expect(detail.professionalUse).toMatch(/^Sí/);
+    expect(detail.description).toBe('Cochera para tres autos.');
+  });
+});

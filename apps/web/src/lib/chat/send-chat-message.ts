@@ -131,7 +131,11 @@ async function sessionId(ip: string): Promise<string | undefined> {
 }
 
 function toChatReply({ listing, ...reply }: WebChatReply): ChatReply {
-  return { ...reply, listingUrl: listing ? chatListingHref(listing) : null };
+  return {
+    ...reply,
+    listingUrl: listing ? chatListingHref(listing) : null,
+    listingOmits: listing?.catalogOmits ?? [],
+  };
 }
 
 /** Server Action del widget: manda el mensaje al agente y devuelve su respuesta. */

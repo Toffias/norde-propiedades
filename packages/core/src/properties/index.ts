@@ -51,6 +51,8 @@ export {
 } from './application/queries/get-public-search-facets';
 export {
   COUNT_OPTION_LIMITS,
+  amenityCriterion,
+  type AmenityCriterion,
   type AgeRange,
   type CountFacet,
   type CountRange,

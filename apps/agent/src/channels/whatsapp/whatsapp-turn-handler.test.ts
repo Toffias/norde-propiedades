@@ -95,12 +95,14 @@ const NO_FILTERS = {
   maxPrice: null,
   currency: null,
   maxPriceIncludesExpenses: null,
+  maxExpenses: null,
   minRooms: null,
   maxRooms: null,
   minBedrooms: null,
   minSurface: null,
   creditEligible: null,
   amenities: null,
+  includeReserved: null,
   page: null,
 };
 
@@ -136,6 +138,7 @@ function setup(
     actor,
     siteUrl: 'https://norde.com.ar',
     searchProperties: new SearchProperties({ properties }),
+    searchListedProperties: new SearchProperties({ properties, audience: 'web' }),
     getPropertyDetail: new GetPropertyDetail({ properties }),
     getOfferAvailability: new GetOfferAvailability({ properties }),
     contact: { contactPageUrl: 'https://norde.com.ar/contacto', whatsapp: '+54 9 11 0000-0000' },

@@ -20,6 +20,8 @@ const card = {
   photoUrl: 'https://norde.com.ar/fotos/00000000-0000-7000-8000-0000000000d1/abc',
   operation: 'Alquiler',
   price: '$ 780.000',
+  expenses: '$ 50.000',
+  monthlyTotal: '$ 830.000',
   location: 'Palermo, CABA',
   rooms: 2,
   bedrooms: 1,
@@ -35,6 +37,8 @@ const listing = {
   minRooms: 2,
   maxRooms: null,
   minBedrooms: null,
+  withParking: false,
+  catalogOmits: ['tope de expensas'],
   total: 9,
 };
 const reply = {

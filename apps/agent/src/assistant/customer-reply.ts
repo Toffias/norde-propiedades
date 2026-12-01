@@ -66,7 +66,16 @@ export async function applyCustomerReply(
     if (photo) context.photo = photo;
   }
 
-  return reply.text.trim() === '' ? undefined : reply.text;
+  const text = withoutPlaceholders(reply.text);
+  return text.trim() === '' ? undefined : text;
+}
+
+// Marcadores que el modelo a veces deja sin completar ("⟦?⟧", "⟦precio⟧"): el cliente no tiene
+// que verlos.
+const PLACEHOLDER = /[ \t]*⟦[^⟧\n]{0,40}⟧/gu;
+
+export function withoutPlaceholders(text: string): string {
+  return text.replace(PLACEHOLDER, '');
 }
 
 async function coverPhoto(

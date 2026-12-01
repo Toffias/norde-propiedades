@@ -47,6 +47,8 @@ const entry: ChatEntry = {
       photoUrl: null,
       operation: 'Alquiler',
       price: '$ 780.000',
+      expenses: '$ 50.000',
+      monthlyTotal: '$ 830.000',
       location: 'Palermo, CABA',
       rooms: 2,
       bedrooms: 1,
@@ -54,6 +56,7 @@ const entry: ChatEntry = {
     },
   ],
   listingUrl: '/propiedades?operacion=alquiler&zona=Palermo',
+  listingOmits: ['tope de expensas'],
   buttons: [],
   error: false,
   busy: false,
@@ -69,6 +72,7 @@ describe('transcript', () => {
     const {
       cards: _cards,
       listingUrl: _listingUrl,
+      listingOmits: _listingOmits,
       busy: _busy,
       language: _language,
       ...older
@@ -76,8 +80,21 @@ describe('transcript', () => {
     store.set('norde-chat:v1', JSON.stringify([older]));
 
     expect(loadTranscript()).toEqual([
-      { ...entry, language: 'es', cards: [], listingUrl: null, busy: false },
+      { ...entry, language: 'es', cards: [], listingUrl: null, listingOmits: [], busy: false },
     ]);
+  });
+
+  it('reads cards saved before the expenses existed', () => {
+    const [card] = entry.cards;
+    if (!card) throw new Error('The entry has no card');
+    const { expenses: _expenses, monthlyTotal: _monthlyTotal, ...olderCard } = card;
+    store.set('norde-chat:v1', JSON.stringify([{ ...entry, cards: [olderCard] }]));
+
+    expect(loadTranscript()[0]?.cards[0]).toEqual({
+      ...card,
+      expenses: null,
+      monthlyTotal: null,
+    });
   });
 
   it('starts empty when the stored value is not valid', () => {

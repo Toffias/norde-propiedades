@@ -14,6 +14,8 @@ function shown(slug: string): ShownProperty {
     photoUrl: null,
     operation: 'Venta',
     price: 'USD 100.000',
+    expenses: null,
+    monthlyTotal: null,
     location: 'Palermo, CABA',
     rooms: 2,
     bedrooms: 1,
@@ -73,9 +75,10 @@ describe('buildWebChatReply', () => {
           currency: 'USD',
           maxPriceCents: 20_000_000n,
           minRooms: 2,
-          amenities: ['balcón'],
+          amenities: ['balcón', 'cochera'],
         },
         total: 14,
+        catalogOmits: ['balcón'],
       },
     });
 
@@ -89,6 +92,8 @@ describe('buildWebChatReply', () => {
       minRooms: 2,
       maxRooms: null,
       minBedrooms: null,
+      withParking: true,
+      catalogOmits: ['balcón'],
       total: 14,
     });
   });
@@ -99,7 +104,7 @@ describe('buildWebChatReply', () => {
       language: 'es',
       buttons: undefined,
       shownProperties: new Map(),
-      searchResult: { search: { operation: 'sale' }, total: 0 },
+      searchResult: { search: { operation: 'sale' }, total: 0, catalogOmits: [] },
     });
 
     expect(reply.view.listing).toBeNull();
@@ -112,7 +117,11 @@ describe('buildWebChatReply', () => {
       language: 'es',
       buttons: undefined,
       shownProperties: new Map([[property.id, property]]),
-      searchResult: { search: { operation: 'rent', location: 'Cosquín' }, total: 1 },
+      searchResult: {
+        search: { operation: 'rent', location: 'Cosquín' },
+        total: 1,
+        catalogOmits: [],
+      },
     });
 
     expect(reply.view.cards).toHaveLength(1);

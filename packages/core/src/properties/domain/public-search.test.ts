@@ -6,6 +6,7 @@ import {
   AGE_OPTIONS,
   COUNT_OPTION_LIMITS,
   ageRange,
+  amenityCriterion,
   countOptionRanges,
   countOptions,
   priceBoundsByCurrency,
@@ -66,5 +67,16 @@ describe('contract options', () => {
   it('match the domain rules', () => {
     expect(PUBLIC_COUNT_OPTION_LIMITS).toEqual(COUNT_OPTION_LIMITS);
     expect(PUBLIC_AGE_VALUES).toEqual(AGE_OPTIONS);
+  });
+});
+
+describe('amenityCriterion', () => {
+  it('also matches parking and professional use by their Características fields', () => {
+    expect(amenityCriterion('cochera')).toEqual({ term: 'cochera', orField: 'parkingSpaces' });
+    expect(amenityCriterion('Cocheras cubiertas').orField).toBe('parkingSpaces');
+    expect(amenityCriterion('estacionamiento').orField).toBe('parkingSpaces');
+    expect(amenityCriterion('Apto profesional').orField).toBe('professionalUse');
+    expect(amenityCriterion('apta profesional').orField).toBe('professionalUse');
+    expect(amenityCriterion('pileta')).toEqual({ term: 'pileta' });
   });
 });

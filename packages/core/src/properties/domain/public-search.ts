@@ -96,3 +96,26 @@ export function priceBoundsByCurrency(
     },
   ];
 }
+
+/**
+ * Una amenity en texto libre (agente). Algunas también son un dato de Características: "cochera"
+ * es tener al menos una cochera y "apto profesional", el dato marcado, aunque la ficha no tenga la
+ * característica con ese nombre.
+ */
+export interface AmenityCriterion {
+  readonly term: string;
+  readonly orField?: 'parkingSpaces' | 'professionalUse';
+}
+
+const PARKING_TERM = /\b(cocheras?|garages?|garajes?|estacionamientos?|parking)\b/;
+const PROFESSIONAL_USE_TERM = /\b(apt[oa]|uso)\s+profesional\b/;
+
+export function amenityCriterion(term: string): AmenityCriterion {
+  const plain = term
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase();
+  if (PARKING_TERM.test(plain)) return { term, orField: 'parkingSpaces' };
+  if (PROFESSIONAL_USE_TERM.test(plain)) return { term, orField: 'professionalUse' };
+  return { term };
+}

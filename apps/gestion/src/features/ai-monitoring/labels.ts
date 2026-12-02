@@ -4,8 +4,8 @@ import type {
   AiLimitValue,
 } from '@norde/core/conversations/contracts';
 
-// Textos de "Logs de IA" (ADR 0058): qué frena cada tope, en qué app se configura y cómo se lee
-// su valor.
+// Textos de "Logs de IA" (ADR 0058): qué frena cada tope, qué servicio lo aplica y cómo se lee su
+// valor.
 
 export const AI_LIMIT_LABELS: Readonly<
   Record<AiLimitValue, { readonly label: string; readonly description: string }>
@@ -49,8 +49,9 @@ export const AI_LIMIT_LABELS: Readonly<
 };
 
 export const AI_LIMIT_SOURCE_LABELS: Readonly<Record<AiLimitSourceValue, string>> = {
-  agent: 'Agente (apps/agent)',
-  web: 'Sitio (apps/web)',
+  // El agente atiende WhatsApp y el chat del sitio; el sitio frena por IP antes de llegar a él.
+  agent: 'Agente de IA',
+  web: 'Sitio web',
 };
 
 const usd = new Intl.NumberFormat('es-AR', {

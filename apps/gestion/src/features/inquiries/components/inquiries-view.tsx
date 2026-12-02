@@ -1,8 +1,6 @@
 'use client';
 
 import {
-  CONTACT_CHANNEL_LABELS,
-  CONTACT_CHANNEL_VALUES,
   INQUIRY_SOURCE_VALUES,
   INQUIRY_TAB_VALUES,
   type InquiryInboxRow,
@@ -41,6 +39,7 @@ import Link from 'next/link';
 import { useId, useState, type ComponentType } from 'react';
 
 import { MoreFiltersButton } from '../../shared/components/more-filters-button';
+import { channelOptions } from '../../shared/channel-options';
 import { FilterMultiSelect, FilterSelect } from '../../shared/components/list-filters';
 import type { ActionResult } from '../../../lib/action-result';
 import { EMPTY_VALUE, formatDateTime } from '../../../lib/format';
@@ -249,10 +248,7 @@ function Toolbar({
         value={filters.channel}
         label="Canal"
         anyLabel="Todos los canales"
-        options={CONTACT_CHANNEL_VALUES.map((channel) => ({
-          value: channel,
-          label: CONTACT_CHANNEL_LABELS[channel] ?? channel,
-        }))}
+        options={channelOptions(filters.channel)}
         className="w-full sm:w-auto sm:min-w-[160px] sm:flex-1"
       />
       {permissions.pickProperties && (

@@ -423,8 +423,28 @@ describe('MercadoLibrePortalConnector.update', () => {
           state: 'active',
         }),
       ),
-    ).toEqual({ state: 'closed', permalink: undefined });
+    ).toEqual({
+      state: 'closed',
+      permalink: undefined,
+      reason: 'El aviso se cerró en MercadoLibre. Para volver a mostrarlo, publicalo de nuevo.',
+    });
     expect(requests).toHaveLength(1);
+  });
+
+  it('does not ask to activate a listing MercadoLibre has not activated yet', async () => {
+    const { connector, requests } = setup([
+      () => Response.json({ ...ACTIVE_ITEM, status: 'not_yet_active' }),
+    ]);
+    const updated = unwrap(
+      await connector.update('mercadolibre', 'MLA3879350706', {
+        content: CONTENT,
+        contentChanged: false,
+        state: 'active',
+      }),
+    );
+    expect(updated.state).toBe('paused');
+    expect(updated.reason).toContain('todavía no activó el aviso');
+    expect(requests.map((r) => r.method)).toEqual(['GET']);
   });
 });
 

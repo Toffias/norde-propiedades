@@ -67,7 +67,11 @@ const NOT_ACTIVATABLE: Readonly<Record<string, string>> = {
   inactive:
     'MercadoLibre inactivó el aviso: no se puede activar desde Norde. Revisalo en la cuenta de MercadoLibre.',
   payment_required: 'MercadoLibre espera un pago para mostrar el aviso.',
+  not_yet_active:
+    'MercadoLibre todavía no activó el aviso. Si sigue así, revisalo en la cuenta de MercadoLibre.',
 };
+const CLOSED_IN_PORTAL =
+  'El aviso se cerró en MercadoLibre. Para volver a mostrarlo, publicalo de nuevo.';
 const MODERATION_PENALTY =
   'MercadoLibre pausó el aviso por moderación: no se puede activar desde Norde. Revisalo en la cuenta de MercadoLibre.';
 
@@ -196,7 +200,9 @@ export class MercadoLibrePortalConnector implements PortalConnector {
     const item = ItemSchema.safeParse(current.value);
     if (!item.success) return this.#unexpected(portal, path);
     // Vencido o dado de baja en MercadoLibre: no se puede reactivar.
-    if (item.data.status === 'closed') return ok({ state: 'closed', permalink: undefined });
+    if (item.data.status === 'closed') {
+      return ok({ state: 'closed', permalink: undefined, reason: CLOSED_IN_PORTAL });
+    }
 
     // ML guarda el contenido aunque el aviso esté pausado: solo se manda si cambió.
     const content = change.contentChanged ? change.content : undefined;

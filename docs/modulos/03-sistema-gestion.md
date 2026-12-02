@@ -861,7 +861,7 @@ Diseño propuesto:
    - Pide **coordenadas** (latitud y longitud): de ahí sale la ubicación en Zonaprop. Las propiedades se ubican en el mapa al guardar la dirección. Sin coordenadas la propiedad se guarda igual, pero la tarjeta Ubicación avisa que los portales las piden.
    - Pide una **descripción de al menos 50 caracteres**: el sistema la exige al guardar cualquier propiedad (las importadas de Tokko la conservan como venga hasta que se edite).
    - **No duplica avisos de Tokko**: si Zonaprop ya tiene online un aviso con la clave interna de la propiedad, Publicar no crea otro y ofrece vincular ese número.
-   - La pestaña Difusión se refresca sola un rato al abrirla, después de cada acción y mientras un aviso se pausa, se reactiva o se da de baja. "Sincronizar" sin cambios igual deja la hora de la revisión.
+   - La pestaña Difusión se refresca sola un rato al abrirla, después de cada acción y mientras un aviso se pausa, se reactiva o se da de baja. "Sincronizar" sin cambios igual deja la hora de la revisión, y además lee cómo quedó el aviso en el portal: si se cerró o se pausó allá, la publicación lo refleja con el motivo, sin esperar a la conciliación diaria.
    - Galpón se publica como Bodega-Galpón y Depósito como Depósito.
    - La ficha muestra **"Ver en Zonaprop"** con el link del aviso.
 3. **Vincular los avisos que hoy publica Tokko** (hecha), sin republicarlos: conservan su antigüedad, sus visitas y sus consultas.

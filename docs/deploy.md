@@ -281,7 +281,9 @@ Para mudar UAT a otros subdominios:
 2. Crear los bloques de Nginx y los certificados de los nombres nuevos (el `for` del principio de esta sección), y sumar el `X-Robots-Tag` y el `location` del límite al de la web.
 3. Cambiar las URLs en los tres `.env` de `shared/` (§5): `NEXT_PUBLIC_SERVER_URL`, `INQUIRY_WEBHOOK_URL` y `SUBSCRIPTION_WEBHOOK_URL` en la web; `BETTER_AUTH_URL`, `PUBLIC_SITE_URL`, `WEB_REVALIDATE_URL` y `MERCADOLIBRE_REDIRECT_URI` en gestión; `PUBLIC_SITE_URL` en el agente. Si alguna no está, no hace falta agregarla.
 4. Cambiar `WEB_URL`, `GESTION_URL` y `AGENT_URL` en `deploy-uat.yml` y publicar `uat`: `NEXT_PUBLIC_SERVER_URL` se incrusta en el build, y el deploy recrea los procesos con los `.env` nuevos.
-5. En los servicios externos: la URL de redirección de la app de MercadoLibre, el webhook de WhatsApp en Meta y el dominio de envío de Resend, si cambia.
+5. En los servicios externos: la URL de redirección **y la de notificaciones** de la app de MercadoLibre, el webhook de WhatsApp en Meta y el dominio de envío de Resend, si cambia.
+   - Redirección: `https://<panel>/api/portals/mercadolibre/callback`.
+   - Notificaciones: `https://<panel>/api/webhooks/portals/mercadolibre`, con los tópicos `items`, `vis_leads` y `questions`. La ruta vieja `/api/portals/mercadolibre/webhook` ya no existe: con esa URL, los cambios hechos en MercadoLibre y las consultas no llegan al instante. MercadoLibre tampoco sigue la redirección del dominio viejo.
 6. Pasar los nombres viejos a redirecciones ([Dominios anteriores](#dominios-anteriores)).
 
 Las sesiones del panel son por dominio: al cambiarlo, todos vuelven a ingresar.

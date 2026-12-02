@@ -7,7 +7,7 @@ import { pageQuerySchema } from '../../shared/contracts';
 
 import { AmountSchema } from './amount';
 import type { DevelopmentRef } from './developments';
-import { CURRENCIES, MANUAL_STATUS_VALUES, OPERATIONS } from './values';
+import { CURRENCIES, MANUAL_STATUS_VALUES, OPERATIONS, type ManualStatusValue } from './values';
 
 export const ORIENTATION_VALUES = [
   'north',
@@ -453,6 +453,15 @@ export interface PanelPropertyDetail {
   readonly createdBy: PanelUserRef | undefined;
   readonly updatedAt: Date;
   readonly deletedAt: Date | undefined;
+}
+
+/** La ficha del panel con lo que decide el dominio para sus acciones. */
+export interface PanelPropertyDetailView extends PanelPropertyDetail {
+  /**
+   * Estados a los que se puede pasar a mano desde el actual. Vacío si está reservada (la mueve su
+   * reserva) o en la papelera.
+   */
+  readonly nextStatuses: readonly ManualStatusValue[];
 }
 
 export const ListCustomAttributesQuerySchema = pageQuerySchema({

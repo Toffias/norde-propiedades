@@ -7,6 +7,7 @@ import {
   type BulkEditChange,
   type BulkEditResult,
   type Currency,
+  type ManualStatusValue,
   type Operation,
   type PropertySelection,
 } from '@norde/core/properties/contracts';
@@ -31,13 +32,17 @@ import {
 } from '@norde/ui/components/select';
 import { toast } from '@norde/ui/components/sonner';
 import { Loader2Icon, PencilIcon } from 'lucide-react';
-import { useId, useState, useTransition } from 'react';
+import { useEffect, useId, useState, useTransition } from 'react';
 
 import { UNEXPECTED_ERROR_MESSAGE } from '../../../lib/errors';
 import { loadUserOptions } from '../../identity/actions';
 import { EntityPicker } from '../../identity/components/entity-picker';
 import { FormAlert } from '../../shared/components/form-alert';
-import { bulkEditPropertiesAction, loadTagOptions } from '../actions';
+import {
+  bulkEditPropertiesAction,
+  loadPropertyNextStatusesAction,
+  loadTagOptions,
+} from '../actions';
 import {
   BULK_SKIP_LABELS,
   CURRENCY_LABELS,
@@ -76,6 +81,19 @@ const PUBLICATION_OPTIONS: readonly {
   },
   { option: 'featured', label: 'Destacada', on: 'Destacar', off: 'Quitar destacada' },
 ];
+
+/** Qué falta elegir cuando el cambio está incompleto. */
+const MISSING_CHOICE: Readonly<Partial<Record<Field, string>>> = {
+  status: 'Elegí el nuevo estado.',
+  producer: 'Elegí el nuevo captador.',
+  publication: 'Elegí qué cambiar de la publicación.',
+};
+
+/** Los estados a los que puede pasar una sola propiedad; `all` si no se pudieron consultar. */
+interface AllowedStatuses {
+  readonly propertyId: string;
+  readonly statuses: readonly ManualStatusValue[] | 'all';
+}
 
 const PUBLICATION_CHOICES: readonly PublicationChoice[] = ['keep', 'on', 'off'];
 
@@ -117,7 +135,9 @@ export function QuickEditDialog({
 }) {
   const id = useId();
   const [field, setField] = useState<Field>('status');
-  const [status, setStatus] = useState<(typeof MANUAL_STATUS_VALUES)[number]>('paused');
+  // Sin estado elegido: que nadie aplique uno por defecto sin querer.
+  const [status, setStatus] = useState<ManualStatusValue | undefined>();
+  const [allowed, setAllowed] = useState<AllowedStatuses | undefined>();
   const [operation, setOperation] = useState<Operation>('sale');
   const [currency, setCurrency] = useState<Currency>('USD');
   const [price, setPrice] = useState('');
@@ -136,14 +156,43 @@ export function QuickEditDialog({
     'tags',
     ...(permissions.publish ? (['publication'] as const) : []),
   ];
-  const statuses = MANUAL_STATUS_VALUES.filter(
-    (value) => permissions.markAvailable || value !== 'available',
-  );
+  // Con una sola propiedad se ofrecen solo los estados a los que puede pasar (lo decide el dominio);
+  // con varias, todos: las que no pueden cambiar se informan con el motivo.
+  const singleId =
+    selection.kind === 'ids' && selection.ids.length === 1 ? selection.ids[0] : undefined;
+  const singleStatuses =
+    singleId !== undefined && allowed?.propertyId === singleId ? allowed.statuses : undefined;
+  const loadingStatuses = singleId !== undefined && singleStatuses === undefined;
+  const statuses = (
+    singleStatuses === undefined || singleStatuses === 'all' ? MANUAL_STATUS_VALUES : singleStatuses
+  ).filter((value) => permissions.markAvailable || value !== 'available');
+  const chosenStatus = statuses.find((value) => value === status);
+
+  useEffect(() => {
+    if (!open || singleId === undefined) return;
+    let cancelled = false;
+    const settle = (options: AllowedStatuses['statuses']) => {
+      if (!cancelled) setAllowed({ propertyId: singleId, statuses: options });
+    };
+    // Si no se pudieron consultar, se ofrecen todos: el caso de uso informa los que no aplican.
+    void loadPropertyNextStatusesAction({ propertyId: singleId }).then(
+      (response) => {
+        settle(response.ok ? response.value : 'all');
+      },
+      () => {
+        settle('all');
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [open, singleId]);
 
   function close(next: boolean) {
     if (!next) {
       setError(undefined);
       setResult(undefined);
+      setStatus(undefined);
     }
     onOpenChange(next);
     // Con el resultado a la vista, el cambio ya se aplicó: se desmarca al cerrarlo.
@@ -153,7 +202,7 @@ export function QuickEditDialog({
   function change(): BulkEditChange | undefined {
     switch (field) {
       case 'status':
-        return { field, status };
+        return chosenStatus === undefined ? undefined : { field, status: chosenStatus };
       case 'price':
         return {
           field,
@@ -183,11 +232,7 @@ export function QuickEditDialog({
   function apply() {
     const next = change();
     if (next === undefined) {
-      setError(
-        field === 'publication'
-          ? 'Elegí qué cambiar de la publicación.'
-          : 'Elegí el nuevo captador.',
-      );
+      setError(MISSING_CHOICE[field]);
       return;
     }
     setError(undefined);
@@ -249,13 +294,17 @@ export function QuickEditDialog({
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor={`${id}-status`}>Nuevo estado</Label>
                 <Select
-                  value={status}
+                  value={chosenStatus ?? ''}
+                  disabled={loadingStatuses || statuses.length === 0}
                   onValueChange={(value) => {
-                    setStatus(statuses.find((candidate) => candidate === value) ?? 'paused');
+                    setError(undefined);
+                    setStatus(statuses.find((candidate) => candidate === value));
                   }}
                 >
                   <SelectTrigger id={`${id}-status`} className="w-full">
-                    <SelectValue />
+                    <SelectValue
+                      placeholder={loadingStatuses ? 'Cargando estados…' : 'Elegí el nuevo estado'}
+                    />
                   </SelectTrigger>
                   <SelectContent>
                     {statuses.map((value) => (
@@ -266,7 +315,9 @@ export function QuickEditDialog({
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground">
-                  Reservada no se elige acá: la marca una reserva.
+                  {!loadingStatuses && statuses.length === 0
+                    ? 'Esta propiedad no puede cambiar de estado a mano ahora.'
+                    : 'Reservada no se elige acá: la marca una reserva.'}
                 </p>
               </div>
             )}

@@ -39,3 +39,4 @@ export const MANUAL_STATUS_VALUES = [
   'paused',
   'withdrawn',
 ] as const satisfies readonly PropertyStatusValue[];
+export type ManualStatusValue = (typeof MANUAL_STATUS_VALUES)[number];

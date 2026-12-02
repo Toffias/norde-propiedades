@@ -6,6 +6,7 @@ export {
   PROPERTY_STATUSES,
   PUBLICLY_LISTED_STATUSES,
   WEB_LISTED_STATUSES,
+  canChangeStatusManually,
   canTransition,
   type PropertyStatus,
   type PublicAudience,

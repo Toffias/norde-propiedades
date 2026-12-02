@@ -47,8 +47,10 @@ test.describe('agente', () => {
 
     await page.getByRole('button', { name: 'Cambiar estado' }).click();
 
-    await expect(page.getByRole('menuitem', { name: 'Pausada' })).toBeVisible();
+    // Un borrador solo puede pasar a disponible o darse de baja: sin el permiso, queda la baja.
+    await expect(page.getByRole('menuitem', { name: 'Dada de baja' })).toBeVisible();
     await expect(page.getByRole('menuitem', { name: 'Disponible' })).toHaveCount(0);
+    await expect(page.getByRole('menuitem', { name: 'Pausada' })).toHaveCount(0);
   });
 
   test('no ve el historial', async ({ page }) => {

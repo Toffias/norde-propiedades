@@ -6,8 +6,8 @@ import type { HomeDashboardQuery } from '../ports/home-dashboard-query';
 export type GetPortalAlertsError = ForbiddenError;
 
 /**
- * Inicio, "Avisos con problemas": las publicaciones pausadas o con error en los portales, para
- * corregirlas desde su ficha. Las ve quien publica o administra los portales.
+ * Inicio, "Avisos con problemas": las publicaciones con error o pausadas por el portal (las mismas
+ * que "Error" y "Revisar" en Difusión), para corregirlas desde su ficha. Las ve quien publica o administra los portales.
  */
 export class GetPortalAlerts {
   constructor(private readonly deps: { readonly home: HomeDashboardQuery }) {}

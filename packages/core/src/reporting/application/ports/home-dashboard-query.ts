@@ -61,8 +61,9 @@ export interface HomeDashboardQuery {
     limit: number,
   ): Promise<PageSlice<UpcomingSigningRecord>>;
   /**
-   * Publicaciones pausadas o con error en los portales: primero las que fallaron, después la que
-   * lleva más tiempo así.
+   * Publicaciones con error o pausadas por el portal (con motivo, el contador "Revisar" de
+   * Difusión; las que pausó el equipo no cuentan): primero las que fallaron, después la que lleva
+   * más tiempo así.
    */
   portalAlerts(limit: number): Promise<PageSlice<PortalAlertRecord>>;
   /** Clientes distintos con al menos una oportunidad en esas categorías. */

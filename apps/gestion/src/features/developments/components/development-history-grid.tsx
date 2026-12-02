@@ -1,11 +1,10 @@
 'use client';
 
-import type { HistoryEntryRow } from '@norde/core/audit/contracts';
+import type { HistoryEntryRow, HistoryPage } from '@norde/core/audit/contracts';
 import {
   DEVELOPMENT_HISTORY_CATEGORY_VALUES,
   type DevelopmentHistoryCategory,
 } from '@norde/core/properties/contracts';
-import type { Page } from '@norde/core/shared';
 
 import { AuditHistoryGrid, type HistoryFormat } from '../../shared/components/audit-history-grid';
 import { developmentFieldLabel, formatDevelopmentValue } from '../history-format';
@@ -29,7 +28,7 @@ export function DevelopmentHistoryGrid({
   from,
   to,
 }: {
-  readonly page: Page<HistoryEntryRow>;
+  readonly page: HistoryPage<HistoryEntryRow>;
   readonly category: DevelopmentHistoryCategory | undefined;
   readonly from: string | undefined;
   readonly to: string | undefined;

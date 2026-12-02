@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { InMemoryAuditHistoryQuery } from '../../../audit/testing';
+import { InMemoryAuditHistoryQuery, InMemoryHistoryReferenceNames } from '../../../audit/testing';
 import { unwrap, unwrapErr } from '../../../shared/testing';
 import {
   APPRAISAL_ID,
@@ -259,7 +259,10 @@ describe('ListAppraisalHistory', () => {
         actorId: PRODUCER_ID,
         source: 'gestion',
         action: 'appraisal.created',
-        changes: { status: { before: null, after: 'requested' } },
+        changes: {
+          status: { before: null, after: 'requested' },
+          producerUserId: { before: null, after: PRODUCER_ID },
+        },
       },
       {
         id: 'h2',
@@ -279,6 +282,7 @@ describe('ListAppraisalHistory', () => {
       appraisals: new StubAppraisalQuery([ITEM]),
       history: history(),
       directory,
+      references: new InMemoryHistoryReferenceNames(),
     });
     const page = unwrap(await list.execute({ appraisalId: APPRAISAL_ID }, TEST_PRODUCER));
     expect(page.items).toEqual([
@@ -290,11 +294,23 @@ describe('ListAppraisalHistory', () => {
     ]);
   });
 
+  it('names the producer it was assigned to', async () => {
+    const list = new ListAppraisalHistory({
+      appraisals: new StubAppraisalQuery([ITEM]),
+      history: history(),
+      directory,
+      references: new InMemoryHistoryReferenceNames().set('user', PRODUCER_ID, 'Camila Díaz'),
+    });
+    const page = unwrap(await list.execute({ appraisalId: APPRAISAL_ID }, TEST_PRODUCER));
+    expect(page.references).toEqual({ [PRODUCER_ID]: 'Camila Díaz' });
+  });
+
   it("needs audit:read-others for someone else's appraisal", async () => {
     const list = new ListAppraisalHistory({
       appraisals: new StubAppraisalQuery([ITEM]),
       history: history(),
       directory,
+      references: new InMemoryHistoryReferenceNames(),
     });
     const viewer = TEST_OTHER_AGENT;
     expect(unwrapErr(await list.execute({ appraisalId: APPRAISAL_ID }, viewer))).toEqual({

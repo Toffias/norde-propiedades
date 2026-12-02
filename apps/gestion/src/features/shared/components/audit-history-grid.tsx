@@ -1,7 +1,11 @@
 'use client';
 
-import type { HistoryEntryRow, HistoryValue } from '@norde/core/audit/contracts';
-import type { Page } from '@norde/core/shared';
+import type {
+  HistoryEntryRow,
+  HistoryPage,
+  HistoryReferences,
+  HistoryValue,
+} from '@norde/core/audit/contracts';
 import type { DataTableColumn } from '@norde/ui/components/data-table';
 import { DateRangePicker } from '@norde/ui/components/date-range-picker';
 import { Label } from '@norde/ui/components/label';
@@ -15,6 +19,7 @@ import {
 import { useId } from 'react';
 
 import { formatDateTime } from '../../../lib/format';
+import { formatHistoryChangeValue } from '../history-values';
 import { ServerDataTable, useListNavigation } from './server-data-table';
 
 const ALL = '__all__';
@@ -26,11 +31,19 @@ function actorName(entry: HistoryEntryRow): string {
   return entry.actor.name ?? 'Un usuario inactivo';
 }
 
-/** Cómo se muestra cada entrada: qué hizo, el nombre de cada campo y sus valores. */
+/**
+ * Cómo se muestra cada entrada: qué hizo, el nombre de cada campo y sus valores. Los campos que
+ * guardan IDs (`agentId`, `tagIds`) se nombran con `references` antes de llegar a `formatValue`;
+ * los IDs anidados (la derivación de un emprendimiento) los nombra cada ficha.
+ */
 export interface HistoryFormat {
   readonly actionLabels: Readonly<Record<string, string>>;
   readonly fieldLabel: (field: string) => string;
-  readonly formatValue: (field: string, value: HistoryValue) => string;
+  readonly formatValue: (
+    field: string,
+    value: HistoryValue,
+    references: HistoryReferences,
+  ) => string;
 }
 
 /**
@@ -51,9 +64,11 @@ function capitalize(text: string): string {
 export function HistoryChanges({
   changes: diff,
   format,
+  references,
 }: {
   readonly changes: HistoryEntryRow['changes'];
   readonly format: HistoryFormat;
+  readonly references: HistoryReferences;
 }) {
   const changes = Object.entries(diff);
   if (changes.length === 0) return null;
@@ -62,6 +77,8 @@ export function HistoryChanges({
     const full = format.fieldLabel(field);
     return prefix === undefined ? full : capitalize(full.slice(prefix.length + 2));
   };
+  const value = (field: string, raw: HistoryValue) =>
+    formatHistoryChangeValue(format, field, raw, references);
   return (
     <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
       {prefix !== undefined && <li className="font-semibold text-foreground">{prefix}</li>}
@@ -69,10 +86,10 @@ export function HistoryChanges({
         <li key={field} className="max-w-full break-words">
           <span className="font-medium text-foreground">{label(field)}:</span>{' '}
           {change.before === null ? (
-            format.formatValue(field, change.after)
+            value(field, change.after)
           ) : (
             <>
-              {format.formatValue(field, change.before)} → {format.formatValue(field, change.after)}
+              {value(field, change.before)} → {value(field, change.after)}
             </>
           )}
         </li>
@@ -154,7 +171,7 @@ export function AuditHistoryGrid({
   format,
 }: {
   readonly label: string;
-  readonly page: Page<HistoryEntryRow>;
+  readonly page: HistoryPage<HistoryEntryRow>;
   readonly categories: readonly { readonly value: string; readonly label: string }[];
   readonly category: string | undefined;
   readonly from: string | undefined;
@@ -181,7 +198,7 @@ export function AuditHistoryGrid({
             <span className="font-medium">{actorName(entry)}</span>{' '}
             {format.actionLabels[entry.action] ?? entry.action}
           </p>
-          <HistoryChanges changes={entry.changes} format={format} />
+          <HistoryChanges changes={entry.changes} format={format} references={page.references} />
         </div>
       ),
     },

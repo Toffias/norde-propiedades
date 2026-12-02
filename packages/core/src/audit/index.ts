@@ -12,6 +12,11 @@ export type {
   ActorActivityQuery,
   ActorActivityRecord,
 } from './application/ports/actor-activity-query';
+export type {
+  HistoryReferenceNames,
+  HistoryReferenceRequest,
+} from './application/ports/history-reference-names';
+export { resolveHistoryReferences, withHistoryReferences } from './application/history-references';
 export {
   ACTIVITY_AREA_ENTITY_TYPES,
   ACTIVITY_AREAS,

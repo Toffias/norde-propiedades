@@ -64,6 +64,7 @@ export { DrizzlePropertyDocumentQuery } from './properties/drizzle-property-docu
 export { DrizzlePropertyDetailLookups } from './properties/drizzle-property-detail-lookups';
 export { DrizzleActorActivityQuery } from './audit/drizzle-actor-activity-query';
 export { DrizzleAuditHistoryQuery } from './audit/drizzle-audit-history-query';
+export { DrizzleHistoryReferenceNames } from './audit/drizzle-history-reference-names';
 export { DrizzleNewsFeedQuery } from './audit/drizzle-news-feed-query';
 export { DrizzlePropertyInterestQuery } from './clients/drizzle-property-interest-query';
 export {

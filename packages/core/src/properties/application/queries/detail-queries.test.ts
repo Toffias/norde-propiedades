@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { InMemoryAuditHistoryQuery } from '../../../audit/testing';
+import { InMemoryAuditHistoryQuery, InMemoryHistoryReferenceNames } from '../../../audit/testing';
 import { CompanySettings, WebUrlTemplate } from '../../../settings';
 import { InMemoryFileStorage, RecordingMailer } from '../../../settings/testing';
 import { Actor, err, parseId } from '../../../shared';
@@ -217,7 +217,10 @@ describe('ListPropertyHistory', () => {
       entry(
         'a3',
         'property.status_changed',
-        { status: { before: 'draft', after: 'available' } },
+        {
+          status: { before: 'draft', after: 'available' },
+          branchId: { before: 'branch-gone', after: 'branch-1' },
+        },
         9,
       ),
       entry(
@@ -232,19 +235,39 @@ describe('ListPropertyHistory', () => {
   it('pages the history newest first with the author name', async () => {
     const { uow, users } = setup();
     const page = unwrap(
-      await new ListPropertyHistory({ uow, history: history(), users }).execute(
-        { propertyId: PROPERTY_ID, pageSize: 2 },
-        READER,
-      ),
+      await new ListPropertyHistory({
+        uow,
+        history: history(),
+        users,
+        references: new InMemoryHistoryReferenceNames(),
+      }).execute({ propertyId: PROPERTY_ID, pageSize: 2 }, READER),
     );
     expect(page.total).toBe(4);
     expect(page.items.map((item) => item.id)).toEqual(['a4', 'a3']);
     expect(page.items[0]?.actor).toEqual({ id: PRODUCER_ID, name: 'Camila Ruiz' });
   });
 
+  it('names the IDs of the page in one batch, leaving out what no longer exists', async () => {
+    const { uow, users } = setup();
+    const references = new InMemoryHistoryReferenceNames().set('branch', 'branch-1', 'Centro');
+    const page = unwrap(
+      await new ListPropertyHistory({ uow, history: history(), users, references }).execute(
+        { propertyId: PROPERTY_ID },
+        READER,
+      ),
+    );
+    expect(page.references).toEqual({ 'branch-1': 'Centro' });
+    expect(references.requests).toEqual([new Map([['branch', ['branch-gone', 'branch-1']]])]);
+  });
+
   it('filters by kind of change and by dates of Buenos Aires', async () => {
     const { uow, users } = setup();
-    const query = new ListPropertyHistory({ uow, history: history(), users });
+    const query = new ListPropertyHistory({
+      uow,
+      history: history(),
+      users,
+      references: new InMemoryHistoryReferenceNames(),
+    });
     const price = unwrap(
       await query.execute({ propertyId: PROPERTY_ID, category: 'price' }, READER),
     );
@@ -264,7 +287,12 @@ describe('ListPropertyHistory', () => {
 
   it('shows the history of others only with "ver el historial de otros"', async () => {
     const { uow, users } = setup();
-    const query = new ListPropertyHistory({ uow, history: history(), users });
+    const query = new ListPropertyHistory({
+      uow,
+      history: history(),
+      users,
+      references: new InMemoryHistoryReferenceNames(),
+    });
     expect(unwrapErr(await query.execute({ propertyId: PROPERTY_ID }, OWN_AUDIT))).toEqual({
       type: 'Forbidden',
     });

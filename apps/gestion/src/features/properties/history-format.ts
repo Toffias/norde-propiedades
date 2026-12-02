@@ -9,6 +9,8 @@ import {
   ORIENTATION_LABELS,
 } from './detail-labels';
 import { MEDIA_KIND_LABELS } from '../media/labels';
+import { LISTING_STATUS_LABELS } from '../portals/labels';
+import { PORTAL_LABELS } from '../portals/messages';
 import {
   CURRENCY_LABELS,
   OPERATION_LABELS,
@@ -58,6 +60,18 @@ const CURRENCY_NAMES: Readonly<Record<string, string>> = CURRENCY_LABELS;
  */
 const LONG_TEXT_FIELDS = new Set(['description', 'financingDetails', 'observations', 'notes']);
 
+/**
+ * IDs de cosas sin nombre propio (la reserva, la foto de portada, el PDF): se indica qué pasó en vez
+ * de mostrar el ID. Los que tienen nombre los traduce la grilla con las referencias de la página.
+ */
+const UNNAMED_ID_WORDS: Readonly<Record<string, string>> = {
+  reservationId: 'registrada',
+  coverMediaId: 'otra foto',
+  documentId: 'generado',
+  opportunityId: 'vinculada',
+  importId: 'registrada',
+};
+
 /** El último tramo de un campo de una fila hija (`media.<id>.showOnWeb` → `showOnWeb`). */
 function baseField(field: string): string {
   return field.split('.').at(-1) ?? field;
@@ -68,6 +82,12 @@ export function historyFieldLabel(field: string): string {
   const label = HISTORY_FIELD_LABELS[base] ?? base;
   if (field.startsWith('media.')) return `Foto: ${label.toLowerCase()}`;
   if (field.startsWith('attachments.')) return `Archivo: ${label.toLowerCase()}`;
+  // `listings.<id>` es la publicación entera; `listings.<id>.status`, uno de sus campos.
+  if (field.startsWith('listings.')) {
+    return field.split('.').length === 2
+      ? 'Publicación'
+      : `Publicación: ${LISTING_FIELD_LABELS[base] ?? label.toLowerCase()}`;
+  }
   return label;
 }
 
@@ -78,6 +98,34 @@ function isList(value: HistoryValue): value is readonly HistoryValue[] {
 
 function isRecord(value: HistoryValue): value is HistoryRecord {
   return typeof value === 'object' && value !== null && !isList(value);
+}
+
+const PORTAL_NAMES: Readonly<Record<string, string>> = PORTAL_LABELS;
+
+/** Los campos de una publicación (`listings.<id>.status`). */
+const LISTING_FIELD_LABELS: Readonly<Record<string, string>> = {
+  status: 'estado',
+  intent: 'pedido',
+  plan: 'plan',
+  permalink: 'enlace',
+  externalId: 'código en el portal',
+  lastError: 'error del portal',
+};
+
+/** Los valores de una publicación: su estado en el portal y lo que se le pidió. */
+const LISTING_VALUE_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  status: Object.fromEntries(
+    Object.entries(LISTING_STATUS_LABELS).map(([status, display]) => [status, display.label]),
+  ),
+  intent: { active: 'Publicar', closed: 'Dar de baja' },
+};
+
+/** Una publicación en un portal: "Zonaprop · Venta". */
+function listing(value: HistoryRecord): string {
+  const { portal, operation } = value;
+  const name = typeof portal === 'string' ? (PORTAL_NAMES[portal] ?? portal) : 'Portal';
+  const kind = typeof operation === 'string' ? OPERATION_NAMES[operation] : undefined;
+  return kind === undefined ? name : `${name} · ${kind}`;
 }
 
 /** "Venta US$ 120.000 (a consultar, 3 %)". */
@@ -116,6 +164,12 @@ export function formatHistoryValue(field: string, value: HistoryValue): string {
     return value.toLocaleString('es-AR');
   }
   if (typeof value === 'string') {
+    if (field.startsWith('listings.')) {
+      const listingValue = LISTING_VALUE_LABELS[base]?.[value];
+      if (listingValue !== undefined) return listingValue;
+    }
+    const word = UNNAMED_ID_WORDS[base];
+    if (word !== undefined) return word;
     if (base === 'estimatedSigningDate') return formatDateOnly(value);
     if (base === 'mimeType') return fileKindLabel(value);
     if (isCurrencyField(base)) return CURRENCY_NAMES[value] ?? value;
@@ -134,6 +188,7 @@ export function formatHistoryValue(field: string, value: HistoryValue): string {
     }
     return `${value.length.toString()} ${value.length === 1 ? 'elemento' : 'elementos'}`;
   }
+  if (field.startsWith('listings.') && typeof value.portal === 'string') return listing(value);
   const entries = Object.keys(value);
   return entries.length === 0
     ? 'Ninguno'

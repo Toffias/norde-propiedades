@@ -4,8 +4,7 @@ import {
   PROPERTY_HISTORY_CATEGORY_VALUES,
   type PropertyHistoryCategory,
 } from '@norde/core/properties/contracts';
-import type { HistoryEntryRow } from '@norde/core/audit/contracts';
-import type { Page } from '@norde/core/shared';
+import type { HistoryEntryRow, HistoryPage } from '@norde/core/audit/contracts';
 
 import {
   AuditHistoryGrid,
@@ -32,7 +31,7 @@ export function HistoryGrid({
   from,
   to,
 }: {
-  readonly page: Page<HistoryEntryRow>;
+  readonly page: HistoryPage<HistoryEntryRow>;
   readonly category: PropertyHistoryCategory | undefined;
   readonly from: string | undefined;
   readonly to: string | undefined;

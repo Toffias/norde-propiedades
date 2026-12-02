@@ -13,6 +13,8 @@ import { formatPhone } from './client-format';
 import { FOLLOW_UP_FREQUENCY_LABELS } from './follow-up-labels';
 
 // El historial guarda valores crudos (E.164, IDs, enums): acá se pasan a texto para mostrarlos.
+// Los IDs de agentes, sucursales, contactos, propiedades, ubicaciones y etiquetas los nombra la
+// grilla con las referencias de la página (`formatHistoryChangeValue`).
 
 export const CLIENT_HISTORY_ACTION_LABELS: Readonly<Record<string, string>> = {
   'client.created': 'dio de alta el contacto',
@@ -178,18 +180,6 @@ export function formatClientHistoryValue(field: string, value: HistoryValue): st
       return label(DOCUMENT_TYPE_LABELS, value);
     case 'birthDate':
       return formatDateOnly(text(value));
-    // El historial guarda el agente y la sucursal por ID: se indica que cambió.
-    case 'agentId':
-      return 'un agente';
-    case 'branchId':
-      return 'una sucursal';
-    // Otros contactos y las etiquetas también van por ID.
-    case 'relatedClientId':
-    case 'mergedClientId':
-    case 'mergedIntoId':
-      return 'otro contacto';
-    case 'tagIds':
-      return isList(value) ? count(value.length, 'etiqueta', 'etiquetas') : EMPTY_VALUE;
     case 'relations':
       return isList(value)
         ? value
@@ -198,11 +188,6 @@ export function formatClientHistoryValue(field: string, value: HistoryValue): st
         : EMPTY_VALUE;
     case 'relationKind':
       return label(RELATION_KIND_LABELS, value);
-    // Las propiedades son de otro módulo: van por ID.
-    case 'propertyIds':
-      return isList(value) ? count(value.length, 'propiedad', 'propiedades') : EMPTY_VALUE;
-    case 'propertyId':
-      return 'una propiedad';
     case 'opportunityId':
       return 'la oportunidad';
     case 'savedSearchId':
@@ -223,8 +208,6 @@ export function formatClientHistoryValue(field: string, value: HistoryValue): st
       return isList(value)
         ? value.map((type) => label(PROPERTY_TYPE_LABELS, type)).join(', ')
         : EMPTY_VALUE;
-    case 'locationIds':
-      return isList(value) ? count(value.length, 'ubicación', 'ubicaciones') : EMPTY_VALUE;
     case 'followUpMatchId':
       return 'una coincidencia';
     case 'followUpMatchIds':

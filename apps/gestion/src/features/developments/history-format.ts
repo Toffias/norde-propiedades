@@ -1,4 +1,8 @@
-import type { HistoryValue } from '@norde/core/audit/contracts';
+import {
+  historyReferenceLabel,
+  type HistoryReferences,
+  type HistoryValue,
+} from '@norde/core/audit/contracts';
 import { UNIT_IMPORT_FAILURE_LABELS } from '@norde/core/properties/contracts';
 
 import { formatDateOnly } from '../../lib/format';
@@ -30,28 +34,32 @@ function isList(value: HistoryValue): value is readonly HistoryValue[] {
   return Array.isArray(value);
 }
 
-function weightOf(item: HistoryValue): number | undefined {
+function chanceOf(item: HistoryValue): { userId: string | undefined; weight: number } | undefined {
   if (typeof item !== 'object' || item === null || isList(item)) return undefined;
-  return typeof item.weight === 'number' ? item.weight : undefined;
+  if (typeof item.weight !== 'number') return undefined;
+  return { userId: typeof item.userId === 'string' ? item.userId : undefined, weight: item.weight };
 }
 
-/** "2 agentes (pesos 2 y 1)": el historial guarda los usuarios por ID. */
-function chances(value: HistoryValue): string | undefined {
+/** "Camila Pérez (peso 2), Pedro Gómez (peso 1)": el historial guarda los usuarios por ID. */
+function chances(value: HistoryValue, references: HistoryReferences): string | undefined {
   if (!isList(value)) return undefined;
-  const weights = value.flatMap((item) => {
-    const weight = weightOf(item);
-    return weight === undefined ? [] : [weight.toLocaleString('es-AR')];
+  const list = value.flatMap((item) => {
+    const chance = chanceOf(item);
+    if (chance === undefined) return [];
+    const name =
+      chance.userId === undefined ? 'Un agente' : historyReferenceLabel(references, chance.userId);
+    return [`${name} (peso ${chance.weight.toLocaleString('es-AR')})`];
   });
-  const [only] = weights;
-  if (only === undefined) return 'Sin derivación';
-  if (weights.length === 1) return `1 agente (peso ${only})`;
-  const list = `${weights.slice(0, -1).join(', ')} y ${weights.at(-1) ?? ''}`;
-  return `${String(weights.length)} agentes (pesos ${list})`;
+  return list.length === 0 ? 'Sin derivación' : list.join(', ');
 }
 
-export function formatDevelopmentValue(field: string, value: HistoryValue): string {
+export function formatDevelopmentValue(
+  field: string,
+  value: HistoryValue,
+  references: HistoryReferences,
+): string {
   if (field === 'chances') {
-    const text = chances(value);
+    const text = chances(value, references);
     if (text !== undefined) return text;
   }
   if (typeof value === 'string') {

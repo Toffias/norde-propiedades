@@ -1,13 +1,13 @@
 'use client';
 
-import type { HistoryEntryRow } from '@norde/core/audit/contracts';
-import type { Page } from '@norde/core/shared';
+import type { HistoryEntryRow, HistoryPage } from '@norde/core/audit/contracts';
 import type { DataTableColumn } from '@norde/ui/components/data-table';
 import { DateRangePicker } from '@norde/ui/components/date-range-picker';
 import { Label } from '@norde/ui/components/label';
 import { useId } from 'react';
 
 import { formatDateTime } from '../../../lib/format';
+import { HistoryChanges, type HistoryFormat } from '../../shared/components/audit-history-grid';
 import { ServerDataTable, useListNavigation } from '../../shared/components/server-data-table';
 import {
   CLIENT_HISTORY_ACTION_LABELS,
@@ -22,28 +22,11 @@ function actorName(entry: HistoryEntryRow): string {
   return entry.actor.name ?? 'Un usuario inactivo';
 }
 
-/** Lo que cambió, campo por campo: "Nombre: Ana → Ana Pérez". */
-function Changes({ entry }: { readonly entry: HistoryEntryRow }) {
-  const changes = Object.entries(entry.changes);
-  if (changes.length === 0) return null;
-  return (
-    <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
-      {changes.map(([field, change]) => (
-        <li key={field} className="max-w-full break-words">
-          <span className="font-medium text-foreground">{clientHistoryFieldLabel(field)}:</span>{' '}
-          {change.before === null ? (
-            formatClientHistoryValue(field, change.after)
-          ) : (
-            <>
-              {formatClientHistoryValue(field, change.before)} →{' '}
-              {formatClientHistoryValue(field, change.after)}
-            </>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
-}
+const FORMAT: HistoryFormat = {
+  actionLabels: CLIENT_HISTORY_ACTION_LABELS,
+  fieldLabel: clientHistoryFieldLabel,
+  formatValue: formatClientHistoryValue,
+};
 
 function Filters({
   from,
@@ -80,7 +63,7 @@ export function ClientHistoryGrid({
   from,
   to,
 }: {
-  readonly page: Page<HistoryEntryRow>;
+  readonly page: HistoryPage<HistoryEntryRow>;
   readonly from: string | undefined;
   readonly to: string | undefined;
 }) {
@@ -104,7 +87,7 @@ export function ClientHistoryGrid({
             <span className="font-medium">{actorName(entry)}</span>{' '}
             {CLIENT_HISTORY_ACTION_LABELS[entry.action] ?? entry.action}
           </p>
-          <Changes entry={entry} />
+          <HistoryChanges changes={entry.changes} format={FORMAT} references={page.references} />
         </div>
       ),
     },

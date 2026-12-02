@@ -1,7 +1,6 @@
 'use client';
 
-import type { HistoryEntryRow } from '@norde/core/audit/contracts';
-import type { Page } from '@norde/core/shared';
+import type { HistoryEntryRow, HistoryPage } from '@norde/core/audit/contracts';
 
 import { AuditHistoryGrid, type HistoryFormat } from '../../shared/components/audit-history-grid';
 import { appraisalFieldLabel, formatAppraisalValue } from '../history-format';
@@ -19,7 +18,7 @@ export function AppraisalHistoryGrid({
   from,
   to,
 }: {
-  readonly page: Page<HistoryEntryRow>;
+  readonly page: HistoryPage<HistoryEntryRow>;
   readonly from: string | undefined;
   readonly to: string | undefined;
 }) {

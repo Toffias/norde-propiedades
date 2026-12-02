@@ -33,9 +33,9 @@ describe('formatHistoryValue', () => {
   });
 
   it('applies the same rules in the developments and appraisals history', () => {
-    expect(formatDevelopmentValue('financingDetails', '<p>Anticipo y <b>36</b> cuotas</p>')).toBe(
-      'Anticipo y 36 cuotas',
-    );
+    expect(
+      formatDevelopmentValue('financingDetails', '<p>Anticipo y <b>36</b> cuotas</p>', {}),
+    ).toBe('Anticipo y 36 cuotas');
     expect(formatAppraisalValue('observations', 'Muy buena luz')).toBe('Muy buena luz');
   });
 });

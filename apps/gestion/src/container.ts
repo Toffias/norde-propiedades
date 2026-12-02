@@ -444,6 +444,7 @@ import {
   createPropertiesUnitOfWork,
   createSettingsUnitOfWork,
   DrizzleAuditHistoryQuery,
+  DrizzleHistoryReferenceNames,
   DrizzleAiMonitoringQuery,
   DrizzleAuditLog,
   DrizzleClientListQuery,
@@ -1190,6 +1191,7 @@ function createPropertiesUseCases(
     listPropertyHistory: new ListPropertyHistory({
       uow,
       history: new DrizzleAuditHistoryQuery(db),
+      references: new DrizzleHistoryReferenceNames(db),
       users,
     }),
     getPropertyInterestProfile: new GetPropertyInterestProfile({ uow }),
@@ -1270,6 +1272,7 @@ function createPropertiesUseCases(
     listDevelopmentHistory: new ListDevelopmentHistory({
       uow,
       history: new DrizzleAuditHistoryQuery(db),
+      references: new DrizzleHistoryReferenceNames(db),
       users,
     }),
     createDevelopment: new CreateDevelopment({
@@ -1521,6 +1524,7 @@ function createAppraisalsUseCases(
     listAppraisalHistory: new ListAppraisalHistory({
       appraisals,
       history: new DrizzleAuditHistoryQuery(db),
+      references: new DrizzleHistoryReferenceNames(db),
       directory,
     }),
     createAppraisal: new CreateAppraisal({ uow, users, clock, ids }),
@@ -1598,6 +1602,7 @@ function createClientsUseCases(
     listClientHistory: new ListClientHistory({
       uow,
       history: new DrizzleAuditHistoryQuery(db),
+      references: new DrizzleHistoryReferenceNames(db),
       agents,
     }),
     checkClientDuplicates: new CheckClientDuplicates({ uow, agents }),
@@ -1829,7 +1834,10 @@ function createContainer(): Container {
     notifications: createNotifications(database.db, clock),
     news: createNewsUseCases(database.db, clock),
     account: {
-      listMyActivity: new ListMyActivity({ activity: new DrizzleActorActivityQuery(database.db) }),
+      listMyActivity: new ListMyActivity({
+        activity: new DrizzleActorActivityQuery(database.db),
+        references: new DrizzleHistoryReferenceNames(database.db),
+      }),
     },
     aiMonitoring: {
       summary: new GetAiMonitoringSummary({ monitoring: aiMonitoring, clock }),

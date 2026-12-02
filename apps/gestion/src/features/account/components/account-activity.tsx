@@ -4,8 +4,9 @@ import {
   ACTIVITY_AREA_VALUES,
   type ActivityAreaValue,
   type ActivityEntryRow,
+  type HistoryPage,
+  type HistoryReferences,
 } from '@norde/core/audit/contracts';
-import type { Page } from '@norde/core/shared';
 import { Badge } from '@norde/ui/components/badge';
 import { DateRangePicker } from '@norde/ui/components/date-range-picker';
 import { Label } from '@norde/ui/components/label';
@@ -164,10 +165,12 @@ function Entry({
   entry,
   viewerId,
   last,
+  references,
 }: {
   readonly entry: ActivityEntryRow;
   readonly viewerId: string;
   readonly last: boolean;
+  readonly references: HistoryReferences;
 }) {
   const Icon = AREA_ICONS[entry.area];
   const format = activityFormat(entry);
@@ -198,7 +201,9 @@ function Entry({
             {formatTime(entry.occurredAt)}
           </time>
         </div>
-        {format !== undefined && <HistoryChanges changes={entry.changes} format={format} />}
+        {format !== undefined && (
+          <HistoryChanges changes={entry.changes} format={format} references={references} />
+        )}
       </div>
     </li>
   );
@@ -221,7 +226,7 @@ function Timeline({
   today,
   filtered,
 }: {
-  readonly page: Page<ActivityEntryRow>;
+  readonly page: HistoryPage<ActivityEntryRow>;
   readonly viewerId: string;
   readonly today: string;
   readonly filtered: boolean;
@@ -257,6 +262,7 @@ function Timeline({
                   entry={entry}
                   viewerId={viewerId}
                   last={index === entries.length - 1}
+                  references={page.references}
                 />
               ))}
             </ol>
@@ -291,7 +297,7 @@ export function AccountActivity({
   from,
   to,
 }: {
-  readonly page: Page<ActivityEntryRow>;
+  readonly page: HistoryPage<ActivityEntryRow>;
   readonly viewerId: string;
   /** Hoy en Buenos Aires (`AAAA-MM-DD`), para "Hoy" y "Ayer". */
   readonly today: string;

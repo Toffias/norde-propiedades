@@ -77,6 +77,7 @@ describe('buildInstructions', () => {
 
     expect(instructions).toContain('pasaron más de 24 horas sin mensajes');
     expect(instructions).toContain('"solo guardo la conversación 24 horas"');
+    expect(instructions).toContain('no menciones las 24 horas');
     expect(instructions).not.toContain('La última vez buscaba');
     expect(instructions).not.toContain('Propiedades que ya vio');
   });

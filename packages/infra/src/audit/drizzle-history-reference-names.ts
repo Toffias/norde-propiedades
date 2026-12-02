@@ -5,6 +5,7 @@ import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 
 import type { DbExecutor } from '../db/executor';
 import {
+  appraisals,
   branches,
   clients,
   clientTags,
@@ -52,6 +53,13 @@ const SOURCES: Readonly<Record<HistoryReferenceKind, readonly NameSource[]>> = {
       table: developments,
       id: developments.id,
       name: sql<string>`${developments.code} || ' · ' || ${developments.name}`,
+    },
+  ],
+  appraisal: [
+    {
+      table: appraisals,
+      id: appraisals.id,
+      name: sql<string>`${appraisals.code} || coalesce(' · ' || ${appraisals.address}, '')`,
     },
   ],
   // `tagIds` lo guardan propiedades, emprendimientos y contactos: los IDs no se repiten entre tablas.

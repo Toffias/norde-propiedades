@@ -12,6 +12,7 @@ describe('historyReferenceKind', () => {
     expect(historyReferenceKind('producerUserId')).toBe('user');
     expect(historyReferenceKind('reservationBranchId')).toBe('branch');
     expect(historyReferenceKind('owners.o1.ownerClientIds')).toBe('client');
+    expect(historyReferenceKind('appraisalId')).toBe('appraisal');
     expect(historyReferenceKind('price')).toBeUndefined();
     expect(historyReferenceKind('listings.l1.externalId')).toBeUndefined();
   });

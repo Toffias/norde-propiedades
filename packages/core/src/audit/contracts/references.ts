@@ -11,6 +11,7 @@ export const HISTORY_REFERENCE_KINDS = [
   'location',
   'property',
   'development',
+  'appraisal',
   'tag',
   'role',
 ] as const;
@@ -48,6 +49,7 @@ const REFERENCE_FIELDS: Readonly<Record<string, HistoryReferenceKind>> = {
   unitId: 'property',
   developmentId: 'development',
   developmentIds: 'development',
+  appraisalId: 'appraisal',
   tagIds: 'tag',
   roleIds: 'role',
 };

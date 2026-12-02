@@ -38,7 +38,7 @@ export function OpportunityStagePill({
   return (
     <span
       title={OPPORTUNITY_STATUS_LABELS[status]}
-      className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-card px-2 py-0.5 text-xs font-medium whitespace-nowrap"
+      className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-card px-2 py-0.5 text-xs font-medium whitespace-nowrap text-card-foreground"
     >
       <ColorDot color={stage.color} className="h-2 w-2" />
       <span className="truncate">{stage.name}</span>

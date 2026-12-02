@@ -157,6 +157,29 @@ export type {
 } from './application/ports/tokko-user-source';
 export { UpdateUser, type UpdateUserError } from './application/commands/update-user';
 export { SuspendUser, type SuspendUserError } from './application/commands/suspend-user';
+export {
+  ReassignUserPortfolio,
+  type ReassignUserPortfolioError,
+  type TargetUserNotActiveError,
+} from './application/commands/reassign-user-portfolio';
+export {
+  RecordPortfolioReassignmentPart,
+  type RecordPortfolioReassignmentPartError,
+} from './application/handlers/record-portfolio-reassignment-part';
+export {
+  PORTFOLIO_PARTS,
+  PORTFOLIO_REASSIGNMENT_FAILURES,
+  PORTFOLIO_REASSIGNMENT_STATUSES,
+  PortfolioReassignment,
+  type PortfolioPart,
+  type PortfolioPartResult,
+  type PortfolioReassignmentFailure,
+  type PortfolioReassignmentId,
+  type PortfolioReassignmentSnapshot,
+  type PortfolioReassignmentStatus,
+  type SameUserReassignmentError,
+} from './domain/portfolio-reassignment';
+export type { PortfolioReassignmentRepository } from './domain/portfolio-reassignment.repository';
 export { ReactivateUser, type ReactivateUserError } from './application/commands/reactivate-user';
 export {
   ResetUserPassword,

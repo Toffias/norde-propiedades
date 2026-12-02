@@ -11,6 +11,7 @@ import {
   DrizzleBranchRepository,
   DrizzleTeamRepository,
 } from './drizzle-organization-repositories';
+import { DrizzlePortfolioReassignmentRepository } from './drizzle-portfolio-reassignments';
 import { DrizzleRoleRepository } from './drizzle-role-repository';
 import { DrizzleTokkoUsersImportRepository } from './drizzle-tokko-users-imports';
 import { DrizzleUserFavorites } from './drizzle-user-favorites';
@@ -29,6 +30,7 @@ export function createIdentityUnitOfWork(
     sessions: new DrizzleUserSessions(tx),
     favorites: new DrizzleUserFavorites(tx),
     tokkoUsersImports: new DrizzleTokkoUsersImportRepository(tx),
+    portfolioReassignments: new DrizzlePortfolioReassignmentRepository(tx),
     events: new DrizzleOutboxPublisher(tx, deps.ids, deps.clock),
     audit: new DrizzleAuditLog(tx, deps.ids, deps.clock),
   }));

@@ -33,6 +33,14 @@ export {
 } from './application/erased-clients';
 export { MergedClientInputSchema, type MergedClientInput } from './application/merged-clients';
 export type { OwnerBranchMove } from './domain/owner-branch-move';
+export type { OwnedBatch } from './domain/owned-batch';
+export {
+  PORTFOLIO_REASSIGNMENT_BATCH_SIZE,
+  PortfolioReassignmentInputSchema,
+  type PortfolioPartFailure,
+  type PortfolioReassignmentInput,
+  type RequesterActors,
+} from './application/portfolio-reassignment';
 export {
   USER_BRANCH_CHANGE_BATCH_SIZE,
   UserBranchChangeInputSchema,

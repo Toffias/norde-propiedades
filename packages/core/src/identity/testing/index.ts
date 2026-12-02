@@ -31,6 +31,12 @@ import type {
 } from '../contracts';
 import { Branch, type BranchId, type BranchSnapshot } from '../domain/branch';
 import type { BranchRepository, TeamRepository } from '../domain/organization.repository';
+import {
+  PortfolioReassignment,
+  type PortfolioReassignmentId,
+  type PortfolioReassignmentSnapshot,
+} from '../domain/portfolio-reassignment';
+import type { PortfolioReassignmentRepository } from '../domain/portfolio-reassignment.repository';
 import { Role, type RoleId, type RoleSnapshot } from '../domain/role';
 import type { RoleRepository } from '../domain/role.repository';
 import { Team, type TeamId, type TeamSnapshot } from '../domain/team';
@@ -363,6 +369,20 @@ export class InMemoryTokkoUsersImportRepository implements TokkoUsersImportRepos
   }
 }
 
+export class InMemoryPortfolioReassignmentRepository implements PortfolioReassignmentRepository {
+  readonly rows = new Map<string, PortfolioReassignmentSnapshot>();
+
+  findById(id: PortfolioReassignmentId) {
+    const row = this.rows.get(id);
+    return Promise.resolve(row ? PortfolioReassignment.restore(row) : undefined);
+  }
+
+  save(reassignment: PortfolioReassignment) {
+    this.rows.set(reassignment.id, reassignment.toSnapshot());
+    return Promise.resolve();
+  }
+}
+
 export class InMemoryIdentityUnitOfWork implements IdentityUnitOfWork {
   readonly users = new InMemoryUserRepository();
   readonly roles = new InMemoryRoleRepository(this.users);
@@ -372,6 +392,7 @@ export class InMemoryIdentityUnitOfWork implements IdentityUnitOfWork {
   readonly sessions = new InMemoryUserSessions();
   readonly favorites = new InMemoryUserFavorites();
   readonly tokkoUsersImports = new InMemoryTokkoUsersImportRepository();
+  readonly portfolioReassignments = new InMemoryPortfolioReassignmentRepository();
   readonly events = new InMemoryEventPublisher();
   readonly audit = new InMemoryAuditLog();
 
@@ -387,6 +408,7 @@ export class InMemoryIdentityUnitOfWork implements IdentityUnitOfWork {
       sessions: new Map(this.sessions.open),
       favorites: new Set(this.favorites.rows),
       tokkoUsersImports: new Map(this.tokkoUsersImports.rows),
+      portfolioReassignments: new Map(this.portfolioReassignments.rows),
       events: this.events.published.length,
       audit: this.audit.entries.length,
     };
@@ -404,6 +426,7 @@ export class InMemoryIdentityUnitOfWork implements IdentityUnitOfWork {
       this.favorites.rows.clear();
       for (const row of backup.favorites) this.favorites.rows.add(row);
       restore(this.tokkoUsersImports.rows, backup.tokkoUsersImports);
+      restore(this.portfolioReassignments.rows, backup.portfolioReassignments);
       this.events.published.splice(backup.events);
       this.audit.entries.splice(backup.audit);
     };

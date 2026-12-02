@@ -1,5 +1,6 @@
 import type { AuditLog, EventPublisher, UnitOfWork } from '../../../shared';
 import type { BranchRepository, TeamRepository } from '../../domain/organization.repository';
+import type { PortfolioReassignmentRepository } from '../../domain/portfolio-reassignment.repository';
 import type { RoleRepository } from '../../domain/role.repository';
 import type { TokkoUsersImportRepository } from '../../domain/tokko-users-import.repository';
 import type { UserRepository } from '../../domain/user.repository';
@@ -34,6 +35,8 @@ export interface IdentityTransaction {
   readonly sessions: UserSessions;
   readonly favorites: UserFavorites;
   readonly tokkoUsersImports: TokkoUsersImportRepository;
+  /** Las reasignaciones de cartera entre usuarios (#248). */
+  readonly portfolioReassignments: PortfolioReassignmentRepository;
   readonly events: EventPublisher;
   readonly audit: AuditLog;
 }

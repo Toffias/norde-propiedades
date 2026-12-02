@@ -26,6 +26,7 @@ import {
 import { Input } from '@norde/ui/components/input';
 import { toast } from '@norde/ui/components/sonner';
 import {
+  ArrowRightLeftIcon,
   KeyRoundIcon,
   Loader2Icon,
   ShieldOffIcon,
@@ -39,6 +40,8 @@ import { useForm } from 'react-hook-form';
 import { runAction } from '../../../lib/action-result';
 import { contractResolver } from '../../../lib/form';
 import {
+  loadUserOptions,
+  reassignPortfolioAction,
   reactivateUserAction,
   resetUserPasswordAction,
   resetUserTwoFactorAction,
@@ -46,6 +49,98 @@ import {
 } from '../actions';
 import { generateTemporaryPassword } from '../temporary-password';
 import { FormAlert } from '../../shared/components/form-alert';
+import { EntityPicker } from './entity-picker';
+
+/**
+ * Reasignar la cartera (#248): los contactos y las oportunidades abiertas de los que es agente, y
+ * las propiedades y emprendimientos que captó, pasan a otro usuario activo. Corre como job.
+ */
+export function ReassignPortfolioDialog({
+  user,
+  onOpenChange,
+}: {
+  readonly user: UserListItem | undefined;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | undefined>();
+  const [toUserId, setToUserId] = useState<string | undefined>();
+  const name = user?.name ?? '';
+
+  function close(next: boolean) {
+    if (!next) {
+      setError(undefined);
+      setToUserId(undefined);
+    }
+    onOpenChange(next);
+  }
+
+  function confirm() {
+    if (!user) return;
+    if (toUserId === undefined) {
+      setError('Elegí el usuario que recibe la cartera.');
+      return;
+    }
+    setError(undefined);
+    startTransition(async () => {
+      const message = await runAction(() =>
+        reassignPortfolioAction({ fromUserId: user.id, toUserId }),
+      );
+      if (message !== undefined) {
+        setError(message);
+        return;
+      }
+      toast.success('Reasignando la cartera', {
+        description: 'Tarda unos minutos: el avance se ve en la campana de arriba.',
+      });
+      close(false);
+    });
+  }
+
+  return (
+    <Dialog open={user !== undefined} onOpenChange={close}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle icon={ArrowRightLeftIcon}>Reasignar cartera</DialogTitle>
+          <DialogDescription>
+            {`Los contactos y las oportunidades abiertas a cargo de ${name}, y las propiedades y los emprendimientos que captó, pasan al usuario que elijas y a su sucursal. Lo que está en la papelera y las oportunidades cerradas no se tocan.`}
+          </DialogDescription>
+        </DialogHeader>
+        <FormAlert message={error} />
+        <div className="flex flex-col gap-2">
+          <label htmlFor="portfolio-target" className="text-sm font-medium">
+            Pasarla a
+          </label>
+          <EntityPicker
+            key={user?.id}
+            id="portfolio-target"
+            value={toUserId}
+            initial={undefined}
+            onChange={setToUserId}
+            loadPage={loadUserOptions}
+            placeholder="Elegí un usuario"
+            searchPlaceholder="Buscar usuario"
+          />
+        </div>
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              close(false);
+            }}
+          >
+            Cancelar
+          </Button>
+          <Button type="button" disabled={pending} onClick={confirm}>
+            {pending && <Loader2Icon className="h-4 w-4 animate-spin" />}
+            Reasignar
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 /** Suspender o reactivar: una confirmación, porque suspender cierra sus sesiones al instante. */
 export function UserStatusDialog({

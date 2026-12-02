@@ -107,6 +107,7 @@ export default async function UsersPage({
             suspend: actor.can('users:suspend'),
             resetPassword: actor.can('users:reset-password'),
             permissions: actor.can('users:permissions'),
+            reassignPortfolio: actor.can('users:reassign-portfolio'),
             tokkoImport: actor.can('users:create') && tokkoApiEnabled(),
           }}
         />

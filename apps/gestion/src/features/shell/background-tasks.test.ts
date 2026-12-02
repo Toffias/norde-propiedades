@@ -114,6 +114,23 @@ describe('background task display', () => {
     expect(taskHref(photos)).toBe('/propiedades/importaciones?panel=i1');
   });
 
+  it('shows a portfolio reassignment from one user to another, linked to the users (#248)', () => {
+    const reassignment = task({
+      kind: 'portfolio_reassignment',
+      detail: 'Lucía Díaz → Juan Gómez',
+      status: 'done',
+      problems: 2,
+    });
+
+    expect(taskTitle(reassignment)).toBe('Reasignación de cartera');
+    expect(taskSubtitle(reassignment)).toBe('Lucía Díaz → Juan Gómez');
+    expect(taskProblems(reassignment)).toBe('2 no se pudieron pasar');
+    expect(taskHref(reassignment)).toBe('/mi-empresa/usuarios');
+    expect(taskFailure({ ...reassignment, status: 'failed', failure: 'target_unavailable' })).toBe(
+      'El usuario que la recibía ya no está activo.',
+    );
+  });
+
   it('clears up to the latest finished task', () => {
     const finished = new Date('2026-10-21T11:00:00Z');
     expect(clearedUntil([task({}), task({ status: 'done', finishedAt: finished })])).toBe(

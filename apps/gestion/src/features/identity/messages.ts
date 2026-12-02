@@ -27,6 +27,7 @@ import type {
   UpdateRoleError,
   UpdateUserError,
   StartTokkoUsersImportError,
+  ReassignUserPortfolioError,
 } from '@norde/core/identity';
 
 import type { ErrorMessages } from '../../lib/errors';
@@ -79,6 +80,16 @@ export const USER_ERROR_MESSAGES = {
   LastAdministrator:
     'Es el único administrador activo: nombrá a otro antes, para que alguien pueda administrar el panel.',
 } satisfies ErrorMessages<UserError>;
+
+export const PORTFOLIO_ERROR_MESSAGES = {
+  Forbidden: 'No tenés permiso para reasignar carteras.',
+  InvalidInput: 'Elegí el usuario que recibe la cartera.',
+  UserNotFound: 'No encontramos ese usuario. Puede que lo hayan eliminado.',
+  TargetUserNotActive: 'El usuario que la recibe tiene que estar activo.',
+  SameUser: 'Elegí otro usuario: la cartera ya es suya.',
+  UserHasMorePermissions:
+    'Ese usuario tiene permisos que vos no tenés: pedíselo a un administrador.',
+} satisfies ErrorMessages<ReassignUserPortfolioError>;
 
 export const TOKKO_USERS_IMPORT_ERROR_MESSAGES = {
   Forbidden: 'No tenés permiso para crear usuarios.',

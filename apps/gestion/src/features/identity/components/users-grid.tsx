@@ -15,6 +15,7 @@ import {
 } from '@norde/ui/components/select';
 import { toast } from '@norde/ui/components/sonner';
 import {
+  ArrowRightLeftIcon,
   CloudDownloadIcon,
   KeyRoundIcon,
   Loader2Icon,
@@ -38,7 +39,12 @@ import type { CatalogGroup } from './permission-picker';
 import type { RoleOption } from './role-checkboxes';
 import { startTokkoUsersImportAction } from '../actions';
 
-import { ResetPasswordDialog, ResetTwoFactorDialog, UserStatusDialog } from './user-action-dialogs';
+import {
+  ReassignPortfolioDialog,
+  ResetPasswordDialog,
+  ResetTwoFactorDialog,
+  UserStatusDialog,
+} from './user-action-dialogs';
 import { UserSheet, type UserSheetData } from './user-sheet';
 
 /** Qué puede hacer quien mira la grilla: solo para no mostrar botones que van a fallar. */
@@ -49,6 +55,8 @@ export interface UserPermissions {
   readonly resetPassword: boolean;
   /** Dar o quitar permisos propios. */
   readonly permissions: boolean;
+  /** Pasar la cartera de un usuario a otro (#248). */
+  readonly reassignPortfolio: boolean;
   /** Copiar los usuarios de Tokko: con `create` y la API key de Tokko configurada (#17). */
   readonly tokkoImport: boolean;
 }
@@ -170,6 +178,7 @@ export function UsersGrid({
   }
   const [resetting, setResetting] = useState<UserListItem | undefined>();
   const [resettingTwoFactor, setResettingTwoFactor] = useState<UserListItem | undefined>();
+  const [reassigning, setReassigning] = useState<UserListItem | undefined>();
 
   const columns = useMemo((): readonly DataTableColumn<UserListItem>[] => {
     const actions: DataTableColumn<UserListItem> = {
@@ -215,6 +224,15 @@ export function UsersGrid({
               label="Quitar verificación en dos pasos"
               onClick={() => {
                 setResettingTwoFactor(user);
+              }}
+            />
+          )}
+          {permissions.reassignPortfolio && (
+            <RowAction
+              icon={ArrowRightLeftIcon}
+              label="Reasignar cartera"
+              onClick={() => {
+                setReassigning(user);
               }}
             />
           )}
@@ -392,6 +410,12 @@ export function UsersGrid({
         user={resettingTwoFactor}
         onOpenChange={(open) => {
           if (!open) setResettingTwoFactor(undefined);
+        }}
+      />
+      <ReassignPortfolioDialog
+        user={reassigning}
+        onOpenChange={(open) => {
+          if (!open) setReassigning(undefined);
         }}
       />
     </>

@@ -41,6 +41,7 @@ const KIND_LABELS: Readonly<Record<Exclude<BackgroundTaskKind, 'media_variants'>
   property_import: 'Importación de propiedades',
   unit_import: 'Importación de unidades',
   tokko_users_import: 'Usuarios de Tokko',
+  portfolio_reassignment: 'Reasignación de cartera',
   opportunity_bulk: 'Acción masiva de oportunidades',
   property_document: 'PDF de la ficha',
   property_list_document: 'PDF de propiedades seleccionadas',
@@ -72,6 +73,7 @@ const FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   main_branch_missing: 'Falta la sucursal principal en Mi empresa.',
   unexpected_error: 'Hubo un error inesperado. Probá de nuevo.',
   requester_unavailable: 'Quien la pidió ya no tiene acceso.',
+  target_unavailable: 'El usuario que la recibía ya no está activo.',
   invalid_request: 'El pedido ya no es válido.',
 };
 
@@ -116,6 +118,7 @@ export function taskTitle(task: BackgroundTaskRow): string {
     case 'client_import':
     case 'unit_import':
     case 'tokko_users_import':
+    case 'portfolio_reassignment':
       return KIND_LABELS[task.kind];
   }
 }
@@ -129,6 +132,8 @@ export function taskSubtitle(task: BackgroundTaskRow): string | undefined {
   if (subject?.kind === 'development') return subject.name;
   // La selección del buscador no tiene ficha: va su formato.
   if (task.kind === 'property_list_document') return lookup(SHEET_LAYOUT_LABELS, task.detail);
+  // De quién a quién: "Lucía Díaz → Juan Gómez".
+  if (task.kind === 'portfolio_reassignment') return task.detail;
   const imports: readonly BackgroundTaskKind[] = [
     'client_import',
     'unit_import',
@@ -171,6 +176,9 @@ export function taskProblems(task: BackgroundTaskRow): string | undefined {
       return task.problems === 1 ? 'Una salteada' : `${count} salteadas`;
     case 'tokko_users_import':
       return task.problems === 1 ? 'Uno sin email' : `${count} sin email`;
+    case 'portfolio_reassignment':
+      // En la papelera o cerrados mientras corría: quedaron con quien los tenía.
+      return task.problems === 1 ? 'Uno no se pudo pasar' : `${count} no se pudieron pasar`;
     case 'client_import':
     case 'property_import':
     case 'unit_import':
@@ -210,6 +218,7 @@ export function taskHref(task: BackgroundTaskRow): string | undefined {
         ? `/emprendimientos/${task.subject.id}/importaciones?panel=${task.sourceId}`
         : undefined;
     case 'tokko_users_import':
+    case 'portfolio_reassignment':
       return '/mi-empresa/usuarios';
     case 'opportunity_bulk':
       return '/oportunidades';

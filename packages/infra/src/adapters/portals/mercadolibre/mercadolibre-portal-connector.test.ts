@@ -150,12 +150,60 @@ describe('MercadoLibrePortalConnector.create', () => {
     const { connector, requests } = setup([
       () => Response.json(ME),
       () => Response.json({ results: ['MLA3879350706'], paging: { total: 1 } }),
+      () =>
+        Response.json([
+          {
+            code: 200,
+            body: {
+              id: 'MLA3879350706',
+              seller_custom_field: CONTENT.listingId,
+              permalink: CREATED.permalink,
+            },
+          },
+        ]),
     ]);
     expect(unwrap(await connector.create('mercadolibre', CONTENT))).toEqual({
       externalId: 'MLA3879350706',
-      permalink: undefined,
+      permalink: CREATED.permalink,
     });
-    expect(requests.map((r) => r.method)).toEqual(['GET', 'GET']);
+    expect(requests.map((r) => r.method)).toEqual(['GET', 'GET', 'GET']);
+    expect(requests[2]?.path).toBe('/items');
+    expect(requests[2]?.query).toContain('ids=MLA3879350706');
+  });
+
+  it('never takes a listing of the account that this publication did not create', async () => {
+    const { connector, requests } = setup([
+      () => Response.json(ME),
+      // ML devuelve avisos ajenos (los que cargó otro sistema): la búsqueda no filtró.
+      () => Response.json({ results: ['MLA1111111111', 'MLA2222222222'], paging: { total: 2 } }),
+      () =>
+        Response.json([
+          { code: 200, body: { id: 'MLA1111111111', seller_custom_field: 'NPH456198' } },
+          { code: 200, body: { id: 'MLA2222222222', seller_custom_field: null } },
+        ]),
+      () => Response.json(CREATED, { status: 201 }),
+    ]);
+
+    expect(unwrap(await connector.create('mercadolibre', CONTENT)).externalId).toBe(CREATED.id);
+    expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+      'GET /users/me',
+      'GET /users/534776711/items/search',
+      'GET /items',
+      'POST /items',
+    ]);
+  });
+
+  it('does not post when it cannot read the listings the search found', async () => {
+    const { connector, requests } = setup([
+      () => Response.json(ME),
+      () => Response.json({ results: ['MLA1111111111'], paging: { total: 1 } }),
+      () => Response.json({ message: 'boom' }, { status: 500 }),
+    ]);
+
+    expect(unwrapErr(await connector.create('mercadolibre', CONTENT))).toEqual({
+      type: 'PortalUnavailable',
+    });
+    expect(requests.some((r) => r.method === 'POST')).toBe(false);
   });
 
   it('returns the reasons MercadoLibre gives for a rejection', async () => {

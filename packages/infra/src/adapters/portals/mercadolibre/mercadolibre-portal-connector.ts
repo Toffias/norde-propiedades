@@ -83,6 +83,15 @@ const ItemSchema = z.object({
 });
 const MeSchema = z.object({ id: z.union([z.number(), z.string()]).transform(String) });
 const SearchSchema = z.object({ results: z.array(z.string()) }).loose();
+/** Lo que acepta el multiget de items (`/items?ids=`) por pedido. */
+const MULTIGET_MAX = 20;
+/** Cada respuesta del multiget: el código y el ítem (o el error) en `body`. */
+const MultigetSchema = z.array(z.object({ code: z.number(), body: z.unknown() }));
+const OwnedItemSchema = z.object({
+  id: z.string(),
+  seller_custom_field: z.string().nullish(),
+  permalink: z.string().nullish(),
+});
 const DevelopmentPacksSchema = z.array(
   z
     .object({
@@ -369,6 +378,9 @@ export class MercadoLibrePortalConnector implements PortalConnector {
    * El aviso que ya se creó para esta publicación, si hay (ADR 0024): cuando ML crea el ítem pero
    * la respuesta no llega (se vence el pedido), el reintento lo encuentra por el
    * `seller_custom_field` y no publica otro.
+   *
+   * La búsqueda no alcanza como prueba: la cuenta tiene avisos que Norde no creó (los de Tokko).
+   * Solo se toma un aviso cuyo `seller_custom_field` es el ID de esta publicación.
    */
   async #createdBefore(
     portal: PortalId,
@@ -386,13 +398,32 @@ export class MercadoLibrePortalConnector implements PortalConnector {
     if (found.isErr()) return err(found.error);
     const search = SearchSchema.safeParse(found.value);
     if (!search.success) return this.#unexpected(portal, '/items/search');
-    const externalId = search.data.results[0];
-    if (externalId === undefined) return ok(undefined);
+    const candidates = search.data.results.slice(0, MULTIGET_MAX);
+    if (candidates.length === 0) return ok(undefined);
+
+    const ids = new URLSearchParams({
+      ids: candidates.join(','),
+      attributes: 'id,seller_custom_field,permalink',
+    });
+    const read = await this.#call(portal, 'GET', `/items?${ids.toString()}`);
+    if (read.isErr()) return err(read.error);
+    const items = MultigetSchema.safeParse(read.value);
+    if (!items.success) return this.#unexpected(portal, '/items');
+    const own = items.data
+      .map((entry) => OwnedItemSchema.safeParse(entry.body).data)
+      .find((item) => item?.seller_custom_field === listingId);
+    if (own === undefined) {
+      this.options.logger.warn(
+        { portal, found: search.data.results.length },
+        'MercadoLibre search returned listings that are not this one: ignoring them',
+      );
+      return ok(undefined);
+    }
     this.options.logger.warn(
-      { portal, externalId },
+      { portal, externalId: own.id },
       'MercadoLibre listing was already created: taking it instead of posting another',
     );
-    return ok({ externalId, permalink: undefined });
+    return ok({ externalId: own.id, permalink: own.permalink ?? undefined });
   }
 
   /** El `user_id` de la cuenta en ML. */

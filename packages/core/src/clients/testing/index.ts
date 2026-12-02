@@ -6,6 +6,7 @@ import {
   parseId,
   Phone,
   pickWeighted,
+  type OwnedBatch,
   type OwnerBranchMove,
   type Result,
   type WeightedAgent,
@@ -202,7 +203,7 @@ import {
 } from '../domain/opportunity-close-reason';
 import { NO_RULES, type OpportunityRules } from '../domain/opportunity-settings';
 import { OpportunityStage, type OpportunityStageId } from '../domain/opportunity-stage';
-import type { OpportunityStatus } from '../domain/opportunity-status';
+import { isOpenStatus, type OpportunityStatus } from '../domain/opportunity-status';
 
 /** Guarda snapshots (no instancias), igual que una base: cada lectura devuelve un aggregate nuevo. */
 export class InMemoryClientRepository implements ClientRepository {
@@ -258,6 +259,16 @@ export class InMemoryClientRepository implements ClientRepository {
     }
     return Promise.resolve(moved.map((row) => row.id));
   }
+
+  findIdsByAgent(batch: OwnedBatch) {
+    const ids = [...this.rows.values()]
+      .filter((row) => row.agentId === batch.ownerId && row.deletedAt === undefined)
+      .map((row) => row.id)
+      .filter((id) => batch.afterId === undefined || id > batch.afterId)
+      .sort()
+      .slice(0, batch.limit);
+    return Promise.resolve(ids);
+  }
 }
 
 export class InMemoryOpportunityRepository implements OpportunityRepository {
@@ -300,6 +311,16 @@ export class InMemoryOpportunityRepository implements OpportunityRepository {
       this.rows.set(row.id, { ...row, branchId: move.toBranchId, updatedAt: move.now });
     }
     return Promise.resolve(moved.map((row) => row.id));
+  }
+
+  findOpenIdsByAgent(batch: OwnedBatch) {
+    const ids = [...this.rows.values()]
+      .filter((row) => row.agentId === batch.ownerId && isOpenStatus(row.status))
+      .map((row) => row.id)
+      .filter((id) => batch.afterId === undefined || id > batch.afterId)
+      .sort()
+      .slice(0, batch.limit);
+    return Promise.resolve(ids);
   }
 }
 

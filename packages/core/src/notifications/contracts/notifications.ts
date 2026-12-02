@@ -49,6 +49,8 @@ export const NotifyAssignmentInputSchema = z.object({
   /** Un usuario o un actor de sistema (`system:import`). */
   assignedBy: z.string().max(64).optional(),
   inquiryId: z.string().max(64).optional(),
+  /** La reasignación de cartera de la que forma parte (#248): no se avisa una por una. */
+  portfolioReassignmentId: z.string().max(64).optional(),
   occurredAt: z.date(),
 });
 export type NotifyAssignmentInput = z.input<typeof NotifyAssignmentInputSchema>;

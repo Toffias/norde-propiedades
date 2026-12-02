@@ -37,6 +37,8 @@ export type ClientReassigned = DomainEvent<
     readonly toAgentId: string | undefined;
     readonly assignedBy: string;
     readonly inquiryId: string | undefined;
+    /** La reasignación de cartera de la que forma parte (#248), si vino de una. */
+    readonly portfolioReassignmentId?: string;
   }
 >;
 

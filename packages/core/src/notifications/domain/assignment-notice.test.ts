@@ -31,6 +31,12 @@ describe('assignmentRecipient', () => {
     expect(assignmentRecipient({ ...base, assignedBy: 'agent-2' })).toBeUndefined();
   });
 
+  it('does not notify one by one what came with a portfolio reassignment (#248)', () => {
+    expect(
+      assignmentRecipient({ ...base, portfolioReassignmentId: 'reassignment-1' }),
+    ).toBeUndefined();
+  });
+
   it('announces an assigned inquiry once, as the inquiry', () => {
     const viaInquiry = { ...base, inquiryId: 'inquiry-1' };
 

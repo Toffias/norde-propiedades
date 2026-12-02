@@ -1,3 +1,4 @@
+import type { OwnedBatch } from '../../shared/domain/owned-batch';
 import type { OwnerBranchMove } from '../../shared/domain/owner-branch-move';
 import type { Email } from '../../shared/domain/value-objects/email';
 
@@ -46,6 +47,8 @@ export interface ClientRepository {
   save(client: Client, actorId: string): Promise<void>;
   /** Mueve un lote de los de un dueño a su sucursal nueva (#221). Devuelve los IDs movidos. */
   moveOwnerBranch(move: OwnerBranchMove): Promise<readonly ClientId[]>;
+  /** Un lote de los contactos a cargo de un agente, fuera de la papelera (#248). */
+  findIdsByAgent(batch: OwnedBatch): Promise<readonly ClientId[]>;
   /** Cuántos clientes se comunicaron por esta identidad del canal (una charla del sitio). */
   countReachedThrough(channel: ContactChannel, externalId: string): Promise<number>;
 }
@@ -66,6 +69,8 @@ export interface OpportunityRepository {
   hasStatusChangeFrom(sourceEventId: string): Promise<boolean>;
   /** Mueve un lote de los de un dueño a su sucursal nueva (#221). Devuelve los IDs movidos. */
   moveOwnerBranch(move: OwnerBranchMove): Promise<readonly OpportunityId[]>;
+  /** Un lote de las oportunidades abiertas de un agente (#248). */
+  findOpenIdsByAgent(batch: OwnedBatch): Promise<readonly OpportunityId[]>;
 }
 
 /** Las consultas entrantes (`inquiries`). */

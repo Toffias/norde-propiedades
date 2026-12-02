@@ -4,7 +4,7 @@ import { err, ok, type Result } from '../../shared/domain/result';
 import type { Email } from '../../shared/domain/value-objects/email';
 import type { Phone } from '../../shared/domain/value-objects/phone';
 
-import type { AssignmentOrigin } from './assignment-origin';
+import { portfolioOf, type AssignmentOrigin } from './assignment-origin';
 import type { ClientEvent } from './client.events';
 import { MAX_CLIENT_TAGS, type TooManyClientTagsError } from './client-tag';
 import {
@@ -565,6 +565,7 @@ export class Client extends AggregateRoot<ClientId, ClientEvent> {
           toAgentId: agent.agentId,
           assignedBy: origin.by,
           inquiryId: origin.inquiryId,
+          ...portfolioOf(origin),
         },
       });
     }

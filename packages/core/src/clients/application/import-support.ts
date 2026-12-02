@@ -34,6 +34,7 @@ export async function toImportRows(
     failure: item.failure,
     requestedBy: userRef(item.requestedBy, names),
     agent: userRef(item.agentId, names),
+    agentFromSheet: item.mapping.agent !== undefined,
     createdAt: item.createdAt,
     startedAt: item.startedAt,
     finishedAt: item.finishedAt,

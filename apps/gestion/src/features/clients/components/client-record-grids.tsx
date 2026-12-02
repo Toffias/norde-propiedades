@@ -314,7 +314,7 @@ export function ClientFeaturedGrid({
         <span
           title={
             canTurnOnAutoSend || row.autoSendUpdates
-              ? 'Le manda por email las bajas de precio de la propiedad. Los envíos se activan próximamente.'
+              ? 'Si le bajan el precio, se la manda por email en el resumen diario de seguimientos.'
               : 'Prenderlo pide el permiso "Activar seguimientos automáticos".'
           }
         >

@@ -220,6 +220,50 @@ describe('Client.absorb (unificar contactos)', () => {
     expect(merged.createdAt).toEqual(T0);
   });
 
+  it('keeps a single main phone and email: the main ones of the duplicate become other', () => {
+    const primary = aClient(1, {
+      phones: [{ kind: 'main', phone: phone('+5491166899101'), contactHours: undefined }],
+      emails: [{ kind: 'main', email: email('ana@mail.com') }],
+    });
+    const duplicate = aClient(2, {
+      phones: [
+        { kind: 'main', phone: phone('+5491166899102'), contactHours: undefined },
+        { kind: 'work', phone: phone('+541147770000'), contactHours: undefined },
+      ],
+      emails: [{ kind: 'main', email: email('ana@acme.com') }],
+    });
+
+    primary.absorb(duplicate, 'agent-1', T2);
+
+    const merged = primary.toSnapshot();
+    expect(merged.phones.map((p) => [p.kind, p.phone.e164])).toEqual([
+      ['main', '+5491166899101'],
+      ['other', '+5491166899102'],
+      ['work', '+541147770000'],
+    ]);
+    expect(merged.emails.map((e) => [e.kind, e.email.value])).toEqual([
+      ['main', 'ana@mail.com'],
+      ['other', 'ana@acme.com'],
+    ]);
+  });
+
+  it('keeps the main phone and email of the duplicate when the principal has none', () => {
+    const primary = aClient(1, {
+      phones: [{ kind: 'mobile', phone: phone('+5491166899101'), contactHours: undefined }],
+      emails: [{ kind: 'work', email: email('ana@acme.com') }],
+    });
+    const duplicate = aClient(2, {
+      phones: [{ kind: 'main', phone: phone('+5491166899102'), contactHours: undefined }],
+      emails: [{ kind: 'main', email: email('ana@mail.com') }],
+    });
+
+    primary.absorb(duplicate, 'agent-1', T2);
+
+    const merged = primary.toSnapshot();
+    expect(merged.phones.map((p) => p.kind)).toEqual(['mobile', 'main']);
+    expect(merged.emails.map((e) => e.kind)).toEqual(['work', 'main']);
+  });
+
   it('does not merge a relation the principal cannot declare, and changes nothing', () => {
     const company = aClient(10, { kind: 'company', name: 'Acme' });
     const primary = aClient(1, { kind: 'company', name: 'Acme SA' });

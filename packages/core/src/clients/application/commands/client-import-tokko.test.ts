@@ -16,6 +16,7 @@ import {
   closeReasonFixtureId,
   InMemoryClientAgents,
   InMemoryClientImportAgents,
+  InMemoryClientImportQuery,
   InMemoryClientsUnitOfWork,
   OTHER_AGENT_ID,
   OTHER_BRANCH_ID,
@@ -23,6 +24,7 @@ import {
   stageFixtureId,
 } from '../../testing';
 import { RunClientImport } from '../handlers/run-client-import';
+import { GetClientImport } from '../queries/get-client-import';
 import { PreviewClientImport } from '../queries/preview-client-import';
 
 import { StartClientImport } from './start-client-import';
@@ -93,6 +95,10 @@ function setup() {
       clock,
     }),
     run: new RunClientImport({ uow, reader, storage, agents: importAgents, ids, clock }),
+    get: new GetClientImport({
+      imports: new InMemoryClientImportQuery(uow.imports),
+      agents: new InMemoryClientAgents(),
+    }),
   };
 }
 
@@ -145,6 +151,16 @@ describe('Tokko contacts import', () => {
     expect(ctx.importAgents.searches).toEqual(['martin gomez', 'Nadie']);
   });
 
+  it('tells the history that the agents came from a column of the sheet', async () => {
+    const ctx = setup();
+    const importId = await importRows(ctx, [ANA]);
+
+    expect(unwrap(await ctx.get.execute({ importId }, ADMIN))).toMatchObject({
+      agentFromSheet: true,
+      agent: { id: AGENT_ID },
+    });
+  });
+
   it('leaves without agent the contacts of the Tokko "Libre" and "Sin Asignar" pools', async () => {
     const ctx = setup();
     const LIBRE: Row = ['48213309', 'Pedro Libre', '-', '5491166899125', '-', '-', 'Libre', '-'];
@@ -195,6 +211,28 @@ describe('Tokko contacts import', () => {
 
     expect(clientNamed(ctx, 'Ana Pérez')?.tagIds[0]).toBe(web.id);
     expect([...ctx.uow.tags.rows.values()].map((t) => t.name)).toEqual(['WEB', 'Venta']);
+  });
+
+  it('reuses a tag of a group with the same name, preferring the loose one', async () => {
+    const ctx = setup();
+    const groupId = unwrap(parseId<'ClientTagGroup'>('00000000-0000-7000-8000-0000000000b0'));
+    const tag = (n: string, name: string, group: typeof groupId | undefined) =>
+      ClientTag.create({
+        id: unwrap(parseId<'ClientTag'>(`00000000-0000-7000-8000-0000000000${n}`)),
+        groupId: group,
+        name,
+        now: clock.now(),
+      });
+    const groupedWeb = tag('a1', 'web', groupId);
+    const groupedVenta = tag('a2', 'Venta', groupId);
+    const looseVenta = tag('a3', 'venta', undefined);
+    for (const t of [groupedWeb, groupedVenta, looseVenta]) await ctx.uow.tags.save(t);
+
+    await importRows(ctx, [ANA]);
+
+    // "Web" solo existía en un grupo: se reusa. De "Venta" había una suelta: gana esa.
+    expect(clientNamed(ctx, 'Ana Pérez')?.tagIds).toEqual([groupedWeb.id, looseVenta.id]);
+    expect(ctx.uow.tags.rows.size).toBe(3);
   });
 
   it('does not create again a contact imported before, even if it changed in Tokko', async () => {

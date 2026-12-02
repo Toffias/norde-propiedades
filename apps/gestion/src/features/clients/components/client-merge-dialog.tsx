@@ -107,7 +107,9 @@ function SideCard({
           className="accent-primary"
         />
         <span className="text-xs font-medium text-muted-foreground">
-          {primary ? 'Queda este (principal)' : 'Se absorbe y va a la papelera'}
+          {primary
+            ? 'Queda este (principal)'
+            : 'Se absorbe: sus datos pasan al principal y no se puede restaurar'}
         </span>
       </span>
       <span className="text-base font-semibold">{clientName(side.name)}</span>
@@ -127,7 +129,7 @@ function SideCard({
 /**
  * Unificar un duplicado: elegir el otro contacto, ver los dos lado a lado y elegir cuál queda. Todo
  * lo del otro (teléfonos, emails, canales, etiquetas, relaciones, oportunidades y actividad) pasa
- * al principal; el otro queda vacío en la papelera.
+ * al principal; el otro queda vacío, fuera de la papelera, y no se puede restaurar.
  */
 export function ClientMergeDialog({
   detail,

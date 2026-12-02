@@ -420,6 +420,7 @@ describe('import history', () => {
         failure: undefined,
         requestedBy: { id: AGENT_ID, name: 'Camila' },
         agent: { id: AGENT_ID, name: 'Camila' },
+        agentFromSheet: false,
         createdAt: clock.now(),
         startedAt: clock.now(),
         finishedAt: clock.now(),

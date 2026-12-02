@@ -189,7 +189,16 @@ export interface ClientImportRow {
   readonly totals: ClientImportTotalsRow;
   readonly failure: ClientImportFailureValue | undefined;
   readonly requestedBy: ClientUserRef | undefined;
+  /**
+   * El agente que eligió quien importó. Con `agentFromSheet`, solo para las filas cuyo agente no
+   * está en Norde (o sin agente en la planilla).
+   */
   readonly agent: ClientUserRef | undefined;
+  /**
+   * La planilla trae una columna de agente: cada fila va al usuario de Norde con ese nombre, y las
+   * de "Libre" o "Sin asignar" quedan sin agente.
+   */
+  readonly agentFromSheet: boolean;
   readonly createdAt: Date;
   readonly startedAt: Date | undefined;
   readonly finishedAt: Date | undefined;

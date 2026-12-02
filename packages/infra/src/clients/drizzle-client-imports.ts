@@ -67,7 +67,7 @@ function toSnapshot(row: ImportJobRow): ClientImportSnapshot {
 }
 
 function toItem(row: ImportJobRow): ClientImportItem {
-  const { storageKey: _key, mapping: _mapping, updatedAt: _updatedAt, ...item } = toSnapshot(row);
+  const { storageKey: _key, updatedAt: _updatedAt, ...item } = toSnapshot(row);
   return item;
 }
 

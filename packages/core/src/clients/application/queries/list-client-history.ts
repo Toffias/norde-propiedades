@@ -1,4 +1,10 @@
-import type { AuditHistoryQuery, HistoryEntryRow } from '../../../audit';
+import {
+  withHistoryReferences,
+  type AuditHistoryQuery,
+  type HistoryEntryRow,
+  type HistoryPage,
+  type HistoryReferenceNames,
+} from '../../../audit';
 import { accessScope, canActOn, OWNERSHIP_RULES } from '../../../identity';
 import {
   err,
@@ -7,7 +13,6 @@ import {
   toPage,
   type Actor,
   type ForbiddenError,
-  type Page,
   type Result,
 } from '../../../shared';
 import { ListClientHistoryQuerySchema, type ListClientHistoryQuery } from '../../contracts';
@@ -41,13 +46,14 @@ export class ListClientHistory {
       readonly uow: ClientsUnitOfWork;
       readonly history: AuditHistoryQuery;
       readonly agents: ClientAgents;
+      readonly references: HistoryReferenceNames;
     },
   ) {}
 
   async execute(
     input: ListClientHistoryQuery,
     actor: Actor,
-  ): Promise<Result<Page<HistoryEntryRow>, ListClientHistoryError>> {
+  ): Promise<Result<HistoryPage<HistoryEntryRow>, ListClientHistoryError>> {
     const rule = OWNERSHIP_RULES.auditRead;
     if (!canReadClients(actor) || accessScope(actor, rule) === undefined) {
       return err({ type: 'Forbidden' });
@@ -97,6 +103,11 @@ export class ListClientHistory {
       action: entry.action,
       changes: entry.changes,
     }));
-    return ok(toPage({ items, total: slice.total }, { page, pageSize }));
+    return ok(
+      await withHistoryReferences(
+        this.deps.references,
+        toPage({ items, total: slice.total }, { page, pageSize }),
+      ),
+    );
   }
 }

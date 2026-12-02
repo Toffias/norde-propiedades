@@ -5,17 +5,19 @@ import {
   toPage,
   type Actor,
   type ForbiddenError,
-  type Page,
   type Permission,
   type Result,
 } from '../../../shared';
 import {
   ListMyActivityQuerySchema,
   type ActivityEntryRow,
+  type HistoryPage,
   type ListMyActivityQuery,
 } from '../../contracts';
 import { activityAreaOf, activityEntityTypes, type ActivityArea } from '../../domain/activity';
+import { resolveHistoryReferences } from '../history-references';
 import type { ActorActivityQuery, ActorActivityRecord } from '../ports/actor-activity-query';
+import type { HistoryReferenceNames } from '../ports/history-reference-names';
 
 export interface InvalidActivityQueryError {
   readonly type: 'InvalidInput';
@@ -51,18 +53,28 @@ function canSeeDetails(record: ActorActivityRecord, area: ActivityArea, actor: A
   return actor.can(AREA_READ[area]);
 }
 
+/** Las exportaciones guardan cómo se pidieron (formato, IDs), no cambios: sus IDs no se nombran. */
+function isExport(record: Pick<ActorActivityRecord, 'action' | 'entityType'>): boolean {
+  return record.entityType.endsWith('_export') || /[._]export(ed)?$/.test(record.action);
+}
+
 /**
  * Mi cuenta: el historial de quien mira, todo lo que hizo (altas, ediciones, bajas, ingresos y
  * exportaciones), de lo más nuevo a lo más viejo y paginado en la base. Cualquier usuario ve el suyo,
  * sin permisos; un actor de sistema no tiene cuenta.
  */
 export class ListMyActivity {
-  constructor(private readonly deps: { readonly activity: ActorActivityQuery }) {}
+  constructor(
+    private readonly deps: {
+      readonly activity: ActorActivityQuery;
+      readonly references: HistoryReferenceNames;
+    },
+  ) {}
 
   async execute(
     input: ListMyActivityQuery,
     actor: Actor,
-  ): Promise<Result<Page<ActivityEntryRow>, ListMyActivityError>> {
+  ): Promise<Result<HistoryPage<ActivityEntryRow>, ListMyActivityError>> {
     if (actor.kind !== 'user') return err({ type: 'Forbidden' });
     const parsed = ListMyActivityQuerySchema.safeParse(input);
     if (!parsed.success) {
@@ -95,6 +107,10 @@ export class ListMyActivity {
         changes: visible ? record.changes : {},
       };
     });
-    return ok(toPage({ items, total: slice.total }, { page, pageSize }));
+    const references = await resolveHistoryReferences(
+      this.deps.references,
+      items.filter((item) => !isExport(item)).map((item) => item.changes),
+    );
+    return ok({ ...toPage({ items, total: slice.total }, { page, pageSize }), references });
   }
 }

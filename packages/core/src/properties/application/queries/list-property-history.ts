@@ -1,4 +1,10 @@
-import type { AuditHistoryQuery, HistoryEntryRow } from '../../../audit';
+import {
+  withHistoryReferences,
+  type AuditHistoryQuery,
+  type HistoryEntryRow,
+  type HistoryPage,
+  type HistoryReferenceNames,
+} from '../../../audit';
 import { canActOn, OWNERSHIP_RULES } from '../../../identity';
 import {
   err,
@@ -7,7 +13,6 @@ import {
   toPage,
   type Actor,
   type ForbiddenError,
-  type Page,
   type Result,
 } from '../../../shared';
 import {
@@ -90,13 +95,14 @@ export class ListPropertyHistory {
       readonly uow: PropertiesUnitOfWork;
       readonly history: AuditHistoryQuery;
       readonly users: UserNames;
+      readonly references: HistoryReferenceNames;
     },
   ) {}
 
   async execute(
     input: ListPropertyHistoryQuery,
     actor: Actor,
-  ): Promise<Result<Page<HistoryEntryRow>, ListPropertyHistoryError>> {
+  ): Promise<Result<HistoryPage<HistoryEntryRow>, ListPropertyHistoryError>> {
     const rule = OWNERSHIP_RULES.auditRead;
     if (!actor.can('properties:read') || !(actor.can(rule.own) || actor.can(rule.all))) {
       return err({ type: 'Forbidden' });
@@ -133,6 +139,11 @@ export class ListPropertyHistory {
       action: entry.action,
       changes: entry.changes,
     }));
-    return ok(toPage({ items, total: slice.total }, { page, pageSize }));
+    return ok(
+      await withHistoryReferences(
+        this.deps.references,
+        toPage({ items, total: slice.total }, { page, pageSize }),
+      ),
+    );
   }
 }

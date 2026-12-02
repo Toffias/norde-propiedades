@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { InMemoryAuditHistoryQuery } from '../../../audit/testing';
+import { InMemoryAuditHistoryQuery, InMemoryHistoryReferenceNames } from '../../../audit/testing';
 import { InMemoryFileStorage } from '../../../settings/testing';
 import { Actor } from '../../../shared';
 import { unwrap, unwrapErr } from '../../../shared/testing';
@@ -250,7 +250,12 @@ describe('ListDevelopmentHistory', () => {
     const uow = new InMemoryPropertiesUnitOfWork();
     const snapshot = developmentSnapshot();
     uow.developments.rows.set(snapshot.id, snapshot);
-    const entry = (id: string, action: string, day: number) => ({
+    const entry = (
+      id: string,
+      action: string,
+      day: number,
+      changes: Record<string, { before: string | null; after: string | null }> = {},
+    ) => ({
       id,
       entityType: 'development',
       entityId: DEVELOPMENT_ID,
@@ -258,15 +263,16 @@ describe('ListDevelopmentHistory', () => {
       actorId: PRODUCER_ID,
       source: 'gestion',
       action,
-      changes: {},
+      changes,
     });
     const history = new InMemoryAuditHistoryQuery([
       entry('a1', 'development.created', 1),
-      entry('a2', 'development.unit_added', 3),
+      entry('a2', 'development.unit_added', 3, { unitId: { before: null, after: 'unit-1' } }),
       entry('a3', 'development.status_changed', 5),
       entry('a4', 'development.media_added', 6),
     ]);
-    return new ListDevelopmentHistory({ uow, history, users });
+    const references = new InMemoryHistoryReferenceNames().set('property', 'unit-1', 'DEP0002');
+    return new ListDevelopmentHistory({ uow, history, users, references });
   }
 
   it('pages the history newest first and filters by kind of change', async () => {
@@ -274,6 +280,7 @@ describe('ListDevelopmentHistory', () => {
     const all = unwrap(await query.execute({ developmentId: DEVELOPMENT_ID }, TEST_DEVELOPER));
     expect(all.items.map((item) => item.id)).toEqual(['a4', 'a3', 'a2', 'a1']);
     expect(all.items[0]?.actor).toEqual({ id: PRODUCER_ID, name: 'Camila Ruiz' });
+    expect(all.references).toEqual({ 'unit-1': 'DEP0002' });
     const units = unwrap(
       await query.execute({ developmentId: DEVELOPMENT_ID, category: 'units' }, TEST_DEVELOPER),
     );

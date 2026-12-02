@@ -19,7 +19,11 @@ import type {
   NewsScopeReader,
   NewsUserNames,
 } from '../application/ports/news-feed-query';
-import type { NewsHeader } from '../contracts';
+import type {
+  HistoryReferenceNames,
+  HistoryReferenceRequest,
+} from '../application/ports/history-reference-names';
+import type { HistoryReferenceKind, NewsHeader } from '../contracts';
 import { newsKindOf, type NewsEntityType } from '../domain/news';
 
 export interface InMemoryNewsEntry extends AuditHistoryEntry {
@@ -205,5 +209,31 @@ export class InMemoryActorActivityQuery implements ActorActivityQuery {
         .map(({ actorId: _actorId, ...record }) => record),
       total: rows.length,
     });
+  }
+}
+
+/** Nombres de referencia cargados a mano: lo que no se cargó no existe (como un contacto suprimido). */
+export class InMemoryHistoryReferenceNames implements HistoryReferenceNames {
+  /** Lo que se pidió en cada llamada, para verificar que se resuelve en lote. */
+  readonly requests: HistoryReferenceRequest[] = [];
+  private readonly byKind = new Map<HistoryReferenceKind, Map<string, string>>();
+
+  set(kind: HistoryReferenceKind, id: string, name: string): this {
+    const names = this.byKind.get(kind) ?? new Map<string, string>();
+    names.set(id, name);
+    this.byKind.set(kind, names);
+    return this;
+  }
+
+  names(request: HistoryReferenceRequest): Promise<ReadonlyMap<string, string>> {
+    this.requests.push(request);
+    const found = new Map<string, string>();
+    for (const [kind, ids] of request) {
+      for (const id of ids) {
+        const name = this.byKind.get(kind)?.get(id);
+        if (name !== undefined) found.set(id, name);
+      }
+    }
+    return Promise.resolve(found);
   }
 }

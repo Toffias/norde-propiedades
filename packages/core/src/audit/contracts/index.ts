@@ -6,6 +6,7 @@ import { pageQuerySchema } from '../../shared/contracts';
 
 export * from './activity';
 export * from './news';
+export * from './references';
 
 /** Valor crudo tal como quedó en el historial: centavos, IDs, fechas ISO, listas y objetos. */
 export type HistoryValue =

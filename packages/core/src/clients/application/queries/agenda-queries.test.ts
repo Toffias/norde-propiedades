@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { InMemoryAuditHistoryQuery } from '../../../audit/testing';
+import { InMemoryAuditHistoryQuery, InMemoryHistoryReferenceNames } from '../../../audit/testing';
 import { Actor } from '../../../shared';
 import { unwrap, unwrapErr } from '../../../shared/testing';
 import {
@@ -325,7 +325,13 @@ describe('ListClientHistory', () => {
   function setup() {
     const uow = new InMemoryClientsUnitOfWork();
     const history = new InMemoryAuditHistoryQuery();
-    return { uow, history, useCase: new ListClientHistory({ uow, history, agents }) };
+    const references = new InMemoryHistoryReferenceNames();
+    return {
+      uow,
+      history,
+      references,
+      useCase: new ListClientHistory({ uow, history, agents, references }),
+    };
   }
 
   it('pages the history of the contact with the name of who changed it', async () => {
@@ -350,6 +356,26 @@ describe('ListClientHistory', () => {
       actor: { id: AGENT_ID, name: 'Camila' },
     });
     expect(history.criteria[0]).toMatchObject({ entityType: 'client', offset: 0, limit: 25 });
+  });
+
+  it('names the agent the contact was reassigned to', async () => {
+    const { uow, history, references, useCase } = setup();
+    const client = await seedClient(uow);
+    references.set('user', AGENT_ID, 'Camila');
+    history.entries.push({
+      id: 'h1',
+      entityType: 'client',
+      entityId: client.id,
+      occurredAt: new Date('2026-03-01T10:00:00Z'),
+      actorId: AGENT_ID,
+      source: 'gestion',
+      action: 'client.reassigned',
+      changes: { agentId: { before: OTHER_AGENT_ID, after: AGENT_ID } },
+    });
+
+    const page = unwrap(await useCase.execute({ clientId: client.id }, TEST_AGENT));
+
+    expect(page.references).toEqual({ [AGENT_ID]: 'Camila' });
   });
 
   it('includes the history of the contacts merged into it', async () => {

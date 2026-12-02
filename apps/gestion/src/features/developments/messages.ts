@@ -40,7 +40,7 @@ export const DEVELOPMENT_ERROR_MESSAGES = {
   InvalidCoordinates: 'La latitud o la longitud no son válidas.',
   LocationNotFound: 'No encontramos esa ubicación. Elegila de nuevo en el buscador.',
   ReferenceCodeUnavailable:
-    'No pudimos asignarle un código de referencia. Revisá la numeración en Mi empresa → Códigos.',
+    'No pudimos asignarle un código de referencia al emprendimiento. Probá de nuevo; si sigue pasando, avisale a un administrador.',
   DevelopmentAlreadyDeleted: 'El emprendimiento ya estaba en la papelera.',
   DevelopmentNotDeleted: 'El emprendimiento no está en la papelera.',
   DevelopmentHasUnits: (error) =>
@@ -76,7 +76,7 @@ export const DEVELOPMENT_UNIT_ERROR_MESSAGES = {
   PropertyTypeDisabled:
     'Ese tipo de propiedad está deshabilitado en Mi empresa → Propiedades. Elegí otro o habilitalo.',
   ReferenceCodeUnavailable:
-    'No pudimos asignarle un código de referencia. Revisá la numeración en Mi empresa → Códigos.',
+    'No pudimos asignarle un código de referencia a la unidad. Probá de nuevo; si sigue pasando, avisale a un administrador.',
   NegativePrice: 'El precio no puede ser negativo.',
   InvalidOperations: 'La unidad tiene que tener una operación, sin repetir.',
   NegativeCharacteristic: 'Las superficies y los ambientes no pueden ser negativos.',

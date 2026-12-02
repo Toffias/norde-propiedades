@@ -30,8 +30,8 @@ export default async function PropertyTagsPage({
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm leading-normal text-muted-foreground">
-        Etiquetas que se asignan a las propiedades, sueltas o en grupos. Se usan como atributo y
-        como filtro. Una etiqueta en uso no se borra.
+        Etiquetas que se asignan a las propiedades y a los emprendimientos, sueltas o en grupos.
+        Sirven para clasificarlos y se ven en su ficha. Una etiqueta en uso no se borra.
       </p>
       <TagsTabs active="tags" />
       <Card className="gap-0 overflow-hidden p-0">

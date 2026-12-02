@@ -35,7 +35,7 @@ export const PROPERTY_ERROR_MESSAGES = {
   InvalidCoordinates: 'La latitud o la longitud no son válidas.',
   NegativePrice: 'El precio no puede ser negativo.',
   ReferenceCodeUnavailable:
-    'No pudimos asignarle un código de referencia. Revisá la numeración en Mi empresa → Códigos.',
+    'No pudimos asignarle un código de referencia a la propiedad. Probá de nuevo; si sigue pasando, avisale a un administrador.',
   PropertyNotFound: 'No encontramos esa propiedad. Puede que la hayan borrado definitivamente.',
   PropertyAlreadyDeleted: 'La propiedad ya estaba en la papelera.',
   PropertyNotDeleted: 'La propiedad no está en la papelera.',

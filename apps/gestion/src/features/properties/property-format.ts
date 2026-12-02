@@ -14,6 +14,20 @@ import { OPERATION_LABELS } from './labels';
 
 // Cómo se muestran los datos de una propiedad en la grilla, las tarjetas, el mapa y el comparador.
 
+/**
+ * "Palermo, CABA": las partes de la ubicación sin las vacías ni las que repiten la anterior (en
+ * CABA, la ciudad y la provincia se llaman igual). Sin ninguna, el guion de vacío.
+ */
+export function placeLabel(parts: readonly string[]): string {
+  const kept: string[] = [];
+  for (const part of parts.map((value) => value.trim())) {
+    if (part === '') continue;
+    if (kept.at(-1)?.toLocaleLowerCase('es-AR') === part.toLocaleLowerCase('es-AR')) continue;
+    kept.push(part);
+  }
+  return kept.length === 0 ? EMPTY_VALUE : kept.join(', ');
+}
+
 /** "Camila Ruiz", o un aviso si el usuario ya no está activo. */
 export function userName(user: UserRef | undefined): string {
   if (user === undefined) return EMPTY_VALUE;
@@ -122,5 +136,8 @@ export const COMPARE_ROWS: readonly {
     value: (row) =>
       row.attributes.ageYears === undefined ? EMPTY_VALUE : `${row.attributes.ageYears} años`,
   },
-  { label: 'Ubicación', value: (row) => [row.neighborhood, row.city, row.province].join(', ') },
+  {
+    label: 'Ubicación',
+    value: (row) => placeLabel([row.neighborhood, row.city, row.province]),
+  },
 ];

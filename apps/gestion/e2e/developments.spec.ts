@@ -189,7 +189,8 @@ test.describe('permisos', () => {
 
     await page.goto('/emprendimientos');
 
-    await expect(page.getByText('No tenés permiso para ver estos emprendimientos.')).toBeVisible();
+    await expect(page.getByText('No podés ver esta sección')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Emprendimientos', exact: true })).toHaveCount(0);
     await rentals.close();
   });
 });

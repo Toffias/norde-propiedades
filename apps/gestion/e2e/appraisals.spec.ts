@@ -169,7 +169,8 @@ test.describe('permisos', () => {
 
     await page.goto('/tasaciones');
 
-    await expect(page.getByText('No tenés permiso para ver las tasaciones.')).toBeVisible();
+    await expect(page.getByText('No podés ver esta sección')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Tasaciones', exact: true })).toHaveCount(0);
     await rentals.close();
   });
 });

@@ -251,7 +251,7 @@ export class SyncListing {
   #recordState(listing: Listing, update: PortalListingUpdate, hash: string | undefined): void {
     const now = this.deps.clock.now();
     const { state, permalink, reason } = update;
-    if (state === 'closed') listing.recordClosed(now);
+    if (state === 'closed') listing.recordClosed(now, reason);
     else if (state === 'paused') listing.recordPaused(hash, now, reason);
     else listing.recordActive(hash ?? listing.toSnapshot().contentHash ?? '', now, permalink);
   }

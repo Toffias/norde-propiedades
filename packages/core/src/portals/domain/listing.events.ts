@@ -20,13 +20,16 @@ export type ListingSyncFailed = DomainEvent<
   }
 >;
 
-export type ListingEvent = ListingSyncRequested | ListingSyncFailed;
-
-/** El portal avisó que cambió el aviso de la publicación: un job lee cómo quedó. */
+/**
+ * Hay que leer cómo quedó el aviso en el portal: el portal avisó que cambió, o el equipo pidió
+ * sincronizar. Lo hace un job.
+ */
 export type ListingChangedOnPortal = DomainEvent<
   'portals.listing_changed_on_portal',
   { readonly listingId: string }
 >;
+
+export type ListingEvent = ListingSyncRequested | ListingSyncFailed | ListingChangedOnPortal;
 
 /** El portal avisó que hay contactos nuevos: un job los trae a la bandeja. */
 export type PortalLeadsArrived = DomainEvent<

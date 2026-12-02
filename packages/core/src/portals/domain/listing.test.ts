@@ -301,6 +301,41 @@ describe('Listing commands', () => {
     listing.requestSync(LATER);
     expect(listing.pullEvents()).toEqual([]);
   });
+
+  it('asks to read how the listing is on the portal', () => {
+    const listing = published();
+    listing.requestPortalCheck(LATER);
+    expect(listing.pullEvents()).toEqual([
+      {
+        type: 'portals.listing_changed_on_portal',
+        aggregateId: ID,
+        occurredAt: LATER,
+        payload: { listingId: ID },
+      },
+    ]);
+  });
+
+  it('does not ask to read a listing that never reached the portal or is closed', () => {
+    const pending = requested();
+    pending.pullEvents();
+    pending.requestPortalCheck(LATER);
+    expect(pending.pullEvents()).toEqual([]);
+
+    const closed = published();
+    closed.recordClosed(NOW);
+    closed.requestPortalCheck(LATER);
+    expect(closed.pullEvents()).toEqual([]);
+  });
+
+  it('keeps why the portal closed the listing', () => {
+    const listing = published();
+    listing.recordClosed(LATER, 'El aviso se cerró en MercadoLibre.');
+    expect(listing.toSnapshot()).toMatchObject({
+      status: 'unpublished',
+      intent: 'closed',
+      lastError: 'El aviso se cerró en MercadoLibre.',
+    });
+  });
 });
 
 describe('Listing.reconcile', () => {

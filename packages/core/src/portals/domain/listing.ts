@@ -3,7 +3,7 @@ import type { Id } from '../../shared/domain/id';
 import { err, ok, type Result } from '../../shared/domain/result';
 
 import type { ListingEvent } from './listing.events';
-import type { ListingOwnerKind, PortalId } from './portal';
+import { PORTAL_CATALOG, type ListingOwnerKind, type PortalId } from './portal';
 
 /** Lo que muestra el panel de una publicación: en qué quedó en el portal. */
 export const LISTING_STATUSES = ['pending', 'published', 'paused', 'error', 'unpublished'] as const;
@@ -242,6 +242,23 @@ export class Listing extends AggregateRoot<ListingId, ListingEvent> {
     });
   }
 
+  /**
+   * Pide leer cómo quedó el aviso en el portal (lo hace un job). Sincronizar solo manda lo que
+   * cambió en Norde: si el aviso se cerró o se pausó desde el portal, no se entera. Solo en portales
+   * que se concilian, y con un aviso que llegó al portal y no está dado de baja.
+   */
+  requestPortalCheck(now: Date): void {
+    const { externalId, status, portal } = this.#state;
+    if (externalId === undefined || status === 'pending' || status === 'unpublished') return;
+    if (!PORTAL_CATALOG[portal].reconciles) return;
+    this.record({
+      type: 'portals.listing_changed_on_portal',
+      aggregateId: this.id,
+      occurredAt: now,
+      payload: { listingId: this.id },
+    });
+  }
+
   /** Pausa el aviso en el portal. Uno cerrado no se pausa. */
   pause(now: Date): Result<boolean, ListingClosedError> {
     return this.#intend('paused', now);
@@ -425,9 +442,17 @@ export class Listing extends AggregateRoot<ListingId, ListingEvent> {
     };
   }
 
-  /** El aviso quedó cerrado. Cerrar es definitivo: la intención pasa a cerrado. */
-  recordClosed(now: Date): void {
-    this.#state = { ...this.#succeeded(now), status: 'unpublished', intent: 'closed' };
+  /**
+   * El aviso quedó cerrado. Cerrar es definitivo: la intención pasa a cerrado. Con `reason`, queda
+   * a la vista por qué: Norde no lo pidió, se cerró en el portal.
+   */
+  recordClosed(now: Date, reason?: string): void {
+    this.#state = {
+      ...this.#succeeded(now),
+      status: 'unpublished',
+      intent: 'closed',
+      lastError: reason,
+    };
   }
 
   /**

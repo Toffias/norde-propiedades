@@ -333,8 +333,16 @@ describe('SyncListing', () => {
     const { sync, connector, reader, listingId, uow } = await published();
     reader.sources.set(LISTED_PROPERTY_ID, listingSource({ title: 'Otro' }));
     connector.remoteState = 'closed';
+    connector.remoteReason = 'El aviso se cerró en MercadoLibre.';
     unwrap(await sync.execute({ listingId }, PORTAL_SYNC));
-    expect(uow.listings.rows.get(listingId)?.status).toBe('unpublished');
+    expect(uow.listings.rows.get(listingId)).toMatchObject({
+      status: 'unpublished',
+      lastError: 'El aviso se cerró en MercadoLibre.',
+    });
+    expect(uow.audit.entries.at(-1)).toMatchObject({
+      action: 'property.portal_unpublished',
+      entityId: LISTED_PROPERTY_ID,
+    });
   });
 
   it('keeps the reason when the portal rejects the listing', async () => {
@@ -555,12 +563,27 @@ describe('team actions on a listing', () => {
     expect(connector.calls[0]?.content?.listingType).toBe('featured');
   });
 
-  it('asks for a sync without changing data', async () => {
+  it('asks for a sync and to read the portal, without changing data', async () => {
     const { resync, listingId, uow } = await published();
     const audits = uow.audit.entries.length;
+    const events = uow.events.published.length;
     unwrap(await resync.execute({ listingId }, AGENT));
-    expect(uow.events.published.at(-1)?.type).toBe('portals.listing_sync_requested');
+    // Sin cambios, sincronizar no llama al portal: leer el aviso es lo que detecta un cierre allá.
+    expect(uow.events.published.slice(events).map((e) => e.type)).toEqual([
+      'portals.listing_sync_requested',
+      'portals.listing_changed_on_portal',
+    ]);
     expect(uow.audit.entries).toHaveLength(audits);
+  });
+
+  it('only asks for the sync when the listing never reached the portal', async () => {
+    const s = setup();
+    const { listingId } = unwrap(await s.request.execute(SALE, AGENT));
+    const events = s.uow.events.published.length;
+    unwrap(await s.resync.execute({ listingId }, AGENT));
+    expect(s.uow.events.published.slice(events).map((e) => e.type)).toEqual([
+      'portals.listing_sync_requested',
+    ]);
   });
 
   it('fails for an unknown listing', async () => {

@@ -51,8 +51,8 @@ export interface PortalListingUpdate {
   readonly state: PortalListingState;
   readonly permalink: string | undefined;
   /**
-   * Por qué quedó pausado aunque se pidió activarlo (el portal lo está moderando o espera un pago),
-   * para mostrarlo en la publicación.
+   * Por qué quedó pausado aunque se pidió activarlo (el portal lo está moderando o espera un pago)
+   * o por qué está cerrado sin que Norde lo pidiera, para mostrarlo en la publicación.
    */
   readonly reason?: string;
 }

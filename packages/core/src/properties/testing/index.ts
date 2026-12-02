@@ -5,6 +5,7 @@ import {
   err,
   ok,
   parseId,
+  type OwnedBatch,
   type OwnerBranchMove,
   type PageSlice,
   type Result,
@@ -669,6 +670,16 @@ export class InMemoryPropertyRepository implements PropertyRepository {
       this.rows.set(row.id, { ...row, branchId: move.toBranchId, updatedAt: move.now });
     }
     return Promise.resolve(moved.map((row) => row.id));
+  }
+
+  findIdsByProducer(batch: OwnedBatch) {
+    const ids = [...this.rows.values()]
+      .filter((row) => row.producerUserId === batch.ownerId && row.deletedAt === undefined)
+      .map((row) => row.id)
+      .filter((id) => batch.afterId === undefined || id > batch.afterId)
+      .sort()
+      .slice(0, batch.limit);
+    return Promise.resolve(ids);
   }
 
   findById(id: PropertyId) {
@@ -1809,6 +1820,16 @@ export class InMemoryDevelopmentRepository implements DevelopmentRepository {
       this.rows.set(row.id, { ...row, branchId: move.toBranchId, updatedAt: move.now });
     }
     return Promise.resolve(moved.map((row) => row.id));
+  }
+
+  findIdsByProducer(batch: OwnedBatch) {
+    const ids = [...this.rows.values()]
+      .filter((row) => row.producerUserId === batch.ownerId && row.deletedAt === undefined)
+      .map((row) => row.id)
+      .filter((id) => batch.afterId === undefined || id > batch.afterId)
+      .sort()
+      .slice(0, batch.limit);
+    return Promise.resolve(ids);
   }
 
   findById(id: DevelopmentId) {

@@ -351,6 +351,26 @@ export class Development extends AggregateRoot<DevelopmentId, DevelopmentEvent> 
     return ok(undefined);
   }
 
+  /**
+   * Cambia el captador. El emprendimiento pasa a la sucursal del nuevo captador, así "Mi
+   * sucursal" sigue a quien lo gestiona. Sus unidades son propiedades: cambian aparte. Devuelve
+   * `false` si no cambió.
+   */
+  changeProducer(
+    producer: { readonly userId: string; readonly branchId: string | undefined },
+    now: Date,
+  ): Result<boolean, DevelopmentInTrashError> {
+    if (this.isDeleted) return err({ type: 'DevelopmentInTrash' });
+    if (this.#state.producerUserId === producer.userId) return ok(false);
+    this.#state = {
+      ...this.#state,
+      producerUserId: producer.userId,
+      branchId: producer.branchId,
+      updatedAt: now,
+    };
+    return ok(true);
+  }
+
   /** Pasa a comercializar o vuelve a cargar información. Devuelve `false` si ya estaba así. */
   changeStatus(
     to: DevelopmentStatus,

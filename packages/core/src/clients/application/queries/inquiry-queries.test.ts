@@ -78,13 +78,13 @@ describe('ListInquiries', () => {
     ]);
   });
 
-  it('defaults to the pending tab, newest first', async () => {
+  it('defaults to the "all" tab, newest first', async () => {
     const { inbox, list } = setup();
 
     unwrap(await list.execute({}, READER));
 
     expect(inbox.searches[0]).toMatchObject({
-      tab: 'pending',
+      tab: 'all',
       sort: { field: 'receivedAt', direction: 'desc' },
       offset: 0,
       limit: 25,
@@ -152,7 +152,7 @@ describe('ListInquiries', () => {
 
     expect(unwrapErr(await list.execute({}, OUTSIDER))).toEqual({ type: 'Forbidden' });
     // @ts-expect-error: una pestaña que no existe llega desde la URL.
-    expect(unwrapErr(await list.execute({ tab: 'all' }, READER)).type).toBe('InvalidInput');
+    expect(unwrapErr(await list.execute({ tab: 'archived' }, READER)).type).toBe('InvalidInput');
     expect(unwrapErr(await list.execute({ pageSize: 500 }, READER)).type).toBe('InvalidInput');
     expect(
       unwrapErr(
@@ -177,7 +177,7 @@ describe('CountPendingInquiries', () => {
 describe('CountInquiriesByTab', () => {
   it('counts every tab with the inbox filters', async () => {
     const { inbox, countByTab } = setup();
-    inbox.tabCounts = { pending: 3, assigned: 7, deleted: 1 };
+    inbox.tabCounts = { all: 10, pending: 3, assigned: 7, deleted: 1 };
 
     const counts = unwrap(
       await countByTab.execute(
@@ -192,7 +192,7 @@ describe('CountInquiriesByTab', () => {
       ),
     );
 
-    expect(counts).toEqual({ pending: 3, assigned: 7, deleted: 1 });
+    expect(counts).toEqual({ all: 10, pending: 3, assigned: 7, deleted: 1 });
     expect(inbox.counts).toEqual([
       {
         branchId: BRANCH_ID,

@@ -47,8 +47,12 @@ export type InquiryIdInput = z.input<typeof InquiryIdInputSchema>;
 
 // ---------- Bandeja ----------
 
-/** Replica `INQUIRY_STATUSES` del dominio: las pestañas de la bandeja. */
-export const INQUIRY_TAB_VALUES = ['pending', 'assigned', 'deleted'] as const;
+/** Replica `INQUIRY_STATUSES` del dominio. */
+export const INQUIRY_STATUS_VALUES = ['pending', 'assigned', 'deleted'] as const;
+export type InquiryStatusValue = (typeof INQUIRY_STATUS_VALUES)[number];
+
+/** Las pestañas de la bandeja: cada estado, más `all` (las no borradas), que es la de entrada. */
+export const INQUIRY_TAB_VALUES = ['all', ...INQUIRY_STATUS_VALUES] as const;
 export type InquiryTabValue = (typeof INQUIRY_TAB_VALUES)[number];
 
 /** Replica `INQUIRY_TAG_KINDS` del dominio. */
@@ -89,7 +93,7 @@ export const ListInquiriesQuerySchema = pageQuerySchema({
   sortable: INQUIRY_SORT_FIELDS,
   defaultSort: { field: 'receivedAt', direction: 'desc' },
 })
-  .extend({ tab: z.enum(INQUIRY_TAB_VALUES).default('pending'), ...inquiryFilterFields })
+  .extend({ tab: z.enum(INQUIRY_TAB_VALUES).default('all'), ...inquiryFilterFields })
   .refine(receivedRangeIsOrdered, RECEIVED_RANGE_ERROR);
 export type ListInquiriesQuery = z.input<typeof ListInquiriesQuerySchema>;
 
@@ -133,7 +137,7 @@ export interface InquiryBranchRef {
 export interface InquiryInboxRow {
   readonly id: string;
   readonly channel: ContactChannelValue;
-  readonly status: InquiryTabValue;
+  readonly status: InquiryStatusValue;
   readonly receivedAt: Date;
   readonly senderName: string | undefined;
   readonly senderEmail: string | undefined;

@@ -91,6 +91,7 @@ export interface InquiryPermissions {
 }
 
 const EMPTY_MESSAGES: Readonly<Record<InquiryTabValue, string>> = {
+  all: 'No hay consultas. Las que lleguen de los portales y de la web aparecen acá.',
   pending: 'No hay consultas pendientes. Las que lleguen de los portales y de la web aparecen acá.',
   assigned: 'Todavía no hay consultas asignadas.',
   deleted: 'No hay consultas borradas.',

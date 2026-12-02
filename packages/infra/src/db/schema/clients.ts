@@ -541,6 +541,9 @@ export const inquiries = coreSchema.table(
     index('inquiries_status_branch_received_idx')
       .on(t.status, t.branchId, t.receivedAt)
       .where(notDeleted),
+    // Pestaña "Todas" (las no borradas), sola o por sucursal.
+    index('inquiries_received_idx').on(t.receivedAt).where(notDeleted),
+    index('inquiries_branch_received_idx').on(t.branchId, t.receivedAt).where(notDeleted),
     // Pestaña "Borradas".
     index('inquiries_deleted_received_idx')
       .on(t.receivedAt)

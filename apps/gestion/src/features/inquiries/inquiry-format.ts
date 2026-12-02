@@ -10,6 +10,7 @@ import { OPERATION_LABELS, PROPERTY_TYPE_LABELS } from '../properties/labels';
 // Cómo se muestran en el panel las consultas de la bandeja.
 
 export const INQUIRY_TAB_LABELS: Readonly<Record<InquiryTabValue, string>> = {
+  all: 'Todas',
   pending: 'Pendientes',
   assigned: 'Asignadas',
   deleted: 'Borradas',

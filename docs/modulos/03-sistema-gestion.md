@@ -492,7 +492,7 @@ Las **consultas** son los mensajes que llegan de los portales y del formulario d
 **Bandeja** (`/consultas`):
 
 - **Quién**: la ve quien tiene "Ver consultas" (`inquiries:read`): todas las consultas, no solo las suyas. Asignar, borrar y restaurar piden "Administrar consultas" (`inquiries:manage`).
-- **Pestañas**: Pendientes, Asignadas y Borradas, paginadas en el servidor. La más nueva va primero. Son tarjetas arriba de la bandeja con el total de cada una según los filtros aplicados (canal, propiedad, sucursal y fechas); tocar una cambia de pestaña (`?tab=`).
+- **Pestañas**: Todas (las no borradas, la de entrada), Pendientes, Asignadas y Borradas, paginadas en el servidor. El filtro de canal ofrece solo los canales activos (WhatsApp, chat y formulario de la web, MercadoLibre y Zonaprop). La más nueva va primero. Son tarjetas arriba de la bandeja con el total de cada una según los filtros aplicados (canal, propiedad, sucursal y fechas); tocar una cambia de pestaña (`?tab=`).
 - **Filtros**: canal, propiedad (selector paginado de la cartera), sucursal y fecha de recepción (un rango con calendario; días de Buenos Aires, inclusive). En pantallas anchas van todos en una fila, con "Limpiar"; en las angostas, sucursal y fecha quedan en "Más filtros".
 - **Cada tarjeta** pone la propiedad al frente:
   - a la izquierda, la foto de portada con el código (link a la ficha), a la altura de la tarjeta;

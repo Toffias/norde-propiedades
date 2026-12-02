@@ -176,8 +176,10 @@ describe('DrizzleInquiryInboxQuery', () => {
     const pending = await inbox.search(criteria());
     const assigned = await inbox.search(criteria({ tab: 'assigned' }));
     const deleted = await inbox.search(criteria({ tab: 'deleted' }));
+    const all = await inbox.search(criteria({ tab: 'all' }));
 
-    expect([pending.total, assigned.total, deleted.total]).toEqual([12, 12, 6]);
+    expect([pending.total, assigned.total, deleted.total, all.total]).toEqual([12, 12, 6, 24]);
+    expect(all.items.every((i) => i.deletedAt === undefined)).toBe(true);
     expect(pending.items.every((i) => i.status === 'pending')).toBe(true);
     expect(assigned.items.every((i) => i.status === 'assigned' && i.assignedAgentId)).toBe(true);
     expect(deleted.items.every((i) => i.deletedAt !== undefined)).toBe(true);
@@ -190,6 +192,7 @@ describe('DrizzleInquiryInboxQuery', () => {
     const received = { from: undefined, to: undefined };
 
     expect(await inbox.countByTab({ ...noFilters, received })).toEqual({
+      all: 24,
       pending: 12,
       assigned: 12,
       deleted: 6,
@@ -197,13 +200,15 @@ describe('DrizzleInquiryInboxQuery', () => {
 
     const filters = { ...noFilters, branchId: BRANCH, channel: ['zonaprop' as const], received };
     const totals = await Promise.all(
-      (['pending', 'assigned', 'deleted'] as const).map(
+      (['all', 'pending', 'assigned', 'deleted'] as const).map(
         async (tab) => (await inbox.search(criteria({ tab, ...filters }))).total,
       ),
     );
     const counts = await inbox.countByTab(filters);
-    expect([counts.pending, counts.assigned, counts.deleted]).toEqual(totals);
-    expect(totals.reduce((a, b) => a + b)).toBe(5);
+    expect([counts.all, counts.pending, counts.assigned, counts.deleted]).toEqual(totals);
+    const [all = 0, pending = 0, assigned = 0, deleted = 0] = totals;
+    expect(all).toBe(pending + assigned);
+    expect(all + deleted).toBe(5);
   });
 
   it('counts the not deleted ones by channel inside the reception range', async () => {

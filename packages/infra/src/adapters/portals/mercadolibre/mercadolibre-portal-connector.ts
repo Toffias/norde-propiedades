@@ -497,7 +497,7 @@ const STATUS_REASONS: Readonly<Record<number, string>> = {
 
 /**
  * El motivo para la ficha: los mensajes de cada causa, el general de MercadoLibre o, si no explica
- * nada, lo que significa el status. Siempre con el status, para buscarlo en su documentación.
+ * nada, lo que significa el status. El status no se muestra: queda en el log del rechazo.
  */
 function rejectionReason(detail: z.infer<typeof ErrorSchema> | undefined, status: number): string {
   const messages = (detail?.cause ?? [])
@@ -509,6 +509,6 @@ function rejectionReason(detail: z.infer<typeof ErrorSchema> | undefined, status
       ? detail.message
       : (STATUS_REASONS[status] ?? detail?.error);
   return text === undefined || text === ''
-    ? `MercadoLibre rechazó el aviso (HTTP ${String(status)}).`
-    : `MercadoLibre rechazó el aviso: ${text} (HTTP ${String(status)}).`;
+    ? 'MercadoLibre rechazó el aviso.'
+    : `MercadoLibre rechazó el aviso: ${text.replace(/\.+$/, '')}.`;
 }

@@ -173,6 +173,24 @@ test.describe('edición rápida', () => {
     await expect(page.getByText('1 seleccionado')).toBeHidden();
   });
 
+  test('pide elegir el estado y ofrece solo los que la propiedad puede tomar', async ({ page }) => {
+    const created = await createProperty(page);
+    await page.goto(`/propiedades?q=${encodeURIComponent(created.street)}`);
+    await page.getByRole('checkbox', { name: 'Seleccionar fila' }).first().check();
+    await page.getByRole('button', { name: 'Edición rápida' }).click();
+
+    const dialog = page.getByRole('dialog', { name: 'Edición rápida' });
+    const status = dialog.getByRole('combobox', { name: 'Nuevo estado' });
+    await expect(status).toHaveText('Elegí el nuevo estado');
+    await dialog.getByRole('button', { name: 'Aplicar' }).click();
+    await expect(dialog.getByText('Elegí el nuevo estado.')).toBeVisible();
+
+    // Un borrador pasa a disponible o se da de baja; no se pausa.
+    await status.click();
+    await expect(page.getByRole('option', { name: 'Disponible' })).toBeVisible();
+    await expect(page.getByRole('option', { name: 'Pausada' })).toHaveCount(0);
+  });
+
   test('si falla, la selección queda para reintentar', async ({ page }) => {
     await page.goto('/propiedades?q=P-013');
     const checkbox = page.getByRole('checkbox', { name: 'Seleccionar fila' }).first();

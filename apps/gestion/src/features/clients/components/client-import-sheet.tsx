@@ -367,8 +367,10 @@ function ImportDetail({
           )}
         </div>
         <p className="text-muted-foreground">
-          La importó {userName(job.requestedBy)} el {formatDateTime(job.createdAt)}. Los contactos
-          quedan a cargo de {userName(job.agent)}.
+          La importó {userName(job.requestedBy)} el {formatDateTime(job.createdAt)}.{' '}
+          {job.agentFromSheet
+            ? `Cada contacto queda a cargo del agente de la planilla; los de "Libre" o "Sin asignar", sin agente, y los de un agente que no está en Norde, a cargo de ${userName(job.agent)}.`
+            : `Los contactos quedan a cargo de ${userName(job.agent)}.`}
         </p>
         {job.failure !== undefined && (
           <p role="alert" className="text-destructive">

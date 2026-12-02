@@ -15,6 +15,7 @@ import {
   type CreatePropertyInput,
   type FavoriteSearchIdInput,
   type GeocodingOutcome,
+  type ManualStatusValue,
   type PanelPropertyDetail,
   type PropertyIdInput,
   type PropertyMapQuery,
@@ -130,6 +131,24 @@ export interface PropertyQuickView {
   readonly totalPhotos: number;
   /** Reservada: la portada se muestra con el banner "Reservado" (si ya se generó). */
   readonly reservedCoverId: string | undefined;
+}
+
+/**
+ * Los estados a los que puede pasar a mano una propiedad (lo decide el dominio): la edición rápida
+ * de una sola propiedad ofrece solo esos.
+ */
+export async function loadPropertyNextStatusesAction(
+  input: PropertyIdInput,
+): Promise<
+  { readonly ok: true; readonly value: readonly ManualStatusValue[] } | ActionResultFailure
+> {
+  const { actor } = await requireSession();
+  const parsed = PropertyIdInputSchema.safeParse(input);
+  if (!parsed.success) return failed(DETAIL_READ_ERROR_MESSAGES.InvalidInput);
+
+  const detail = await getContainer().properties.getPanelPropertyDetail.execute(parsed.data, actor);
+  if (detail.isErr()) return failed(messageForError(detail.error, DETAIL_READ_ERROR_MESSAGES));
+  return { ok: true, value: detail.value.nextStatuses };
 }
 
 /** El vistazo de una fila del buscador: datos clave, descripción y las primeras fotos. */

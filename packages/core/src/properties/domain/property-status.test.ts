@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  canChangeStatusManually,
+  canTransition,
   isListedFor,
   isListedOnWeb,
   isPubliclyListed,
@@ -46,5 +48,23 @@ describe('isListedOnWeb', () => {
     const reserved = { status: 'reserved' as const, publishedOnWeb: true };
     expect(isListedFor('web', reserved)).toBe(true);
     expect(isListedFor('offer', reserved)).toBe(false);
+  });
+});
+
+describe('canChangeStatusManually', () => {
+  it('follows the transitions, only towards a manual status other than the current one', () => {
+    expect(canChangeStatusManually('available', 'paused')).toBe(true);
+    expect(canChangeStatusManually('draft', 'available')).toBe(true);
+    expect(canChangeStatusManually('draft', 'paused')).toBe(false);
+    expect(canChangeStatusManually('sold', 'rented')).toBe(false);
+    expect(canChangeStatusManually('available', 'available')).toBe(false);
+    expect(canChangeStatusManually('available', 'reserved')).toBe(false);
+    expect(canTransition('available', 'reserved')).toBe(true);
+  });
+
+  it('never moves a reserved property by hand: its reservation does', () => {
+    for (const to of PROPERTY_STATUSES) {
+      expect(canChangeStatusManually('reserved', to)).toBe(false);
+    }
   });
 });

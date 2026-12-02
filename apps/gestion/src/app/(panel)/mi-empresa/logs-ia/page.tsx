@@ -1,13 +1,13 @@
 import { ListAiLimitHitsQuerySchema } from '@norde/core/conversations/contracts';
 import { Card } from '@norde/ui/components/card';
 import { DataTableError } from '@norde/ui/components/data-table';
-import { ErrorState } from '@norde/ui/components/error-state';
 import type { Metadata } from 'next';
 
 import { getContainer } from '../../../../container';
 import { AiLimitHitsGrid } from '../../../../features/ai-monitoring/components/ai-limit-hits-grid';
 import { AiMonitoringSummaryView } from '../../../../features/ai-monitoring/components/ai-monitoring-summary';
 import { AI_MONITORING_ERROR_MESSAGES } from '../../../../features/ai-monitoring/messages';
+import { ForbiddenSection } from '../../../../features/shell/components/forbidden-section';
 import { messageForError } from '../../../../lib/errors';
 import { parseListParams, type SearchParams } from '../../../../lib/list-params';
 import { requireSession } from '../../../../lib/session';
@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: 'Logs de IA' };
 
 /**
  * Logs de IA (ADR 0058): cuánto gasta el agente, con qué valores corren sus topes y cada vez que
- * uno dejó a alguien sin respuesta, para saber qué variable del `.env` subir.
+ * uno dejó a alguien sin respuesta, para saber qué tope pedir que se suba.
  */
 export default async function AiLogsPage({
   searchParams,
@@ -33,12 +33,7 @@ export default async function AiLogsPage({
   ]);
 
   if (summary.isErr()) {
-    return (
-      <ErrorState
-        title="No podés ver esta sección"
-        description={messageForError(summary.error, AI_MONITORING_ERROR_MESSAGES)}
-      />
-    );
+    return <ForbiddenSection />;
   }
 
   return (

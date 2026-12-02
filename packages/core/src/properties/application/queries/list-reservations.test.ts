@@ -176,7 +176,7 @@ describe('ExportReservations', () => {
     expect(reservations.counts).toEqual([{ ...EMPTY_CRITERIA, status: ['active'] }]);
     expect(reservations.requests[0]).toMatchObject({
       status: ['active'],
-      sort: { field: 'reservedAt', direction: 'asc' },
+      sort: { field: 'reservedAt', direction: 'desc' },
       offset: 0,
       limit: 1,
     });
@@ -195,6 +195,29 @@ describe('ExportReservations', () => {
         },
       }),
     ]);
+  });
+
+  it('exports in the order of the list', async () => {
+    const { use, reservations } = exporter();
+
+    const file = unwrap(
+      await use.execute({ sort: 'estimatedSigningDate' }, TEST_RESERVATIONS_MANAGER),
+    );
+    for await (const _chunk of file.body) {
+      // La planilla se arma a medida que se lee.
+    }
+
+    expect(reservations.requests[0]).toMatchObject({
+      sort: { field: 'estimatedSigningDate', direction: 'asc' },
+    });
+  });
+
+  it('rejects a sort outside the list', async () => {
+    const { use, uow } = exporter();
+    expect(unwrapErr(await use.execute({ sort: '-client' }, TEST_RESERVATIONS_MANAGER))).toEqual(
+      expect.objectContaining({ type: 'InvalidInput' }),
+    );
+    expect(uow.audit.entries).toEqual([]);
   });
 
   it('says when there is nothing to export', async () => {

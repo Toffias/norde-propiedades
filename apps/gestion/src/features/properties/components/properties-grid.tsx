@@ -118,7 +118,8 @@ export function PropertiesGrid({
           id: column,
           header: GRID_COLUMN_LABELS[column],
           sortable: SORTABLE.has(column),
-          showFrom: 'lg',
+          // Desde `xl`: a 1280px con cuatro columnas, las acciones quedaban cortadas.
+          showFrom: 'xl',
           className: 'whitespace-nowrap text-muted-foreground tabular-nums',
           cell: (row) => gridColumnValue(row, column),
         }));
@@ -221,11 +222,17 @@ export function PropertiesGrid({
         id: 'actions',
         header: 'Acciones',
         hideHeader: true,
-        className: 'w-[60px] text-right',
-        cell: (row) =>
-          (permissions.delete || (permissions.featureToClient && !inTrash)) && (
+        // Fija a la derecha: si la tabla se desborda, las acciones siguen a la vista.
+        className: 'sticky right-0 w-[60px] bg-card text-right',
+        cell: (row) => {
+          const featurable = permissions.featureToClient && !inTrash;
+          const restorable = permissions.delete && inTrash;
+          // Una reservada no se borra: primero se cae o se firma la reserva.
+          const deletable = permissions.delete && !inTrash && row.status !== 'reserved';
+          if (!featurable && !restorable && !deletable) return null;
+          return (
             <RowActions>
-              {permissions.featureToClient && !inTrash && (
+              {featurable && (
                 <RowAction
                   icon={UserPlusIcon}
                   label="Destacar a un contacto"
@@ -234,7 +241,7 @@ export function PropertiesGrid({
                   }}
                 />
               )}
-              {!permissions.delete ? null : inTrash ? (
+              {restorable && (
                 <RowAction
                   icon={ArchiveRestoreIcon}
                   label="Restaurar"
@@ -250,7 +257,8 @@ export function PropertiesGrid({
                     });
                   }}
                 />
-              ) : (
+              )}
+              {deletable && (
                 <RowAction
                   icon={Trash2Icon}
                   label="Borrar"
@@ -270,7 +278,8 @@ export function PropertiesGrid({
                 />
               )}
             </RowActions>
-          ),
+          );
+        },
       },
     ];
   }, [

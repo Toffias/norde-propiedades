@@ -38,6 +38,17 @@ export const MANUAL_STATUSES: readonly PropertyStatus[] = PROPERTY_STATUSES.filt
 );
 
 /**
+ * Se puede pasar a mano de `from` a `to` (las mismas reglas que `Property.changeStatus`): solo a
+ * un estado manual, distinto del actual, por una transición válida. Una reservada no cambia a
+ * mano: la mueve su reserva (se cae o se firma).
+ */
+export function canChangeStatusManually(from: PropertyStatus, to: PropertyStatus): boolean {
+  return (
+    from !== 'reserved' && from !== to && MANUAL_STATUSES.includes(to) && canTransition(from, to)
+  );
+}
+
+/**
  * Estados que se ofrecen como disponibles (agente de IA, seguimientos, unidades de un
  * emprendimiento). Una reservada ya no se ofrece.
  */

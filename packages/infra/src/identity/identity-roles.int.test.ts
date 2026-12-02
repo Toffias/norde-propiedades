@@ -150,7 +150,9 @@ describe('roles against Postgres', () => {
     } as const;
     const active = await listQuery.search({ ...base, view: 'active' });
     const trash = await listQuery.search({ ...base, view: 'trash' });
-    expect(active.items.map((r) => [r.name, r.userCount])).toEqual([['Asesor', 1]]);
+    expect(active.items.map((r) => [r.name, r.userCount, r.activeUserCount])).toEqual([
+      ['Asesor', 1, 1],
+    ]);
     expect(trash.items.map((r) => r.name)).toEqual(['Pasante']);
 
     // Un rol en la papelera no se asigna.

@@ -73,6 +73,7 @@ describe('ListRoles', () => {
     description: undefined,
     isSystem: true,
     userCount: 3,
+    activeUserCount: 3,
     deletedAt: undefined,
   };
 

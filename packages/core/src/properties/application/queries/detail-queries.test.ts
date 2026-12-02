@@ -152,6 +152,34 @@ describe('GetPanelPropertyDetail', () => {
     expect(detail.description).toBe('Living<div>con&nbsp;balcón</div>');
   });
 
+  it('offers only the statuses the property can move to by hand', async () => {
+    const { uow, users, lookups } = setup();
+    const query = new GetPanelPropertyDetail({ uow, lookups, users });
+    const nextStatuses = async (snapshot: ReturnType<typeof propertySnapshot>) => {
+      uow.properties.rows.set(PROPERTY_ID, snapshot);
+      return unwrap(await query.execute({ propertyId: PROPERTY_ID }, READER)).nextStatuses;
+    };
+
+    expect(await nextStatuses(propertySnapshot({ status: 'draft' }))).toEqual([
+      'available',
+      'withdrawn',
+    ]);
+    expect(await nextStatuses(propertySnapshot({ status: 'available' }))).toEqual([
+      'sold',
+      'rented',
+      'paused',
+      'withdrawn',
+    ]);
+    expect(await nextStatuses(propertySnapshot({ status: 'paused' }))).toEqual([
+      'available',
+      'withdrawn',
+    ]);
+    expect(await nextStatuses(propertySnapshot({ status: 'reserved' }))).toEqual([]);
+    expect(
+      await nextStatuses(propertySnapshot({ status: 'available', deletedAt: TEST_NOW })),
+    ).toEqual([]);
+  });
+
   it('reports a missing property and needs the read permission', async () => {
     const { uow, users, lookups } = setup();
     const query = new GetPanelPropertyDetail({ uow, lookups, users });

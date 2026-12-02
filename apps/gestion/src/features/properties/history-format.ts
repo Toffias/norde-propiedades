@@ -1,5 +1,6 @@
 import type { HistoryValue } from '@norde/core/audit/contracts';
 
+import { fileKindLabel, formatBytes, richTextExcerpt } from '../../lib/file-format';
 import { EMPTY_VALUE, formatAmount, formatDateOnly, formatMoney } from '../../lib/format';
 import {
   CONDITION_LABELS,
@@ -9,6 +10,7 @@ import {
 } from './detail-labels';
 import { MEDIA_KIND_LABELS } from '../media/labels';
 import {
+  CURRENCY_LABELS,
   OPERATION_LABELS,
   PROPERTY_STATUS_DISPLAY,
   PROPERTY_TYPE_LABELS,
@@ -43,6 +45,18 @@ const VALUE_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> =
   reservationStatus: RESERVATION_STATUS_LABELS,
   reservationOperation: OPERATION_NAMES,
 };
+
+/** La moneda de un monto que va en su propio campo (`amountCurrency`, `saleCurrency`…). */
+function isCurrencyField(field: string): boolean {
+  return field === 'currency' || field.endsWith('Currency');
+}
+const CURRENCY_NAMES: Readonly<Record<string, string>> = CURRENCY_LABELS;
+
+/**
+ * Textos largos (la descripción es HTML del editor): en el historial van como texto plano y
+ * cortados, para que la fila no se vuelva ilegible.
+ */
+const LONG_TEXT_FIELDS = new Set(['description', 'financingDetails', 'observations', 'notes']);
 
 /** El último tramo de un campo de una fila hija (`media.<id>.showOnWeb` → `showOnWeb`). */
 function baseField(field: string): string {
@@ -97,11 +111,18 @@ export function formatHistoryValue(field: string, value: HistoryValue): string {
   }
   if (typeof value === 'number') {
     if (base === 'rotation') return `${value.toString()}°`;
+    if (base === 'sizeBytes') return formatBytes(value);
     if (base.endsWith('M2')) return `${value.toLocaleString('es-AR')} m²`;
     return value.toLocaleString('es-AR');
   }
   if (typeof value === 'string') {
     if (base === 'estimatedSigningDate') return formatDateOnly(value);
+    if (base === 'mimeType') return fileKindLabel(value);
+    if (isCurrencyField(base)) return CURRENCY_NAMES[value] ?? value;
+    if (LONG_TEXT_FIELDS.has(base)) {
+      const text = richTextExcerpt(value);
+      return text === '' ? EMPTY_VALUE : text;
+    }
     return VALUE_LABELS[base]?.[value] ?? value;
   }
   if (isList(value)) {

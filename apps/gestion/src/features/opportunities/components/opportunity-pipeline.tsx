@@ -18,7 +18,7 @@ import { SoftBadge } from '@norde/ui/components/status-pill';
 import { cn } from '@norde/ui/lib/utils';
 import { ChevronDownIcon, Loader2Icon, LockIcon } from 'lucide-react';
 import Link from 'next/link';
-import { useState, type ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 
 import { UNEXPECTED_ERROR_MESSAGE } from '../../../lib/errors';
 import { EMPTY_VALUE, formatDateOnly, formatDateTime } from '../../../lib/format';
@@ -244,6 +244,8 @@ function ExpandedStage({
   catalog,
   canPickAgents,
   bulk,
+  selectionEpoch,
+  onBulkChange,
 }: {
   readonly stage: OpportunityStageRow;
   readonly count: number;
@@ -251,6 +253,10 @@ function ExpandedStage({
   readonly catalog: OpportunityCatalogView;
   readonly canPickAgents: boolean;
   readonly bulk: OpportunityBulkContext | undefined;
+  /** Cambia cuando se cierra el diálogo de cambio masivo: la selección se vacía. */
+  readonly selectionEpoch: number;
+  /** Abre el diálogo de cambio masivo, que vive fuera de la sección (ver `PipelineBody`). */
+  readonly onBulkChange: (bulkDialog: BulkDialogState) => void;
 }) {
   const { pending } = useListNavigation();
   // Se colapsa sin navegar: sus filas ya están cargadas. Otra sección arranca abierta.
@@ -265,7 +271,12 @@ function ExpandedStage({
   // Las marcadas entre las cargadas, o todas las del estado con los filtros.
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [allMatching, setAllMatching] = useState(false);
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [epoch, setEpoch] = useState(selectionEpoch);
+  if (epoch !== selectionEpoch) {
+    setEpoch(selectionEpoch);
+    setSelected(new Set());
+    setAllMatching(false);
+  }
   const [rowDialog, setRowDialog] = useState<
     { readonly row: OpportunityPipelineRow; readonly kind: OpportunityDialog } | undefined
   >();
@@ -380,7 +391,12 @@ function ExpandedStage({
                   type="button"
                   size="sm"
                   onClick={() => {
-                    setDialogOpen(true);
+                    onBulkChange({
+                      selection: allMatching
+                        ? { kind: 'filter', filter: { ...bulk.filter, stageId: section.stageId } }
+                        : { kind: 'ids', ids: [...selected] },
+                      count: selectedCount,
+                    });
                   }}
                 >
                   Cambiar…
@@ -461,26 +477,14 @@ function ExpandedStage({
           }}
         />
       )}
-      {bulk !== undefined && dialogOpen && (
-        <OpportunityBulkDialog
-          selection={
-            allMatching
-              ? { kind: 'filter', filter: { ...bulk.filter, stageId: section.stageId } }
-              : { kind: 'ids', ids: [...selected] }
-          }
-          count={selectedCount}
-          catalog={catalog}
-          permissions={bulk.permissions}
-          open
-          onOpenChange={(open) => {
-            if (open) return;
-            setDialogOpen(false);
-            clear();
-          }}
-        />
-      )}
     </>
   );
+}
+
+/** Lo que se va a cambiar en masa: queda fijo mientras el diálogo está abierto. */
+interface BulkDialogState {
+  readonly selection: ComponentProps<typeof OpportunityBulkDialog>['selection'];
+  readonly count: number;
 }
 
 function countsByStage(counts: readonly OpportunityStageCount[]): ReadonlyMap<string, number> {
@@ -520,6 +524,10 @@ function PipelineBody({
   const visible =
     focusedStageId === undefined ? shown : shown.filter((stage) => stage.id === focusedStageId);
   const total = counts.reduce((sum, item) => sum + item.count, 0);
+  // El diálogo masivo vive acá y no en la sección: al terminar, la acción revalida, la sección se
+  // vuelve a montar con las filas nuevas y el diálogo tiene que seguir abierto con el resultado.
+  const [bulkDialog, setBulkDialog] = useState<BulkDialogState | undefined>();
+  const [selectionEpoch, setSelectionEpoch] = useState(0);
 
   function open(stageId: string) {
     // Otra sección arranca abierta, en su página 1 y con el mismo orden.
@@ -550,6 +558,8 @@ function PipelineBody({
                     catalog={catalog}
                     canPickAgents={canPickAgents}
                     bulk={bulk}
+                    selectionEpoch={selectionEpoch}
+                    onBulkChange={setBulkDialog}
                   />
                 ) : (
                   <StageHeader
@@ -567,6 +577,20 @@ function PipelineBody({
             );
           })}
         </ul>
+      )}
+      {bulk !== undefined && bulkDialog !== undefined && (
+        <OpportunityBulkDialog
+          selection={bulkDialog.selection}
+          count={bulkDialog.count}
+          catalog={catalog}
+          permissions={bulk.permissions}
+          open
+          onOpenChange={(isOpen) => {
+            if (isOpen) return;
+            setBulkDialog(undefined);
+            setSelectionEpoch((current) => current + 1);
+          }}
+        />
       )}
     </div>
   );

@@ -35,6 +35,7 @@ import { DrizzleClientListQuery } from './drizzle-client-list-query';
 import { DrizzleClientRelationQuery } from './drizzle-client-relation-query';
 import { DrizzleClientRepository } from './drizzle-client-repositories';
 import { DrizzleClientTagQuery } from './drizzle-client-tag-query';
+import { DrizzleClientTagRepository } from './drizzle-client-tag-repositories';
 
 // La propiedad consultada no importa acá: la consulta del agente entra sin etiquetas ni sucursal.
 const noProperties = { facts: () => Promise.resolve(undefined) };
@@ -221,6 +222,23 @@ describe('client tags (Postgres)', () => {
         { entityId: bruno, changes: { tagIds: { before: [source], after: [target] } } },
       ].sort((a, b) => a.entityId.localeCompare(b.entityId)),
     );
+  });
+
+  it('finds a tag by name in any group, the loose one first', async () => {
+    const group = await new CreateClientTagGroup({ uow, ids, clock }).execute(
+      { name: 'Origen' },
+      manager,
+    );
+    if (group.isErr()) throw new Error(group.error.type);
+    const { groupId } = group.value;
+    const groupedWeb = await createTag('Web', groupId);
+    await createTag('Venta', groupId);
+    const looseVenta = await createTag('venta');
+    const tags = new DrizzleClientTagRepository(db);
+
+    expect((await tags.findByName(' WEB '))?.id).toBe(groupedWeb);
+    expect((await tags.findByName('VENTA'))?.id).toBe(looseVenta);
+    expect(await tags.findByName('Alquiler')).toBeUndefined();
   });
 
   it('pages more than 1.000 tags with LIMIT', async () => {

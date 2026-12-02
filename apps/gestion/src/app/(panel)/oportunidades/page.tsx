@@ -4,7 +4,6 @@ import {
 } from '@norde/core/clients/contracts';
 import { Card } from '@norde/ui/components/card';
 import { DataTableError } from '@norde/ui/components/data-table';
-import { ErrorState } from '@norde/ui/components/error-state';
 import { PageHeader } from '@norde/ui/components/page-header';
 import { TargetIcon } from 'lucide-react';
 import type { Metadata } from 'next';
@@ -23,6 +22,7 @@ import {
   OpportunityStageCards,
   type OpportunitySection,
 } from '../../../features/opportunities/components/opportunity-pipeline';
+import { ForbiddenSection } from '../../../features/shell/components/forbidden-section';
 import { LIST_OPPORTUNITIES_ERROR_MESSAGES } from '../../../features/opportunities/messages';
 import { messageForError } from '../../../lib/errors';
 import { parseListParams, type SearchParams } from '../../../lib/list-params';
@@ -50,14 +50,17 @@ export default async function OpportunitiesPage({
       : otherParams;
   const { clients } = getContainer();
 
+  const header = (
+    <PageHeader
+      icon={TargetIcon}
+      title="Oportunidades"
+      subtitle="El pipeline comercial: cada consulta de un contacto, en el estado en que está"
+    />
+  );
+
   const config = await clients.getOpportunityConfiguration.execute(actor);
   if (config.isErr()) {
-    return (
-      <ErrorState
-        title="No podés ver esta sección"
-        description={messageForError(config.error, LIST_OPPORTUNITIES_ERROR_MESSAGES)}
-      />
-    );
+    return <ForbiddenSection header={header} />;
   }
   const { stages, closeReasons } = config.value;
 
@@ -182,11 +185,7 @@ export default async function OpportunitiesPage({
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader
-        icon={TargetIcon}
-        title="Oportunidades"
-        subtitle="El pipeline comercial: cada consulta de un contacto, en el estado en que está"
-      />
+      {header}
 
       {invalidKeys.size > 0 && (
         <p role="status" className="text-sm text-muted-foreground">

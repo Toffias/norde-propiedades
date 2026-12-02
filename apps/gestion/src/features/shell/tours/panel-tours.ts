@@ -15,7 +15,7 @@ const home: Tour = {
       target: 'shell-nav',
       title: 'El menú',
       description:
-        'Desde acá entrás a cada sección: oportunidades, contactos, consultas, propiedades, emprendimientos, tasaciones, reservas y difusión.',
+        'Desde acá entrás a cada sección que tenés habilitada: oportunidades, contactos, propiedades y las demás. Las que tu rol no puede ver no aparecen.',
       side: 'right',
     },
     {

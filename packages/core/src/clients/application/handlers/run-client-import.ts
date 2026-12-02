@@ -262,7 +262,10 @@ export class RunClientImport {
     return agent ?? undefined;
   }
 
-  /** Las etiquetas sueltas con esos nombres (las que faltan se crean), marcadas en el contacto. */
+  /**
+   * Las etiquetas con esos nombres, marcadas en el contacto. Se reusa la que ya existe, aunque
+   * esté en un grupo (la suelta si hay varias); las que faltan se crean sueltas.
+   */
   private async tagClient(
     tx: ClientsTransaction,
     runner: Actor,
@@ -273,7 +276,7 @@ export class RunClientImport {
     const now = this.deps.clock.now();
     const tagIds: string[] = [];
     for (const name of names) {
-      const existing = await tx.tags.findInGroup(undefined, name);
+      const existing = await tx.tags.findByName(name);
       if (existing) {
         tagIds.push(existing.id);
         continue;

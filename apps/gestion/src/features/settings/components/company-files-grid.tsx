@@ -38,6 +38,10 @@ import { useState, useTransition } from 'react';
 
 import { runAction, type ActionResult } from '../../../lib/action-result';
 import { EMPTY_VALUE, formatDate } from '../../../lib/format';
+import {
+  ConfirmActionDialog,
+  type ConfirmActionCopy,
+} from '../../shared/components/confirm-action-dialog';
 import { FormAlert } from '../../shared/components/form-alert';
 import { ServerDataTable } from '../../shared/components/server-data-table';
 import {
@@ -138,7 +142,27 @@ type Dialogs =
   | { readonly kind: 'upload' }
   | { readonly kind: 'new-folder' }
   | { readonly kind: 'rename'; readonly entry: FolderEntry }
+  | { readonly kind: 'remove'; readonly entry: FolderEntry }
   | undefined;
+
+/** La confirmación de borrar: una carpeta se borra para siempre; un archivo va a la papelera. */
+function removeCopy(entry: FolderEntry): ConfirmActionCopy {
+  return entry.kind === 'folder'
+    ? {
+        title: 'Borrar carpeta',
+        description: `La carpeta ${entry.name} se borra para siempre: las carpetas no van a la papelera y no se puede deshacer. Tiene que estar vacía.`,
+        confirm: 'Borrar para siempre',
+        done: 'Carpeta borrada',
+        destructive: true,
+      }
+    : {
+        title: 'Enviar a la papelera',
+        description: `${entry.name} va a la papelera de Archivos; desde ahí lo podés restaurar.`,
+        confirm: 'Enviar a la papelera',
+        done: 'Archivo enviado a la papelera',
+        destructive: true,
+      };
+}
 
 export interface CompanyFilesGridProps {
   readonly folderId: string | undefined;
@@ -166,7 +190,6 @@ export function CompanyFilesGrid({
   const router = useRouter();
   const [dialog, setDialog] = useState<Dialogs>();
   const [uploading, startUpload] = useTransition();
-  const [removing, startRemove] = useTransition();
   const [uploadError, setUploadError] = useState<string | undefined>();
 
   function upload(files: readonly File[]) {
@@ -198,20 +221,13 @@ export function CompanyFilesGrid({
     });
   }
 
-  function remove(entry: FolderEntry) {
-    startRemove(async () => {
-      const message = await runAction(() =>
-        entry.kind === 'folder'
-          ? deleteFolderAction({ folderId: entry.id })
-          : moveCompanyFileToTrashAction({ fileId: entry.id }),
-      );
-      if (message !== undefined) {
-        toast.error(message);
-        return;
-      }
-      toast.success(entry.kind === 'folder' ? 'Carpeta borrada' : 'Archivo enviado a la papelera');
-      router.refresh();
-    });
+  async function remove(entry: FolderEntry): Promise<ActionResult> {
+    const result =
+      entry.kind === 'folder'
+        ? await deleteFolderAction({ folderId: entry.id })
+        : await moveCompanyFileToTrashAction({ fileId: entry.id });
+    if (result.ok) router.refresh();
+    return result;
   }
 
   const columns: readonly DataTableColumn<FolderEntry>[] = [
@@ -284,9 +300,8 @@ export function CompanyFilesGrid({
             <RowAction
               icon={Trash2Icon}
               label={entry.kind === 'folder' ? 'Borrar la carpeta' : 'Enviar a la papelera'}
-              {...(removing ? { disabledReason: 'Borrando…' } : {})}
               onClick={() => {
-                remove(entry);
+                setDialog({ kind: 'remove', entry });
               }}
             />
           )}
@@ -384,6 +399,15 @@ export function CompanyFilesGrid({
         />
       </div>
 
+      <ConfirmActionDialog
+        copy={dialog?.kind === 'remove' ? removeCopy(dialog.entry) : undefined}
+        run={() =>
+          dialog?.kind === 'remove' ? remove(dialog.entry) : Promise.resolve({ ok: true })
+        }
+        onOpenChange={(open) => {
+          if (!open) setDialog(undefined);
+        }}
+      />
       <Dialog
         open={dialog?.kind === 'upload'}
         onOpenChange={(open) => {

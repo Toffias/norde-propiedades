@@ -14,6 +14,7 @@ const BRANCH: BranchListItem = {
   address: undefined,
   isMain: true,
   userCount: 4,
+  activeUserCount: 3,
   deletedAt: undefined,
 };
 

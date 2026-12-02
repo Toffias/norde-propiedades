@@ -1,5 +1,4 @@
 import { CircleSlashIcon, KanbanIcon, WorkflowIcon } from 'lucide-react';
-import { ErrorState } from '@norde/ui/components/error-state';
 import { SectionCard } from '@norde/ui/components/section-card';
 import type { Metadata } from 'next';
 
@@ -7,7 +6,7 @@ import { getContainer } from '../../../../container';
 import { CloseReasonsSettings } from '../../../../features/opportunities/components/close-reasons-settings';
 import { OpportunityRulesForm } from '../../../../features/opportunities/components/opportunity-rules-form';
 import { OpportunityStagesSettings } from '../../../../features/opportunities/components/opportunity-stages-settings';
-import { messageForError } from '../../../../lib/errors';
+import { ForbiddenSection } from '../../../../features/shell/components/forbidden-section';
 import { requireSession } from '../../../../lib/session';
 
 export const metadata: Metadata = { title: 'Configuración de oportunidades' };
@@ -16,9 +15,7 @@ export default async function OpportunitySettingsPage() {
   const { actor } = await requireSession();
   const result = await getContainer().clients.getOpportunityConfiguration.execute(actor);
   if (result.isErr()) {
-    return (
-      <ErrorState title="No podés ver esta sección" description={messageForError(result.error)} />
-    );
+    return <ForbiddenSection />;
   }
   const config = result.value;
   const disabled = !actor.can('settings:update');

@@ -253,7 +253,7 @@ describe('DrizzleHomeDashboardQuery: pending', () => {
     expect(pending.items.map((item) => item.clientPhone)).toEqual([undefined, '+5491155550002']);
   });
 
-  it('lists the failed listings first, then the paused ones by how long they have been so', async () => {
+  it('lists the failed listings first, then the ones the portal paused, by how long they have been so', async () => {
     const propertyId = await insertProperty(1);
     await seedDevelopments();
     await seedPortalAlerts(propertyId);
@@ -543,7 +543,11 @@ async function seedPortalAlerts(propertyId: string) {
     ...values,
   });
   await db.insert(portalListings).values([
-    listing(1, { status: 'paused', lastSyncedAt: new Date('2026-09-30T12:00:00Z') }),
+    listing(1, {
+      status: 'paused',
+      lastError: 'MercadoLibre pausó el aviso.',
+      lastSyncedAt: new Date('2026-09-30T12:00:00Z'),
+    }),
     listing(2, {
       portal: 'zonaprop',
       operation: null,
@@ -557,9 +561,11 @@ async function seedPortalAlerts(propertyId: string) {
       developmentId: id('e000', 1),
       operation: null,
       status: 'paused',
+      lastError: 'El aviso venció.',
       lastSyncedAt: new Date('2026-09-29T12:00:00Z'),
     }),
-    listing(4, { operation: 'rent' }),
+    // Pausada por el equipo (sin motivo del portal): no es un problema, como en Difusión.
+    listing(4, { operation: 'rent', status: 'paused' }),
     listing(5, { operation: 'temporary_rent', status: 'unpublished' }),
   ]);
 }

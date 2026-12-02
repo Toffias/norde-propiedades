@@ -1,10 +1,9 @@
 'use client';
 
-import {
-  MANUAL_STATUS_VALUES,
-  type PanelPropertyDetail,
-  type PropertyStatusValue,
-  type PropertyType,
+import type {
+  PanelPropertyDetailView,
+  PropertyStatusValue,
+  PropertyType,
 } from '@norde/core/properties/contracts';
 import { Button } from '@norde/ui/components/button';
 import {
@@ -32,6 +31,7 @@ import {
   BuildingIcon,
   ChevronDownIcon,
   ClipboardListIcon,
+  EyeIcon,
   FileDownIcon,
   FileTextIcon,
   FilesIcon,
@@ -88,7 +88,7 @@ export function PropertyDetailHeader({
   favorite,
   reservationSubject,
 }: {
-  readonly detail: PanelPropertyDetail;
+  readonly detail: PanelPropertyDetailView;
   readonly permissions: DetailPermissions;
   readonly favorite: boolean;
   readonly reservationSubject: ReservationSubject;
@@ -118,11 +118,10 @@ export function PropertyDetailHeader({
       : [detail.address.neighborhood, detail.address.city].filter(Boolean).join(', ');
   // Una reservada cambia de estado con su reserva (se cae o se firma), no a mano.
   const reserved = detail.status === 'reserved';
-  const statuses = reserved
-    ? []
-    : MANUAL_STATUS_VALUES.filter(
-        (value) => value !== detail.status && (permissions.markAvailable || value !== 'available'),
-      );
+  // Los que permite el dominio desde el estado actual; "Disponible", además, con su permiso.
+  const statuses = detail.nextStatuses.filter(
+    (value) => permissions.markAvailable || value !== 'available',
+  );
   const canReserve = permissions.reserve && detail.status === 'available';
 
   function run(
@@ -335,6 +334,13 @@ export function PropertyDetailHeader({
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
+
+            <Button asChild size="sm" variant="outline" className="text-foreground dark:bg-card">
+              <Link href={`/propiedades/${detail.id}/vista-previa` as Route}>
+                <EyeIcon className="h-4 w-4" />
+                Vista previa
+              </Link>
+            </Button>
 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

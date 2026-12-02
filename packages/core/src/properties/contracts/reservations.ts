@@ -2,7 +2,12 @@
 
 import { z } from 'zod';
 
-import { idempotencyKeySchema, multiValueSchema, pageQuerySchema } from '../../shared/contracts';
+import {
+  idempotencyKeySchema,
+  multiValueSchema,
+  pageQuerySchema,
+  sortSchema,
+} from '../../shared/contracts';
 
 import { AmountSchema } from './amount';
 import { PercentageSchema, type PanelUserRef } from './detail';
@@ -190,10 +195,13 @@ function checkDateRanges(
   }
 }
 
+/** El orden del listado de reservas, el mismo en la grilla y en el Excel. */
+const DEFAULT_RESERVATION_SORT = { field: 'reservedAt', direction: 'desc' } as const;
+
 /** Todas las reservas, con filtros, paginadas en la base. */
 export const ListReservationsQuerySchema = pageQuerySchema({
   sortable: RESERVATION_SORT_FIELDS,
-  defaultSort: { field: 'reservedAt', direction: 'desc' },
+  defaultSort: DEFAULT_RESERVATION_SORT,
 })
   .extend(ReservationFilterFields)
   .superRefine(checkDateRanges);
@@ -205,8 +213,10 @@ export const ReservationFilterSchema = z
   .superRefine(checkDateRanges);
 export type ReservationFilter = z.input<typeof ReservationFilterSchema>;
 
+/** Exporta lo que muestra el listado: sus filtros y su orden. */
 export const ExportReservationsInputSchema = z.object({
   filter: ReservationFilterSchema.default({}),
+  sort: sortSchema(RESERVATION_SORT_FIELDS, DEFAULT_RESERVATION_SORT),
 });
 export type ExportReservationsInput = z.input<typeof ExportReservationsInputSchema>;
 

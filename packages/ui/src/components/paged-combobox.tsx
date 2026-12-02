@@ -7,6 +7,12 @@ import { cn } from '../lib/utils';
 import { Button } from './button';
 import { Popover, PopoverContent, PopoverTrigger } from './popover';
 
+/**
+ * El popover arranca del ancho del selector pero crece con nombres largos (ej. un agente en una
+ * grilla angosta), hasta el ancho de la pantalla.
+ */
+const LIST_WIDTH = 'w-auto min-w-(--radix-popover-trigger-width) max-w-[min(92vw,28rem)] p-0';
+
 export interface ComboboxOption {
   readonly value: string;
   readonly label: string;
@@ -223,6 +229,7 @@ export function PagedCombobox({
           aria-expanded={open}
           disabled={disabled}
           className="w-full justify-between font-normal"
+          title={value?.label}
           {...triggerProps}
         >
           <span className={cn('truncate', value === null && 'text-muted-foreground')}>
@@ -231,7 +238,7 @@ export function PagedCombobox({
           <ChevronsUpDownIcon className="h-4 w-4 opacity-50" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-(--radix-popover-trigger-width) p-0" align="start">
+      <PopoverContent className={LIST_WIDTH} align="start">
         <PagedOptionList
           loadPage={loadPage}
           searchPlaceholder={searchPlaceholder}
@@ -279,6 +286,7 @@ export function PagedMultiSelect({
           aria-expanded={open}
           disabled={disabled}
           className="w-full justify-between font-normal"
+          title={value.length === 0 ? undefined : value.map((option) => option.label).join(', ')}
           {...triggerProps}
         >
           <span className={cn('truncate', value.length === 0 && 'text-muted-foreground')}>
@@ -287,7 +295,7 @@ export function PagedMultiSelect({
           <ChevronsUpDownIcon className="h-4 w-4 opacity-50" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-(--radix-popover-trigger-width) p-0" align="start">
+      <PopoverContent className={LIST_WIDTH} align="start">
         <PagedOptionList
           loadPage={loadPage}
           searchPlaceholder={searchPlaceholder}

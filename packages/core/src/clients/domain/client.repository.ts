@@ -159,6 +159,11 @@ export interface ClientTagRepository {
   findById(id: ClientTagId): Promise<ClientTag | undefined>;
   /** Otra etiqueta con el mismo nombre en el mismo grupo (sin distinguir mayúsculas). */
   findInGroup(groupId: ClientTagGroupId | undefined, name: string): Promise<ClientTag | undefined>;
+  /**
+   * Una etiqueta con ese nombre en cualquier grupo (sin distinguir mayúsculas), para reusarla en
+   * vez de crear otra: la suelta si la hay; si no, la de un grupo, la primera creada.
+   */
+  findByName(name: string): Promise<ClientTag | undefined>;
   /** Cuáles de estos IDs existen. */
   findExistingIds(ids: readonly string[]): Promise<readonly string[]>;
   /** Cuántos contactos la tienen (también los de la papelera): una etiqueta en uso no se borra. */

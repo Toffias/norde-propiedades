@@ -273,6 +273,14 @@ describe('ZonapropPortalConnector', () => {
     });
   });
 
+  it('does not show the status of a rejection without messages', async () => {
+    const { connector } = setup([json(TOKEN), json(LOCATION), json({ error: true }, 422)]);
+    expect(unwrapErr(await connector.create('zonaprop', content()))).toEqual({
+      type: 'PortalRejected',
+      reason: 'Zonaprop rechazó el aviso.',
+    });
+  });
+
   it('pauses by taking the listing offline', async () => {
     const { connector, calls } = setup([json(TOKEN), json(OFFLINE)]);
     expect(

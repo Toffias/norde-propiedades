@@ -15,6 +15,7 @@ import {
   type DevelopmentFilterValues,
 } from '../../../features/developments/components/developments-view';
 import { DEVELOPMENT_LIST_ERROR_MESSAGES } from '../../../features/developments/messages';
+import { ForbiddenSection } from '../../../features/shell/components/forbidden-section';
 import { messageForError } from '../../../lib/errors';
 import { parseListParams, type SearchParams } from '../../../lib/list-params';
 import { requireSession } from '../../../lib/session';
@@ -41,6 +42,16 @@ export default async function DevelopmentsPage({
     layout === 'map'
       ? undefined
       : await getContainer().properties.listDevelopments.execute(query, actor);
+  const header = (
+    <PageHeader
+      icon={LandmarkIcon}
+      title="Emprendimientos"
+      subtitle="Desarrollos en pozo o en construcción, con sus unidades"
+    />
+  );
+  if (result !== undefined && result.isErr() && result.error.type === 'Forbidden') {
+    return <ForbiddenSection header={header} />;
+  }
   const page = result?.isOk() === true ? result.value : undefined;
 
   const filters: DevelopmentFilterValues = {
@@ -53,11 +64,7 @@ export default async function DevelopmentsPage({
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader
-        icon={LandmarkIcon}
-        title="Emprendimientos"
-        subtitle="Desarrollos en pozo o en construcción, con sus unidades"
-      />
+      {header}
 
       {invalidKeys.length > 0 && (
         <p role="status" className="text-sm text-muted-foreground">

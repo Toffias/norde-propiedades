@@ -82,14 +82,24 @@ function toReservationFilter(filters: ReservationFilterValues): ReservationFilte
   );
 }
 
+interface ListSort {
+  readonly field: string;
+  readonly direction: 'asc' | 'desc';
+}
+
+/** El orden de la grilla como viaja en la URL (`-campo` es descendente); el core lo valida. */
+function sortParam(sort: ListSort): string {
+  return sort.direction === 'desc' ? `-${sort.field}` : sort.field;
+}
+
 const ATTACHMENT_NAME = /filename="([^"]+)"/;
 
 /** Pide la exportación y la descarga. Un error esperado vuelve como JSON con su mensaje. */
-async function download(filter: ReservationFilter) {
+async function download(filter: ReservationFilter, sort: ListSort) {
   const response = await fetch('/reservas/exportar', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ filter }),
+    body: JSON.stringify({ filter, sort: sortParam(sort) }),
   });
   if (!response.ok) {
     const body: unknown = await response.json().catch(() => undefined);
@@ -285,13 +295,15 @@ function Toolbar({
   );
 }
 
-/** Exportar a Excel (con los filtros aplicados) e imprimir la página. */
+/** Exportar a Excel (con los filtros y el orden aplicados) e imprimir la página. */
 function ActionsBar({
   filters,
+  sort,
   permissions,
   total,
 }: {
   readonly filters: ReservationFilterValues;
+  readonly sort: ListSort;
   readonly permissions: ReservationListPermissions;
   readonly total: number;
 }) {
@@ -301,7 +313,7 @@ function ActionsBar({
     startExport(async () => {
       const toastId = toast.loading('Preparando la planilla…');
       try {
-        await download(toReservationFilter(filters));
+        await download(toReservationFilter(filters), sort);
         toast.success('Exportación lista', { id: toastId });
       } catch (error) {
         toast.error(error instanceof Error ? error.message : UNEXPECTED_ERROR_MESSAGE, {
@@ -366,7 +378,7 @@ export function ReservationsView({
   readonly total: number;
   readonly page: number;
   readonly pageSize: number;
-  readonly sort: { readonly field: string; readonly direction: 'asc' | 'desc' };
+  readonly sort: ListSort;
   readonly filters: ReservationFilterValues;
   readonly permissions: ReservationListPermissions;
   readonly labels: ReservationFilterLabels;
@@ -468,7 +480,7 @@ export function ReservationsView({
 
   return (
     <>
-      <ActionsBar filters={filters} permissions={permissions} total={total} />
+      <ActionsBar filters={filters} sort={sort} permissions={permissions} total={total} />
       <ServerDataTable
         label="Reservas"
         columns={columns}

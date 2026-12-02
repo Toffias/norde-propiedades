@@ -1,6 +1,10 @@
 import { redirect } from 'next/navigation';
 
-// La primera sección de Mi empresa.
-export default function CompanyPage() {
-  redirect('/mi-empresa/general');
+import { loadAllowedPaths } from '../../../features/shell/queries';
+import { firstCompanyPath } from '../../../features/shell/route-access';
+
+// La primera sección de Mi empresa que puede abrir (sin ninguna, Datos, que le dice que no puede).
+export default async function CompanyPage() {
+  const first = firstCompanyPath(await loadAllowedPaths());
+  redirect(first ?? '/mi-empresa/general');
 }

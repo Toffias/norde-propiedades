@@ -49,9 +49,8 @@ export function syncError(error: ZonapropApiError | ZonapropLocationNotFound): P
     case 'rejected':
       return {
         type: 'PortalRejected',
-        reason:
-          rejectionReason(error.body) ??
-          `Zonaprop rechazó el aviso (HTTP ${String(error.status)}).`,
+        // El status queda en el log del rechazo (zonaprop-api.ts), no en el motivo para la ficha.
+        reason: rejectionReason(error.body) ?? 'Zonaprop rechazó el aviso.',
       };
     case 'not_found':
     case 'unavailable':

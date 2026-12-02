@@ -497,7 +497,7 @@ export function PendingView({
         title="Avisos con problemas"
         icon={MegaphoneIcon}
         state={alerts}
-        href={route('/mi-empresa/portales')}
+        href={route('/difusion')}
         empty="Los avisos de los portales están publicados sin problemas."
       >
         {(rows) =>

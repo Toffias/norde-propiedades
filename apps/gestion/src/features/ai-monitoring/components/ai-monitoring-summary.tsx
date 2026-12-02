@@ -36,14 +36,17 @@ function limitValue(summary: AiMonitoringSummary, limit: AiLimitStatus['limit'])
   return summary.limits.find((status) => status.limit === limit)?.value ?? null;
 }
 
-/** "de 3.000 · 30 %" debajo de un consumo. La variable está en la tabla de topes. */
+/** "de 3.000 · 30 %" debajo de un consumo. El detalle de cada tope está en su tabla. */
 function ofLimit(used: number, limit: number | null, format: (value: number) => string): string {
   if (limit === null) return 'Tope sin informar';
   const share = limit > 0 ? ` · ${percent(used, limit)}` : '';
   return `de ${format(limit)}${share}`;
 }
 
-/** Arriba de "Logs de IA": consumo de las últimas 24 h y cada tope con su variable. */
+/**
+ * Arriba de "Logs de IA": consumo de las últimas 24 h y cada tope. Sin nombres de variables ni de
+ * apps: quien lo mira es del equipo, y un tope lo cambia soporte.
+ */
 export function AiMonitoringSummaryView({ summary }: { readonly summary: AiMonitoringSummary }) {
   const budget = limitValue(summary, 'daily_budget');
   const spentCents = Number(summary.spentMicroUsd / 10_000n);
@@ -83,12 +86,12 @@ export function AiMonitoringSummaryView({ summary }: { readonly summary: AiMonit
         />
       </div>
 
-      <SectionCard title="Topes y variables" icon={GaugeIcon} bodyClassName="p-0">
+      <SectionCard title="Topes" icon={GaugeIcon} bodyClassName="p-0">
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>Tope</TableHead>
-              <TableHead className="hidden md:table-cell">Dónde se configura</TableHead>
+              <TableHead className="hidden md:table-cell">Servicio</TableHead>
               <TableHead className="text-right">Valor</TableHead>
               <TableHead className="text-right">24 h</TableHead>
               <TableHead className="hidden text-right sm:table-cell">7 días</TableHead>
@@ -101,9 +104,6 @@ export function AiMonitoringSummaryView({ summary }: { readonly summary: AiMonit
                 <TableCell className="min-w-[14rem] whitespace-normal">
                   <div className="flex flex-col gap-0.5">
                     <span className="font-medium">{AI_LIMIT_LABELS[status.limit].label}</span>
-                    <code className="text-xs break-all text-muted-foreground">
-                      {status.variable}
-                    </code>
                     <span className="text-xs text-muted-foreground">
                       {AI_LIMIT_LABELS[status.limit].description}
                     </span>
@@ -135,8 +135,8 @@ export function AiMonitoringSummaryView({ summary }: { readonly summary: AiMonit
       </SectionCard>
 
       <p className="text-xs text-muted-foreground">
-        El gasto es una estimación con los precios del <code>.env</code> del agente. Cada app
-        informa sus topes al arrancar:{' '}
+        El gasto es una estimación con los precios de OpenAI. Cada servicio informa sus topes al
+        arrancar:{' '}
         {(['agent', 'web'] as const)
           .map(
             (source) =>
@@ -147,7 +147,7 @@ export function AiMonitoringSummaryView({ summary }: { readonly summary: AiMonit
               }`,
           )
           .join('; ')}
-        . Para cambiar un valor, editá la variable en el <code>.env</code> de esa app y reiniciala.
+        . Para cambiar un tope, pedíselo a soporte.
       </p>
     </div>
   );

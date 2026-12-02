@@ -7,14 +7,16 @@ import {
   type Result,
 } from '../../../shared';
 import {
+  MANUAL_STATUS_VALUES,
   PropertyIdInputSchema,
   type PanelPropertyDetail,
+  type PanelPropertyDetailView,
   type PanelUserRef,
   type PropertyIdInput,
 } from '../../contracts';
 import { estimatedCommissionCents, pricePerM2Cents } from '../../domain/operation-figures';
 import type { Property } from '../../domain/property';
-import { isListedOnWeb } from '../../domain/property-status';
+import { canChangeStatusManually, isListedOnWeb } from '../../domain/property-status';
 import { showsReservedCover } from '../../domain/reserved-cover';
 import type { PropertiesUnitOfWork } from '../ports/properties-transaction';
 import type { PropertyDetailLookups } from '../ports/property-detail-lookups';
@@ -136,7 +138,7 @@ export class GetPanelPropertyDetail {
   async execute(
     input: PropertyIdInput,
     actor: Actor,
-  ): Promise<Result<PanelPropertyDetail, GetPanelPropertyDetailError>> {
+  ): Promise<Result<PanelPropertyDetailView, GetPanelPropertyDetailError>> {
     if (!actor.can('properties:read')) return err({ type: 'Forbidden' });
     const parsed = PropertyIdInputSchema.safeParse(input);
     if (!parsed.success) return err(invalidInput(parsed.error));
@@ -144,6 +146,10 @@ export class GetPanelPropertyDetail {
       findProperty(tx.properties, parsed.data.propertyId),
     );
     if (!property) return err({ type: 'PropertyNotFound' });
-    return ok(await buildPanelPropertyDetail(property, this.deps));
+    const detail = await buildPanelPropertyDetail(property, this.deps);
+    const nextStatuses = property.isDeleted
+      ? []
+      : MANUAL_STATUS_VALUES.filter((status) => canChangeStatusManually(property.status, status));
+    return ok({ ...detail, nextStatuses });
   }
 }

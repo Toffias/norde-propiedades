@@ -1,7 +1,8 @@
 import type { PageSlice } from '../../../shared';
 import type { ClientImportSnapshot, ImportRowProblem } from '../../domain/client-import';
 
-export type ClientImportItem = Omit<ClientImportSnapshot, 'storageKey' | 'mapping' | 'updatedAt'>;
+/** Con el mapeo: el historial muestra si los agentes salieron de una columna de la planilla. */
+export type ClientImportItem = Omit<ClientImportSnapshot, 'storageKey' | 'updatedAt'>;
 
 /** El historial de importaciones de contactos y las filas que no se importaron. */
 export interface ClientImportQuery {

@@ -217,7 +217,13 @@ export function LocationsGrid({
             )}
           </>
         }
-        empty={text === '' ? 'Todavía no hay ubicaciones.' : 'No hay ubicaciones con ese nombre.'}
+        empty={
+          kind === undefined
+            ? text === ''
+              ? 'Todavía no hay ubicaciones.'
+              : 'No hay ubicaciones con ese nombre.'
+            : `No hay ubicaciones de nivel ${LOCATION_KIND_LABELS[kind].toLowerCase()}${text === '' ? '' : ' con ese nombre'}.`
+        }
       />
       <LocationSheet navigation={navigation} rows={data.rows} parent={parent} readOnly={!canEdit} />
     </>

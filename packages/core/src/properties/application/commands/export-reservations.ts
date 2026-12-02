@@ -13,6 +13,7 @@ import {
   MAX_RESERVATION_EXPORT_ROWS,
   type ExportReservationsInput,
   type ReservationListRow,
+  type ReservationSortField,
 } from '../../contracts';
 import type { PropertiesUnitOfWork } from '../ports/properties-transaction';
 import type { ExportFile } from '../ports/property-export-writer';
@@ -36,7 +37,7 @@ export type ExportReservationsError =
 const BATCH_SIZE = 500;
 
 /**
- * Exporta a Excel las reservas que cumplen los filtros. Pide `reservations:export` y queda en la
+ * Exporta a Excel las reservas que cumplen los filtros, en el orden del listado. Pide `reservations:export` y queda en la
  * auditoría con los filtros y la cantidad.
  */
 export class ExportReservations {
@@ -86,17 +87,22 @@ export class ExportReservations {
       ),
     );
 
-    return ok(this.deps.writer.write(this.batches(criteria, total), { generatedAt: now }));
+    return ok(
+      this.deps.writer.write(this.batches(criteria, parsed.data.sort, total), {
+        generatedAt: now,
+      }),
+    );
   }
 
   private async *batches(
     criteria: ReservationFilterCriteria,
+    sort: { readonly field: ReservationSortField; readonly direction: 'asc' | 'desc' },
     total: number,
   ): AsyncIterable<readonly ReservationListRow[]> {
     for (let offset = 0; offset < total; offset += BATCH_SIZE) {
       const slice = await this.deps.reservations.search({
         ...criteria,
-        sort: { field: 'reservedAt', direction: 'asc' },
+        sort,
         offset,
         limit: Math.min(BATCH_SIZE, total - offset),
       });

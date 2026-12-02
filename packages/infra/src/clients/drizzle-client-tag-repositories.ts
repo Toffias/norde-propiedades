@@ -95,6 +95,17 @@ export class DrizzleClientTagRepository implements ClientTagRepository {
     );
   }
 
+  async findByName(name: string): Promise<ClientTag | undefined> {
+    const [row] = await this.db
+      .select()
+      .from(clientTags)
+      .where(sql`lower(${clientTags.name}) = lower(${name.trim()})`)
+      // La suelta primero; si no hay, la de un grupo creada antes.
+      .orderBy(sql`${clientTags.groupId} is not null`, clientTags.createdAt, clientTags.id)
+      .limit(1);
+    return row && this.restore(row);
+  }
+
   async findExistingIds(ids: readonly string[]): Promise<readonly string[]> {
     if (ids.length === 0) return [];
     const rows = await this.db
@@ -178,7 +189,10 @@ export class DrizzleClientTagRepository implements ClientTagRepository {
 
   private async findOneWhere(where: SQL | undefined): Promise<ClientTag | undefined> {
     const [row] = await this.db.select().from(clientTags).where(where).limit(1);
-    if (!row) return undefined;
+    return row && this.restore(row);
+  }
+
+  private restore(row: typeof clientTags.$inferSelect): ClientTag {
     return ClientTag.restore({
       id: stored(parseId<'ClientTag'>(row.id)),
       groupId: row.groupId === null ? undefined : stored(parseId<'ClientTagGroup'>(row.groupId)),

@@ -12,6 +12,7 @@ import { GridColumnsForm } from '../../../../features/properties/components/grid
 import { PropertyTypesSettings } from '../../../../features/properties/components/property-types-settings';
 import { LogoUploader } from '../../../../features/settings/components/logo-uploader';
 import { loadCompanySettings } from '../../../../features/settings/queries';
+import { ForbiddenSection } from '../../../../features/shell/components/forbidden-section';
 import { messageForError } from '../../../../lib/errors';
 import { parseListParams, type SearchParams } from '../../../../lib/list-params';
 import { requireSession } from '../../../../lib/session';
@@ -33,9 +34,7 @@ export default async function PropertySettingsPage({
     loadCompanySettings(),
   ]);
   if (result.isErr()) {
-    return (
-      <ErrorState title="No podés ver esta sección" description={messageForError(result.error)} />
-    );
+    return <ForbiddenSection />;
   }
   const disabled = !actor.can('settings:update');
 

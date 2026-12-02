@@ -63,7 +63,10 @@ const OperationEnums = z.object({ operation: z.enum(OPERATIONS), currency: z.enu
 const PropertyStatus = z.enum(PROPERTY_STATUS_VALUES);
 const ConstructionStatus = z.enum(CONSTRUCTION_STATUS_VALUES);
 const Portal = z.enum(PORTALS);
-/** Los estados de un aviso con problemas (`portal_listings_portal_status_idx`). */
+/**
+ * Los estados de un aviso con problemas (`portal_listings_portal_status_idx`). Una pausada solo
+ * cuenta si la pausó o la venció el portal (dejó motivo), como el contador "Revisar" de Difusión.
+ */
 const ALERT_STATUSES = ['error', 'paused'] as const;
 const AlertStatus = z.enum(ALERT_STATUSES);
 
@@ -208,10 +211,12 @@ export class DrizzleHomeDashboardQuery implements HomeDashboardQuery {
   }
 
   async portalAlerts(limit: number): Promise<PageSlice<PortalAlertRecord>> {
-    // Con el portal adelante, el filtro usa `portal_listings_portal_status_idx`.
+    // Con el portal adelante, el filtro usa `portal_listings_portal_status_idx`; el motivo de las
+    // pausadas se filtra sobre esas filas (las mismas reglas que Difusión: error o "Revisar").
     const where = and(
       inArray(portalListings.portal, [...PORTALS]),
       inArray(portalListings.status, [...ALERT_STATUSES]),
+      or(eq(portalListings.status, 'error'), isNotNull(portalListings.lastError)),
     );
     const since = sql<Date>`coalesce(${portalListings.lastSyncedAt}, ${portalListings.updatedAt})`;
     const [rows, [total]] = await Promise.all([

@@ -200,7 +200,10 @@ export interface RoleListItem {
   readonly name: string;
   readonly description: string | undefined;
   readonly isSystem: boolean;
+  /** Todos sus usuarios, también los suspendidos: el que impide borrarlo (`RoleInUse`). */
   readonly userCount: number;
+  /** Sus usuarios activos: el que se muestra en el listado. */
+  readonly activeUserCount: number;
   /** Solo en la papelera. */
   readonly deletedAt: Date | undefined;
 }
@@ -292,7 +295,10 @@ export interface BranchListItem {
   readonly name: string;
   readonly address: string | undefined;
   readonly isMain: boolean;
+  /** Todos sus usuarios, también los suspendidos: el que impide borrarla (`BranchHasMembers`). */
   readonly userCount: number;
+  /** Sus usuarios activos: el que se muestra en el listado. */
+  readonly activeUserCount: number;
   readonly deletedAt: Date | undefined;
 }
 
@@ -313,6 +319,7 @@ export interface TeamListItem {
   readonly id: string;
   readonly name: string;
   readonly branch: { readonly id: string; readonly name: string } | undefined;
+  /** Sus miembros activos (sin los usuarios suspendidos). */
   readonly memberCount: number;
   readonly deletedAt: Date | undefined;
 }

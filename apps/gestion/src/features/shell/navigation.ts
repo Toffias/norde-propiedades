@@ -1,4 +1,5 @@
 import type { NavGroup } from '@norde/ui/components/nav-list';
+import { isActivePath } from '@norde/ui/lib/nav';
 import {
   BuildingIcon,
   CalculatorIcon,
@@ -13,7 +14,7 @@ import {
   UsersIcon,
 } from 'lucide-react';
 
-import { COMPANY_NAV_ITEMS } from './company-navigation';
+import { COMPANY_NAV_ITEMS, companyNavItems } from './company-navigation';
 
 // Módulos del panel (épica #1). Los contadores de Oportunidades y Consultas los pone el layout
 // (`NavCounts`).
@@ -62,9 +63,33 @@ const COUNT_LABELS: Readonly<Record<string, (count: number) => string>> = {
   '/consultas': (count) => (count === 1 ? '1 sin asignar' : `${String(count)} sin asignar`),
 };
 
+/**
+ * El menú con solo lo que quien entra puede abrir (`allowedPaths` de `route-access.ts`): sin los
+ * items prohibidos, sin los grupos que quedan vacíos y con el submenú de "Mi empresa" recortado.
+ * Es solo para no ofrecer pantallas que van a decir "No podés ver esta sección": la autorización
+ * la decide el caso de uso de cada página.
+ */
+export function visibleNavigation(
+  allowed: readonly string[],
+  groups: readonly NavGroup[] = PANEL_NAVIGATION,
+): readonly NavGroup[] {
+  return groups.flatMap((group) => {
+    const items = group.items.flatMap((item) => {
+      if (!allowed.includes(item.href)) return [];
+      if (item.children === undefined) return [item];
+      const children = item.href === '/mi-empresa' ? companyNavItems(allowed) : item.children;
+      return children.length === 0 ? [] : [{ ...item, children }];
+    });
+    return items.length === 0 ? [] : [{ ...group, items }];
+  });
+}
+
 /** El menú con sus contadores. */
-export function navigationWithCounts(counts: NavCounts): readonly NavGroup[] {
-  return PANEL_NAVIGATION.map((group) => ({
+export function navigationWithCounts(
+  counts: NavCounts,
+  groups: readonly NavGroup[] = PANEL_NAVIGATION,
+): readonly NavGroup[] {
+  return groups.map((group) => ({
     ...group,
     items: group.items.map((item) => {
       const count = counts[item.href];
@@ -77,6 +102,18 @@ export function navigationWithCounts(counts: NavCounts): readonly NavGroup[] {
           };
     }),
   }));
+}
+
+/** ¿La ruta cae en una pantalla del menú que quien entra puede abrir? Fuera del menú, sí. */
+export function canOpenPath(pathname: string, allowed: readonly string[]): boolean {
+  const routes = PANEL_NAVIGATION.flatMap((group) => group.items).flatMap((item) => [
+    item.href,
+    ...(item.children ?? []).flatMap((child) => [child.href, ...(child.activePaths ?? [])]),
+  ]);
+  const matching = routes.filter((href) => isActivePath(pathname, href));
+  // La más específica: `/mi-empresa/roles` antes que `/mi-empresa`, `/` solo en Inicio.
+  const route = matching.sort((a, b) => b.length - a.length)[0];
+  return route === undefined || allowed.includes(route);
 }
 
 /** Cookie con el sidebar contraído: la lee el layout para renderizarlo igual desde el servidor. */

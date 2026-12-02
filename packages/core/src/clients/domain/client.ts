@@ -134,6 +134,25 @@ function uniqueEmails(emails: readonly ClientEmail[]): ClientEmail[] {
   return unique;
 }
 
+/**
+ * En una unificación hay un solo principal: si el contacto que queda ya tiene un teléfono
+ * principal, los principales del absorbido pasan a "otro".
+ */
+function demoteMainPhones(theirs: readonly ClientPhone[], mine: readonly ClientPhone[]) {
+  if (!mine.some((entry) => entry.kind === 'main')) return theirs;
+  return theirs.map((entry): ClientPhone =>
+    entry.kind === 'main' ? { ...entry, kind: 'other' } : entry,
+  );
+}
+
+/** Igual que con los teléfonos: un solo email principal después de unificar. */
+function demoteMainEmails(theirs: readonly ClientEmail[], mine: readonly ClientEmail[]) {
+  if (!mine.some((entry) => entry.kind === 'main')) return theirs;
+  return theirs.map((entry): ClientEmail =>
+    entry.kind === 'main' ? { ...entry, kind: 'other' } : entry,
+  );
+}
+
 /** Los tipos sin repetir y en el orden del catálogo: el orden en que se marcaron no es un cambio. */
 function normalizeTypes(types: readonly ClientType[]): ClientType[] {
   return CLIENT_TYPES.filter((type) => types.includes(type));
@@ -648,8 +667,8 @@ export class Client extends AggregateRoot<ClientId, ClientEvent> {
     this.#state = {
       ...mine,
       name: mine.name ?? theirs.name,
-      phones: uniquePhones([...mine.phones, ...theirs.phones]),
-      emails: uniqueEmails([...mine.emails, ...theirs.emails]),
+      phones: uniquePhones([...mine.phones, ...demoteMainPhones(theirs.phones, mine.phones)]),
+      emails: uniqueEmails([...mine.emails, ...demoteMainEmails(theirs.emails, mine.emails)]),
       clientTypes: normalizeTypes([...mine.clientTypes, ...theirs.clientTypes]),
       agentId: keepAgent ? mine.agentId : theirs.agentId,
       branchId: keepAgent ? mine.branchId : theirs.branchId,

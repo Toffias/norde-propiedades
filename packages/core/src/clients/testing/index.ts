@@ -492,6 +492,19 @@ export class InMemoryClientTagRepository implements ClientTagRepository {
     return Promise.resolve(row && ClientTag.restore(row));
   }
 
+  findByName(name: string) {
+    const matches = [...this.rows.values()]
+      .filter((r) => r.name.toLowerCase() === name.trim().toLowerCase())
+      .sort(
+        (a, b) =>
+          Number(a.groupId !== undefined) - Number(b.groupId !== undefined) ||
+          a.createdAt.getTime() - b.createdAt.getTime() ||
+          a.id.localeCompare(b.id),
+      );
+    const [row] = matches;
+    return Promise.resolve(row && ClientTag.restore(row));
+  }
+
   findExistingIds(ids: readonly string[]) {
     return Promise.resolve(ids.filter((id) => this.rows.has(id)));
   }
@@ -1762,7 +1775,7 @@ export class InMemoryClientImportQuery implements ClientImportQuery {
 }
 
 function toImportItem(row: ClientImportSnapshot): ClientImportItem {
-  const { storageKey: _key, mapping: _mapping, updatedAt: _updatedAt, ...item } = row;
+  const { storageKey: _key, updatedAt: _updatedAt, ...item } = row;
   return item;
 }
 

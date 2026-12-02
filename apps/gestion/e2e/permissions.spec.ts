@@ -43,4 +43,11 @@ test.describe('administrativo de alquileres', () => {
 
     await expect(page.getByText(FORBIDDEN)).toBeVisible();
   });
+
+  test('no tiene las oportunidades en el menú', async ({ page }) => {
+    await page.goto('/');
+
+    await expect(page.getByRole('link', { name: 'Inicio', exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Oportunidades', exact: true })).toHaveCount(0);
+  });
 });

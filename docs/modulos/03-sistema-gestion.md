@@ -59,6 +59,8 @@ Roles propuestos (a validar con Norde):
 - Sin alta pública: los usuarios los da de alta un administrador desde Mi empresa (#3). El primero se crea con `pnpm user:create-admin` (producción) o `pnpm db:seed` (desarrollo, un usuario por rol).
 - Sin recupero de contraseña por mail por ahora: la blanquea un administrador.
 - El menú lateral se contrae a íconos (la preferencia queda guardada) y en mobile se abre como panel. Los módulos que todavía no tienen pantalla figuran deshabilitados ("Próximamente").
+- El menú (y las secciones de Mi empresa) muestra solo las pantallas que el usuario puede abrir, según el mismo permiso que chequea el caso de uso de cada una (`features/shell/route-access.ts`, #245). Es solo presentación: la autorización la sigue decidiendo el caso de uso. Si igual se entra por URL a una pantalla sin permiso, se ve el encabezado y el aviso "No podés ver esta sección", igual en todas.
+- El gerente ve el historial de cambios de todo (`audit:read-others`, migración `0068`), no solo el de lo suyo.
 
 **Implementado (#3, usuarios):**
 
@@ -1197,7 +1199,7 @@ La pantalla de inicio del panel (`/`). Son consultas de solo lectura del módulo
 | Consultas sin asignar   | Las pendientes de la bandeja, la más vieja primero, con su antigüedad y el comienzo del mensaje. Se ven todas y solo las filtra la sucursal | Asignar (el diálogo de la bandeja) y WhatsApp                                                 | `inquiries:read`                                                          |
 | Pendientes de contactar | Oportunidades en la categoría "nuevo", la que más espera primero (desde el último cambio de estado)                                         | WhatsApp, Llamar y "Ya lo contacté" (pasa al primer estado activo de la categoría contactado) | `opportunities:read`                                                      |
 | Próximas firmas         | Reservas activas con la firma estimada en los próximos 30 días, incluidas las vencidas                                                      | Ver la reserva                                                                                | `reservations:read` y `properties:read`                                   |
-| Avisos con problemas    | Publicaciones pausadas o con error en los portales, primero las que fallaron, con el motivo                                                 | Corregir el aviso (pestaña Difusión de la ficha)                                              | `portals:publish` o `portals:manage`, con la función de portales prendida |
+| Avisos con problemas    | Publicaciones con error o pausadas por el portal (las de Error y Revisar en Difusión), primero las que fallaron, con el motivo              | Corregir el aviso (pestaña Difusión de la ficha)                                              | `portals:publish` o `portals:manage`, con la función de portales prendida |
 
 **Estado actual** (`/?vista=estado`):
 

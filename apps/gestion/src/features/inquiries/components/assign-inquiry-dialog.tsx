@@ -288,7 +288,8 @@ export function AssignInquiryDialog({
 
           <div className="grid gap-4 sm:grid-cols-2">
             {pickAgents && (
-              <div className="flex flex-col gap-1.5">
+              // A todo el ancho: el nombre del agente no se corta.
+              <div className="flex flex-col gap-1.5 sm:col-span-2">
                 <Label htmlFor={`${id}-agent`} className="text-xs">
                   Agente a cargo
                 </Label>

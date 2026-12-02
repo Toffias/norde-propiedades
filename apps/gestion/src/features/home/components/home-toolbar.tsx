@@ -80,7 +80,7 @@ function Toolbar({
       {(permissions.pickUsers || permissions.pickBranches) && (
         <div data-tour="home-filters" className="flex flex-col gap-3 sm:flex-row">
           {permissions.pickUsers && (
-            <div className="flex flex-col gap-1.5 sm:w-60">
+            <div className="flex flex-col gap-1.5 sm:w-72">
               <Label htmlFor={`${id}-agent`} className="text-xs">
                 Agente
               </Label>

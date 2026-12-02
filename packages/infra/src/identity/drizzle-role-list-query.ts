@@ -7,7 +7,7 @@ import type {
 import { and, asc, count, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 
 import type { DbExecutor } from '../db/executor';
-import { rolePermissions, roles, userRoles } from '../db/schema';
+import { rolePermissions, roles, userRoles, users } from '../db/schema';
 import { matchesSearchText } from '../db/text-search';
 
 export class DrizzleRoleListQuery implements RoleListQuery {
@@ -19,10 +19,16 @@ export class DrizzleRoleListQuery implements RoleListQuery {
       criteria.text === undefined ? undefined : matchesSearchText(roles.searchText, criteria.text),
     );
     const ascending = criteria.sort.direction === 'asc';
-    // Usuarios por rol, agrupando `user_roles` por su índice de rol (son decenas de filas).
+    // Usuarios por rol, agrupando `user_roles` por su índice de rol (son decenas de filas): todos
+    // (frenan el borrado) y los activos (los que se muestran).
     const userCount = this.db
-      .select({ roleId: userRoles.roleId, total: count().as('total') })
+      .select({
+        roleId: userRoles.roleId,
+        total: count().as('total'),
+        active: sql<number>`count(*) filter (where ${users.status} = 'active')`.as('active'),
+      })
       .from(userRoles)
+      .leftJoin(users, eq(users.id, userRoles.userId))
       .groupBy(userRoles.roleId)
       .as('user_count');
 
@@ -37,6 +43,7 @@ export class DrizzleRoleListQuery implements RoleListQuery {
           deletedAt: roles.deletedAt,
           // Un rol sin usuarios no tiene fila en el subquery: el left join trae null.
           userCount: sql<number>`coalesce(${userCount.total}, 0)`.mapWith(Number),
+          activeUserCount: sql<number>`coalesce(${userCount.active}, 0)`.mapWith(Number),
         })
         .from(roles)
         .leftJoin(userCount, eq(userCount.roleId, roles.id))
@@ -57,6 +64,7 @@ export class DrizzleRoleListQuery implements RoleListQuery {
       description: row.description ?? undefined,
       isSystem: row.isSystem,
       userCount: row.userCount,
+      activeUserCount: row.activeUserCount,
       deletedAt: row.deletedAt ?? undefined,
     }));
     return { items, total: totals[0]?.total ?? 0 };

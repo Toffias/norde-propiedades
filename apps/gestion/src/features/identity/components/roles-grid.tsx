@@ -174,7 +174,7 @@ export function RolesGrid({
             id: 'userCount',
             header: 'Usuarios',
             className: 'w-[100px] text-right tabular-nums',
-            cell: (role) => role.userCount,
+            cell: (role) => role.activeUserCount,
           },
       {
         id: 'actions',
@@ -210,7 +210,13 @@ export function RolesGrid({
                     {...(role.isSystem
                       ? { disabledReason: 'Los roles del sistema no se borran' }
                       : role.userCount > 0
-                        ? { disabledReason: 'Tiene usuarios: asignales otro rol primero' }
+                        ? {
+                            // El contador muestra solo los activos: un suspendido también frena.
+                            disabledReason:
+                              role.activeUserCount === 0
+                                ? 'Tiene usuarios suspendidos: asignales otro rol primero'
+                                : 'Tiene usuarios: asignales otro rol primero',
+                          }
                         : {})}
                     onClick={() => {
                       setTarget(role);

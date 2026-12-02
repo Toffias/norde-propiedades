@@ -103,9 +103,9 @@ describe('branches against Postgres', () => {
       .where(eq(branches.isMain, true));
     expect(mains).toEqual([{ id: belgrano }]);
     const page = await query.searchBranches({ ...listBase, view: 'active' });
-    expect(page.items.map((b) => [b.name, b.isMain, b.userCount])).toEqual([
-      ['Belgrano', true, 1],
-      ['Casa central', false, 0],
+    expect(page.items.map((b) => [b.name, b.isMain, b.userCount, b.activeUserCount])).toEqual([
+      ['Belgrano', true, 1, 1],
+      ['Casa central', false, 0, 0],
     ]);
     expect((await query.findBranch(central))?.isMain).toBe(false);
   });

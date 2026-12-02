@@ -103,7 +103,7 @@ export function BranchesGrid({
             id: 'userCount',
             header: 'Usuarios',
             className: 'w-[100px] text-right tabular-nums',
-            cell: (branch) => branch.userCount,
+            cell: (branch) => branch.activeUserCount,
           },
       {
         id: 'actions',
@@ -175,7 +175,13 @@ export function BranchesGrid({
                   {...(branch.isMain
                     ? { disabledReason: 'La casa central no se borra' }
                     : branch.userCount > 0
-                      ? { disabledReason: 'Tiene usuarios: pasalos a otra sucursal' }
+                      ? {
+                          // El contador muestra solo los activos: un suspendido también frena.
+                          disabledReason:
+                            branch.activeUserCount === 0
+                              ? 'Tiene usuarios suspendidos: pasalos a otra sucursal'
+                              : 'Tiene usuarios: pasalos a otra sucursal',
+                        }
                       : {})}
                   onClick={() => {
                     setPending({

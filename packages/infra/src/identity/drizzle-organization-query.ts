@@ -28,9 +28,14 @@ export class DrizzleOrganizationQuery implements OrganizationQuery {
         : matchesSearchText(branches.searchText, criteria.text),
     );
     const ascending = criteria.sort.direction === 'asc';
-    // Usuarios por sucursal, por el índice `users_branch_idx`.
+    // Usuarios por sucursal, por el índice `users_branch_idx`: todos (frenan el borrado) y los
+    // activos (los que se muestran).
     const userCount = this.db
-      .select({ branchId: users.branchId, total: count().as('total') })
+      .select({
+        branchId: users.branchId,
+        total: count().as('total'),
+        active: sql<number>`count(*) filter (where ${users.status} = 'active')`.as('active'),
+      })
       .from(users)
       .groupBy(users.branchId)
       .as('user_count');
@@ -44,6 +49,7 @@ export class DrizzleOrganizationQuery implements OrganizationQuery {
           isMain: branches.isMain,
           deletedAt: branches.deletedAt,
           userCount: sql<number>`coalesce(${userCount.total}, 0)`.mapWith(Number),
+          activeUserCount: sql<number>`coalesce(${userCount.active}, 0)`.mapWith(Number),
         })
         .from(branches)
         .leftJoin(userCount, eq(userCount.branchId, branches.id))
@@ -63,6 +69,7 @@ export class DrizzleOrganizationQuery implements OrganizationQuery {
       address: row.address ?? undefined,
       isMain: row.isMain,
       userCount: row.userCount,
+      activeUserCount: row.activeUserCount,
       deletedAt: row.deletedAt ?? undefined,
     }));
     return { items, total: totals[0]?.total ?? 0 };
@@ -92,9 +99,12 @@ export class DrizzleOrganizationQuery implements OrganizationQuery {
       criteria.branchId === undefined ? undefined : eq(teams.branchId, criteria.branchId),
     );
     const ascending = criteria.sort.direction === 'asc';
+    // Solo los miembros activos: un usuario suspendido sigue en el equipo, pero no se cuenta.
     const memberCount = this.db
       .select({ teamId: teamMembers.teamId, total: count().as('total') })
       .from(teamMembers)
+      .innerJoin(users, eq(users.id, teamMembers.userId))
+      .where(eq(users.status, 'active'))
       .groupBy(teamMembers.teamId)
       .as('member_count');
 

@@ -357,6 +357,11 @@ describe('DrizzleRoleListQuery', () => {
     await insertRole('manager', 'Gerente / Broker');
     await createUser('camila@norde.com.ar', [agent]);
     await createUser('bruno@norde.com.ar', [agent]);
+    // Un suspendido frena el borrado del rol, pero no se muestra en el listado.
+    await db
+      .update(users)
+      .set({ status: 'suspended' })
+      .where(eq(users.email, 'bruno@norde.com.ar'));
 
     const all = await new DrizzleRoleListQuery(db).search({
       view: 'active',
@@ -373,9 +378,9 @@ describe('DrizzleRoleListQuery', () => {
       limit: 10,
     });
 
-    expect(all.items.map((role) => [role.key, role.userCount])).toEqual([
-      ['agent', 2],
-      ['manager', 0],
+    expect(all.items.map((role) => [role.key, role.userCount, role.activeUserCount])).toEqual([
+      ['agent', 2, 1],
+      ['manager', 0, 0],
     ]);
     expect(filtered.items.map((role) => role.key)).toEqual(['manager']);
   });

@@ -681,6 +681,11 @@ export {
   MoveProducerBranchRecords,
   type MoveProducerBranchRecordsError,
 } from './application/handlers/move-producer-branch-records';
+export {
+  ReassignProducerPortfolio,
+  type ProducerPortfolioReassigned,
+  type ReassignProducerPortfolioError,
+} from './application/handlers/reassign-producer-portfolio';
 export type {
   MovedClientLinks,
   PropertyClientMerge,

@@ -63,6 +63,8 @@ import {
   RestoreTeam,
   SetUserPermissions,
   SuspendUser,
+  ReassignUserPortfolio,
+  RecordPortfolioReassignmentPart,
   UpdateBranch,
   UpdateRole,
   UpdateTeam,
@@ -194,6 +196,7 @@ import {
   type RequestSearchSubscriptionError,
   type RequestSearchSubscriptionInput,
   MoveAgentBranchRecords,
+  ReassignAgentPortfolio,
 } from '@norde/core/clients';
 import type { RequestSearchSubscriptionOutput } from '@norde/core/clients/contracts';
 import {
@@ -317,6 +320,7 @@ import {
   RequestReservedCovers,
   MoveMergedClientLinks,
   MoveProducerBranchRecords,
+  ReassignProducerPortfolio,
   RenderPropertyDocument,
   RenderPropertyListDocument,
   RevalidatePublicDevelopment,
@@ -433,7 +437,15 @@ import {
   SyncListing,
   UnpublishListing,
 } from '@norde/core/portals';
-import { Actor, err, ok, type Clock, type IdGenerator, type Result } from '@norde/core/shared';
+import {
+  Actor,
+  err,
+  ok,
+  type Clock,
+  type IdGenerator,
+  type RequesterActors,
+  type Result,
+} from '@norde/core/shared';
 import {
   BetterAuthPasswordHasher,
   BetterAuthSessionReader,
@@ -599,6 +611,8 @@ export interface Container {
     readonly startTokkoUsersImport: StartTokkoUsersImport;
     readonly updateUser: UpdateUser;
     readonly suspendUser: SuspendUser;
+    /** Pasarle a otro usuario todo lo que uno tiene a cargo (#248). */
+    readonly reassignUserPortfolio: ReassignUserPortfolio;
     readonly reactivateUser: ReactivateUser;
     readonly resetUserPassword: ResetUserPassword;
     readonly resetUserTwoFactor: ResetUserTwoFactor;
@@ -719,6 +733,9 @@ const SCHEDULER_ACTOR = Actor.system('scheduler', [
   'notifications:merge-client-data',
   'clients:move-user-branch',
   'properties:move-user-branch',
+  'clients:reassign-portfolio',
+  'properties:reassign-portfolio',
+  'users:record-portfolio-reassignment',
   'notifications:create',
   'opportunities:apply-rules',
   'opportunities:run-bulk',
@@ -1856,6 +1873,7 @@ function createContainer(): Container {
       }),
       updateUser: new UpdateUser({ uow: identityUow, clock }),
       suspendUser: new SuspendUser({ uow: identityUow, clock }),
+      reassignUserPortfolio: new ReassignUserPortfolio({ uow: identityUow, ids, clock }),
       reactivateUser: new ReactivateUser({ uow: identityUow, clock }),
       resetUserPassword: new ResetUserPassword({ uow: identityUow, hasher, clock }),
       resetUserTwoFactor: new ResetUserTwoFactor({ uow: identityUow }),
@@ -2110,6 +2128,17 @@ function createInquiryIntake(
   return { receive: (input) => receiveInquiry.execute(input, actor) };
 }
 
+/** Quien pidió un proceso en segundo plano, con sus permisos de ahora (o nadie, si ya no está activo). */
+function requesterActors(db: Database): RequesterActors {
+  const resolveActor = new ResolveSessionActor({ users: new DrizzleUserAccessQuery(db) });
+  return {
+    async actorFor(userId) {
+      const result = await resolveActor.execute({ userId }, REQUESTER_RESOLVER_ACTOR);
+      return result.isOk() ? result.value.actor : undefined;
+    },
+  };
+}
+
 /** Las reglas automáticas de estado y las acciones masivas encoladas de oportunidades (#9). */
 function createOpportunityJobs(
   db: Database,
@@ -2117,14 +2146,8 @@ function createOpportunityJobs(
 ) {
   const { ids, clock } = deps;
   const uow = createClientsUnitOfWork(db, deps);
-  const resolveActor = new ResolveSessionActor({ users: new DrizzleUserAccessQuery(db) });
   // El job procesa como quien la pidió: si ya no está activo, no hay actor y la operación falla.
-  const requesters: OpportunityRequesters = {
-    async actorFor(userId) {
-      const result = await resolveActor.execute({ userId }, REQUESTER_RESOLVER_ACTOR);
-      return result.isOk() ? result.value.actor : undefined;
-    },
-  };
+  const requesters: OpportunityRequesters = requesterActors(db);
   return {
     applyRules: new ApplyOpportunityRules({ uow, ids, clock }),
     runBulk: new RunOpportunityBulkOperation({
@@ -2336,6 +2359,24 @@ function createJobsRuntime(env: Env, logger: Logger): JobsRuntime {
       clients: new MoveAgentBranchRecords({ uow: createClientsUnitOfWork(db, deps), clock }),
       properties: new MoveProducerBranchRecords({
         uow: createPropertiesUnitOfWork(db, deps),
+        clock,
+      }),
+    },
+    portfolio: {
+      clients: new ReassignAgentPortfolio({
+        uow: createClientsUnitOfWork(db, deps),
+        agents: activeAgents(db),
+        requesters: requesterActors(db),
+        clock,
+      }),
+      properties: new ReassignProducerPortfolio({
+        uow: createPropertiesUnitOfWork(db, deps),
+        producers: activeProducers(db),
+        requesters: requesterActors(db),
+        clock,
+      }),
+      recordPart: new RecordPortfolioReassignmentPart({
+        uow: createIdentityUnitOfWork(db, deps),
         clock,
       }),
     },

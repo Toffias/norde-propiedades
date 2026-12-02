@@ -52,6 +52,29 @@ export type UpdateUserInput = z.input<typeof UpdateUserInputSchema>;
 export const UserIdInputSchema = z.object({ userId: z.uuid() });
 export type UserIdInput = z.input<typeof UserIdInputSchema>;
 
+/** Pasarle a otro usuario todo lo que tiene a cargo (#248). */
+export const ReassignUserPortfolioInputSchema = z.object({
+  fromUserId: z.uuid(),
+  toUserId: z.uuid(),
+});
+export type ReassignUserPortfolioInput = z.input<typeof ReassignUserPortfolioInputSchema>;
+
+export const PORTFOLIO_PART_VALUES = ['clients', 'properties'] as const;
+export const PORTFOLIO_REASSIGNMENT_FAILURE_VALUES = [
+  'target_unavailable',
+  'requester_unavailable',
+] as const;
+
+/** Lo que avisa cada módulo al terminar su parte de una reasignación de cartera. */
+export const RecordPortfolioPartInputSchema = z.object({
+  reassignmentId: z.uuid(),
+  part: z.enum(PORTFOLIO_PART_VALUES),
+  moved: z.record(z.string().max(40), z.int().min(0)),
+  skipped: z.int().min(0),
+  failure: z.enum(PORTFOLIO_REASSIGNMENT_FAILURE_VALUES).optional(),
+});
+export type RecordPortfolioPartInput = z.input<typeof RecordPortfolioPartInputSchema>;
+
 export const ResetUserPasswordInputSchema = z.object({
   userId: z.uuid(),
   temporaryPassword: PasswordSchema,

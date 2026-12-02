@@ -24,6 +24,7 @@ import {
   properties,
   propertyDocuments,
   propertyListDocuments,
+  users,
 } from '../db/schema';
 
 const count = z.coerce.number().int().min(0);
@@ -209,6 +210,24 @@ export class DrizzleBackgroundTaskQuery implements BackgroundTaskQuery {
         from ${importJobs} j
         where ${by(sql`j.created_by`)}
           and j.kind in ('clients_xlsx', 'properties_tokko', 'units_xlsx', 'tokko_users')
+          and (j.status in ('pending', 'running') or j.updated_at > ${since}::timestamptz)
+      `,
+      // La reasignación de la cartera de un usuario (#248): de quién a quién, y lo que no se pudo
+      // pasar (en la papelera o cerrado mientras corría).
+      sql`
+        select 'portfolio_reassignment' as kind, 'portfolio:' || j.id::text as id,
+          j.id::text as source_id, j.status, null::text as property_id,
+          null::text as development_id,
+          coalesce(fu.name, '') || ' → ' || coalesce(tu.name, '') as detail,
+          null::int as done, null::int as total,
+          coalesce((j.totals #>> '{parts,clients,skipped}')::int, 0)
+            + coalesce((j.totals #>> '{parts,properties,skipped}')::int, 0) as problems,
+          j.failure, j.created_by as requester_id, j.created_at, j.finished_at
+        from ${importJobs} j
+        left join ${users} fu on fu.id = (j.options ->> 'fromUserId')::uuid
+        left join ${users} tu on tu.id = (j.options ->> 'toUserId')::uuid
+        where ${by(sql`j.created_by`)}
+          and j.kind = 'user_portfolio'
           and (j.status in ('pending', 'running') or j.updated_at > ${since}::timestamptz)
       `,
       sql`

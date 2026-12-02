@@ -238,6 +238,38 @@ describe('Development edits', () => {
   });
 });
 
+describe('Development producer', () => {
+  const NEW_PRODUCER = { userId: '00000000-0000-7000-8000-0000000000a9', branchId: 'branch-2' };
+
+  it('changes the producer and follows their branch', () => {
+    const development = Development.restore(developmentSnapshot());
+
+    expect(unwrap(development.changeProducer(NEW_PRODUCER, LATER))).toBe(true);
+    expect(development.toSnapshot()).toMatchObject({
+      producerUserId: NEW_PRODUCER.userId,
+      branchId: 'branch-2',
+      updatedAt: LATER,
+    });
+  });
+
+  it('does nothing with the same producer', () => {
+    const snapshot = developmentSnapshot();
+    const development = Development.restore(snapshot);
+    const same = { userId: snapshot.producerUserId ?? '', branchId: 'branch-2' };
+
+    expect(unwrap(development.changeProducer(same, LATER))).toBe(false);
+    expect(development.toSnapshot().branchId).toBe(snapshot.branchId);
+  });
+
+  it('does not change one in the trash', () => {
+    const development = Development.restore(developmentSnapshot({ deletedAt: TEST_NOW }));
+
+    expect(unwrapErr(development.changeProducer(NEW_PRODUCER, LATER))).toEqual({
+      type: 'DevelopmentInTrash',
+    });
+  });
+});
+
 describe('Development trash', () => {
   it('cannot be deleted with active units', () => {
     const development = Development.restore(developmentSnapshot());

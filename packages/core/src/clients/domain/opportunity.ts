@@ -2,7 +2,7 @@ import { AggregateRoot } from '../../shared/domain/aggregate-root';
 import type { Id } from '../../shared/domain/id';
 import { err, ok, type Result } from '../../shared/domain/result';
 
-import type { AssignmentOrigin } from './assignment-origin';
+import { portfolioOf, type AssignmentOrigin } from './assignment-origin';
 import type { ClientId } from './client';
 import type { ContactChannel } from './contact-channel';
 import type { OpportunityEvent } from './opportunity.events';
@@ -496,6 +496,7 @@ export class Opportunity extends AggregateRoot<OpportunityId, OpportunityEvent> 
         toAgentId: agent.agentId,
         assignedBy: origin.by,
         inquiryId: origin.inquiryId,
+        ...portfolioOf(origin),
       },
     });
     return ok(true);

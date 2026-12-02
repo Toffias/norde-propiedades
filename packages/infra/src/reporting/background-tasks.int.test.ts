@@ -1,7 +1,7 @@
 import type { BackgroundTaskCriteria } from '@norde/core/reporting';
 import { describe, expect, it } from 'vitest';
 
-import { useTestDatabase } from '../../test/database';
+import { insertTestBranch, useTestDatabase } from '../../test/database';
 import {
   developments,
   importJobs,
@@ -12,6 +12,7 @@ import {
   properties,
   propertyDocuments,
   propertyListDocuments,
+  users,
 } from '../db/schema';
 
 import { DrizzleBackgroundTaskQuery } from './drizzle-background-task-query';
@@ -327,6 +328,51 @@ describe('DrizzleBackgroundTaskQuery', () => {
     const all = await query.list(ALL, PAGE);
     expect(all.items.map((row) => row.kind)).toContain('tokko_users_import');
     expect(await query.countActive(ALL)).toBe(3);
+  });
+
+  it('lists a portfolio reassignment with who it goes from and to (#248)', async () => {
+    const branchId = await insertTestBranch(db);
+    const FROM = id('f500', 1);
+    const TO = id('f500', 2);
+    await db.insert(users).values([
+      {
+        id: FROM,
+        email: 'lucia@norde.com.ar',
+        name: 'Lucía Díaz',
+        branchId,
+        ...stamps(CAMILA, NOW),
+      },
+      { id: TO, email: 'juan@norde.com.ar', name: 'Juan Gómez', branchId, ...stamps(CAMILA, NOW) },
+    ]);
+    await db.insert(importJobs).values({
+      id: id('f000', 1),
+      kind: 'user_portfolio',
+      status: 'done',
+      options: { fromUserId: FROM, toUserId: TO },
+      totals: {
+        parts: {
+          clients: { moved: { clients: 40, opportunities: 5 }, skipped: 2 },
+          properties: { moved: { properties: 12, developments: 1 }, skipped: 1 },
+        },
+      },
+      finishedAt: at('21T10:00:00'),
+      ...stamps(CAMILA, at('21T09:59:00'), at('21T10:00:00')),
+    });
+
+    const mine = await query.list(MINE, PAGE);
+
+    expect(mine.items).toEqual([
+      expect.objectContaining({
+        kind: 'portfolio_reassignment',
+        sourceId: id('f000', 1),
+        status: 'done',
+        detail: 'Lucía Díaz → Juan Gómez',
+        progress: undefined,
+        problems: 3,
+        requesterId: CAMILA,
+      }),
+    ]);
+    expect(await query.countActive(MINE)).toBe(0);
   });
 
   it('hides what finished before it was cleared, but never what is still running', async () => {

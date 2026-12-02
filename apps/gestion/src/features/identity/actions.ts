@@ -18,6 +18,7 @@ import {
   type UpdateTeamInput,
   CreateRoleInputSchema,
   CreateUserInputSchema,
+  ReassignUserPortfolioInputSchema,
   ResetUserPasswordInputSchema,
   RoleIdInputSchema,
   SetUserPermissionsInputSchema,
@@ -27,6 +28,7 @@ import {
   type ChangeOwnPasswordInput,
   type CreateRoleInput,
   type CreateUserInput,
+  type ReassignUserPortfolioInput,
   type ResetUserPasswordInput,
   type RoleIdInput,
   type SetUserPermissionsInput,
@@ -46,6 +48,7 @@ import type { ComboboxPage } from '@norde/ui/components/paged-combobox';
 
 import {
   BRANCH_ERROR_MESSAGES,
+  PORTFOLIO_ERROR_MESSAGES,
   ROLE_ERROR_MESSAGES,
   TEAM_ERROR_MESSAGES,
   TOKKO_USERS_IMPORT_ERROR_MESSAGES,
@@ -113,6 +116,24 @@ export async function reactivateUserAction(input: UserIdInput): Promise<ActionRe
 
   const result = await getContainer().identity.reactivateUser.execute(parsed.data, actor);
   if (result.isErr()) return actionFailed(messageForError(result.error, USER_ERROR_MESSAGES));
+  revalidatePath(USERS_PATH);
+  return ACTION_OK;
+}
+
+/**
+ * Pasa la cartera de un usuario a otro (#248): corre como job, el avance se ve en la campana de
+ * procesos en segundo plano.
+ */
+export async function reassignPortfolioAction(
+  input: ReassignUserPortfolioInput,
+): Promise<ActionResult> {
+  const { actor } = await requireSession();
+  const parsed = ReassignUserPortfolioInputSchema.safeParse(input);
+  if (!parsed.success) return actionFailed(INVALID);
+
+  const result = await getContainer().identity.reassignUserPortfolio.execute(parsed.data, actor);
+  if (result.isErr()) return actionFailed(messageForError(result.error, PORTFOLIO_ERROR_MESSAGES));
+  // El layout trae el contador nuevo de la campana.
   revalidatePath(USERS_PATH);
   return ACTION_OK;
 }

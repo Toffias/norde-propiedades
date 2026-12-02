@@ -26,6 +26,7 @@ import type {
   OpportunityReferralView,
   OpportunityStatusValue,
 } from '../contracts';
+import type { AssignmentOrigin } from '../domain/assignment-origin';
 import { statusChangeActivity } from '../domain/client-activity';
 import { maskPhone } from '../domain/contact-masking';
 import {
@@ -256,8 +257,8 @@ export async function closeOpportunityWith(
 }
 
 /**
- * La pasa a otro agente (o a ninguno) y a su sucursal, y lo guarda. Devuelve si cambió. Con
- * `inquiryId`, la reasignó la asignación de esa consulta.
+ * La pasa a otro agente (o a ninguno) y a su sucursal, y lo guarda. Devuelve si cambió. `origin`
+ * dice si la reasignó la asignación de una consulta o una reasignación de cartera (#248).
  */
 export async function reassignOpportunityTo(
   tx: ClientsTransaction,
@@ -265,10 +266,10 @@ export async function reassignOpportunityTo(
   agent: OpportunityAgent,
   actor: Actor,
   now: Date,
-  inquiryId?: string,
+  origin: Omit<AssignmentOrigin, 'by'> = {},
 ): Promise<Result<boolean, OpportunityClosedError>> {
   const before = opportunityAuditState(opportunity);
-  const changed = opportunity.assignAgent(agent, now, { by: actor.id, inquiryId });
+  const changed = opportunity.assignAgent(agent, now, { ...origin, by: actor.id });
   if (changed.isErr()) return err(changed.error);
   if (!changed.value) return ok(false);
   await tx.opportunities.save(opportunity, actor.id);

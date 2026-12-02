@@ -786,6 +786,11 @@ export {
   type MoveAgentBranchRecordsError,
 } from './application/handlers/move-agent-branch-records';
 export {
+  ReassignAgentPortfolio,
+  type AgentPortfolioReassigned,
+  type ReassignAgentPortfolioError,
+} from './application/handlers/reassign-agent-portfolio';
+export {
   SendFollowUpDigests,
   type FollowUpDigestError,
   type FollowUpDigestFailure,

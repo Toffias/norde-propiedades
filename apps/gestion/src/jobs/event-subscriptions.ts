@@ -7,6 +7,7 @@ import type {
   ApplyOpportunityRules,
   MoveAgentBranchRecords,
   MatchFollowUps,
+  ReassignAgentPortfolio,
   NotifyTeamOfOpportunity,
   OpportunityRuleEvent,
   RecordClientActivity,
@@ -22,6 +23,7 @@ import type {
 } from '@norde/core/conversations';
 import type {
   MoveMergedClientFavorites,
+  RecordPortfolioReassignmentPart,
   RemoveErasedClientFavorites,
   RunTokkoUsersImport,
 } from '@norde/core/identity';
@@ -47,6 +49,7 @@ import {
   type DeleteStoredMediaFiles,
   type MoveMergedClientLinks,
   type MoveProducerBranchRecords,
+  type ReassignProducerPortfolio,
   type UnlinkErasedClients,
   type GenerateMediaVariants,
   type GenerateReservedCover,
@@ -59,7 +62,7 @@ import {
   type RunPropertyImport,
   type RunTokkoApiPropertyImport,
 } from '@norde/core/properties';
-import type { Actor, Result } from '@norde/core/shared';
+import { PortfolioReassignmentInputSchema, type Actor, type Result } from '@norde/core/shared';
 import type { Logger } from 'pino';
 import { z } from 'zod';
 
@@ -114,6 +117,22 @@ const UserBranchChangedPayloadSchema = z.object({
   userId: z.uuid(),
   fromBranchId: z.uuid(),
   toBranchId: z.uuid(),
+});
+/** Lo que avisa cada módulo al terminar su parte de una reasignación de cartera (#248). */
+const PortfolioPartFailureSchema = z.enum(['target_unavailable', 'requester_unavailable']);
+const AgentPortfolioReassignedPayloadSchema = z.object({
+  reassignmentId: z.uuid(),
+  clients: z.int().min(0),
+  opportunities: z.int().min(0),
+  skipped: z.int().min(0),
+  failure: PortfolioPartFailureSchema.nullish(),
+});
+const ProducerPortfolioReassignedPayloadSchema = z.object({
+  reassignmentId: z.uuid(),
+  properties: z.int().min(0),
+  developments: z.int().min(0),
+  skipped: z.int().min(0),
+  failure: PortfolioPartFailureSchema.nullish(),
 });
 const RulePayloadSchema = z.object({
   opportunityId: z.string(),
@@ -339,6 +358,13 @@ export interface BranchChangeJobs {
   readonly properties: Pick<MoveProducerBranchRecords, 'execute'>;
 }
 
+/** La reasignación de cartera (#248): cada módulo pasa lo suyo e identity cierra la corrida. */
+export interface PortfolioJobs {
+  readonly clients: Pick<ReassignAgentPortfolio, 'execute'>;
+  readonly properties: Pick<ReassignProducerPortfolio, 'execute'>;
+  readonly recordPart: Pick<RecordPortfolioReassignmentPart, 'execute'>;
+}
+
 /**
  * Lo que traen las reasignaciones de clients. Quién asignó y la consulta que la provocó faltan en
  * los eventos de antes de las notificaciones; un agente vacío llega como `null` o no llega.
@@ -349,6 +375,7 @@ const AssignmentPayloadSchema = z.object({
   toAgentId: z.string().nullish(),
   assignedBy: z.string().nullish(),
   inquiryId: z.string().nullish(),
+  portfolioReassignmentId: z.string().nullish(),
 });
 const InquiryAssignedPayloadSchema = z.object({
   inquiryId: z.uuid(),
@@ -394,6 +421,7 @@ function notificationSubscriptions(
     toAgentId: optional(payload.toAgentId),
     assignedBy: optional(payload.assignedBy),
     inquiryId: optional(payload.inquiryId),
+    portfolioReassignmentId: optional(payload.portfolioReassignmentId),
     occurredAt: event.occurredAt,
   });
   return [
@@ -1002,6 +1030,73 @@ function branchChangeSubscriptions(
   ];
 }
 
+/**
+ * La reasignación de la cartera de un usuario (#248): cada módulo pasa lo suyo y avisa cuánto pasó;
+ * identity lo anota y, con las dos partes, la termina. Un error inesperado se reintenta: los
+ * módulos son idempotentes (lo ya pasado no se vuelve a encontrar).
+ */
+function portfolioSubscriptions(
+  jobs: PortfolioJobs,
+  actor: Actor,
+  logger: Logger,
+): EventSubscription[] {
+  const move = (
+    name: string,
+    useCase: PortfolioJobs['clients'] | PortfolioJobs['properties'],
+  ): EventSubscription => ({
+    eventType: 'identity.portfolio_reassignment_requested',
+    name,
+    handle: async (event) => {
+      const payload = PortfolioReassignmentInputSchema.parse(event.payload);
+      const result = await useCase.execute(payload, actor);
+      if (result.isErr()) logger.error({ eventId: event.id, name }, 'Portfolio move skipped');
+    },
+  });
+  const record = async (
+    event: DeliveredEvent,
+    input: Parameters<PortfolioJobs['recordPart']['execute']>[0],
+  ) => {
+    const result = await jobs.recordPart.execute(input, actor);
+    if (result.isErr()) {
+      logger.error({ eventId: event.id, error: result.error }, 'Portfolio part not recorded');
+    }
+  };
+  return [
+    move('reassign-agent-portfolio', jobs.clients),
+    move('reassign-producer-portfolio', jobs.properties),
+    {
+      eventType: 'clients.agent_portfolio_reassigned',
+      name: 'record-portfolio-part',
+      handle: async (event) => {
+        const { reassignmentId, clients, opportunities, skipped, failure } =
+          AgentPortfolioReassignedPayloadSchema.parse(event.payload);
+        await record(event, {
+          reassignmentId,
+          part: 'clients',
+          moved: { clients, opportunities },
+          skipped,
+          ...(failure ? { failure } : {}),
+        });
+      },
+    },
+    {
+      eventType: 'properties.producer_portfolio_reassigned',
+      name: 'record-portfolio-part',
+      handle: async (event) => {
+        const { reassignmentId, properties, developments, skipped, failure } =
+          ProducerPortfolioReassignedPayloadSchema.parse(event.payload);
+        await record(event, {
+          reassignmentId,
+          part: 'properties',
+          moved: { properties, developments },
+          skipped,
+          ...(failure ? { failure } : {}),
+        });
+      },
+    },
+  ];
+}
+
 function routeInquirySubscription(
   routeInquiry: Pick<RouteInquiry, 'execute'>,
   actor: Actor,
@@ -1033,6 +1128,7 @@ export function eventSubscriptions(deps: {
   readonly erasure: ErasureJobs;
   readonly merge: MergeJobs;
   readonly branchChange: BranchChangeJobs;
+  readonly portfolio: PortfolioJobs;
   readonly runImport: Pick<RunClientImport, 'execute'>;
   /** La importación de unidades de un emprendimiento desde Excel (#7). */
   readonly runUnitImport: Pick<RunDevelopmentUnitImport, 'execute'>;
@@ -1087,6 +1183,7 @@ export function eventSubscriptions(deps: {
     ...erasureSubscriptions(deps.erasure, deps.actor, deps.logger),
     ...mergeSubscriptions(deps.merge, deps.actor, deps.logger),
     ...branchChangeSubscriptions(deps.branchChange, deps.actor, deps.logger),
+    ...portfolioSubscriptions(deps.portfolio, deps.actor, deps.logger),
     ...opportunitySubscriptions(deps.opportunities, deps.actor, deps.logger),
     ...followUpSubscriptions(deps.matchFollowUps, deps.actor, deps.logger),
     ...notificationSubscriptions(deps.notifyAssignment, deps.actor, deps.logger),

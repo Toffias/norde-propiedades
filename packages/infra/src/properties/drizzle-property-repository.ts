@@ -13,8 +13,14 @@ import {
   type PropertyRepository,
   type UnitDesignation,
 } from '@norde/core/properties';
-import { parseId, type IdGenerator, type OwnerBranchMove, type Result } from '@norde/core/shared';
-import { and, asc, eq, inArray, notInArray, sql, type SQL } from 'drizzle-orm';
+import {
+  parseId,
+  type IdGenerator,
+  type OwnedBatch,
+  type OwnerBranchMove,
+  type Result,
+} from '@norde/core/shared';
+import { and, asc, eq, gt, inArray, isNull, notInArray, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 
 import type { DbExecutor } from '../db/executor';
@@ -105,6 +111,22 @@ export class DrizzlePropertyRepository implements PropertyRepository {
       .where(inArray(properties.id, batch))
       .returning({ id: properties.id });
     return moved.map((row) => stored(parseId<'Property'>(row.id)));
+  }
+
+  async findIdsByProducer(batch: OwnedBatch): Promise<readonly PropertyId[]> {
+    const rows = await this.db
+      .select({ id: properties.id })
+      .from(properties)
+      .where(
+        and(
+          eq(properties.producerUserId, batch.ownerId),
+          isNull(properties.deletedAt),
+          batch.afterId === undefined ? undefined : gt(properties.id, batch.afterId),
+        ),
+      )
+      .orderBy(asc(properties.id))
+      .limit(batch.limit);
+    return rows.map((row) => stored(parseId<'Property'>(row.id)));
   }
 
   async findByCode(code: string): Promise<Property | undefined> {

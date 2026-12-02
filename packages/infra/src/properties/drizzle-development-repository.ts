@@ -8,8 +8,8 @@ import {
   type DevelopmentId,
   type DevelopmentRepository,
 } from '@norde/core/properties';
-import { parseId, type OwnerBranchMove, type Result } from '@norde/core/shared';
-import { and, asc, count, eq, inArray, isNull } from 'drizzle-orm';
+import { parseId, type OwnedBatch, type OwnerBranchMove, type Result } from '@norde/core/shared';
+import { and, asc, count, eq, gt, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 
 import type { DbExecutor } from '../db/executor';
@@ -80,6 +80,22 @@ export class DrizzleDevelopmentRepository implements DevelopmentRepository {
       .where(inArray(developments.id, batch))
       .returning({ id: developments.id });
     return moved.map((row) => stored(parseId<'Development'>(row.id)));
+  }
+
+  async findIdsByProducer(batch: OwnedBatch): Promise<readonly DevelopmentId[]> {
+    const rows = await this.db
+      .select({ id: developments.id })
+      .from(developments)
+      .where(
+        and(
+          eq(developments.producerUserId, batch.ownerId),
+          isNull(developments.deletedAt),
+          batch.afterId === undefined ? undefined : gt(developments.id, batch.afterId),
+        ),
+      )
+      .orderBy(asc(developments.id))
+      .limit(batch.limit);
+    return rows.map((row) => stored(parseId<'Development'>(row.id)));
   }
 
   /** Por `developments_code_uq`. */

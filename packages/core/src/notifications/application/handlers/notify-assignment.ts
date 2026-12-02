@@ -43,6 +43,7 @@ export class NotifyAssignment {
       toAgentId: assignment.toAgentId,
       assignedBy: assignment.assignedBy,
       inquiryId: assignment.inquiryId,
+      portfolioReassignmentId: assignment.portfolioReassignmentId,
     });
     if (userId === undefined) return ok({ notified: false });
 

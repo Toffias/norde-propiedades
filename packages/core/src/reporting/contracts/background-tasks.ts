@@ -6,7 +6,7 @@ import { pageQuerySchema } from '../../shared/contracts';
 
 /**
  * Qué proceso es: las variantes de las fotos de una ficha o de una importación, las importaciones,
- * las acciones masivas de oportunidades, los PDF de la ficha y de una selección del buscador y las
+ * las reasignaciones de cartera entre usuarios, las acciones masivas de oportunidades, los PDF de la ficha y de una selección del buscador y las
  * publicaciones en los portales.
  */
 export const BACKGROUND_TASK_KINDS = [
@@ -16,6 +16,7 @@ export const BACKGROUND_TASK_KINDS = [
   'property_import',
   'unit_import',
   'tokko_users_import',
+  'portfolio_reassignment',
   'opportunity_bulk',
   'property_document',
   'property_list_document',

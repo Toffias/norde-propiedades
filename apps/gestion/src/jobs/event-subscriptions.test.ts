@@ -23,6 +23,7 @@ import {
   type ErasureJobs,
   type MergeJobs,
   type BranchChangeJobs,
+  type PortfolioJobs,
   type OpportunityJobs,
   type PropertyJobs,
   type SiteRevalidation,
@@ -124,6 +125,7 @@ function clientJobs(calls: unknown[] = []): {
   readonly erasure: ErasureJobs;
   readonly merge: MergeJobs;
   readonly branchChange: BranchChangeJobs;
+  readonly portfolio: PortfolioJobs;
   readonly notifyAssignment: Pick<NotifyAssignment, 'execute'>;
   readonly runImport: Pick<RunClientImport, 'execute'>;
   readonly runUnitImport: Pick<RunDevelopmentUnitImport, 'execute'>;
@@ -176,6 +178,42 @@ function clientJobs(calls: unknown[] = []): {
         execute: (input, by) => {
           calls.push(['branch-properties', input, by.id]);
           return Promise.resolve(ok({ properties: 1, developments: 1 }));
+        },
+      },
+    },
+    portfolio: {
+      clients: {
+        execute: (input, by) => {
+          calls.push(['portfolio-clients', input, by.id]);
+          return Promise.resolve(
+            ok({
+              reassignmentId: input.reassignmentId,
+              clients: 1,
+              opportunities: 1,
+              skipped: 0,
+              failure: undefined,
+            }),
+          );
+        },
+      },
+      properties: {
+        execute: (input, by) => {
+          calls.push(['portfolio-properties', input, by.id]);
+          return Promise.resolve(
+            ok({
+              reassignmentId: input.reassignmentId,
+              properties: 1,
+              developments: 0,
+              skipped: 0,
+              failure: undefined,
+            }),
+          );
+        },
+      },
+      recordPart: {
+        execute: (input, by) => {
+          calls.push(['portfolio-part', input, by.id]);
+          return Promise.resolve(ok({ status: 'running' as const }));
         },
       },
     },
@@ -311,6 +349,10 @@ describe('eventSubscriptions', () => {
       'clients.clients_merged.move-notifications',
       'identity.user_branch_changed.move-agent-branch-records',
       'identity.user_branch_changed.move-producer-branch-records',
+      'identity.portfolio_reassignment_requested.reassign-agent-portfolio',
+      'identity.portfolio_reassignment_requested.reassign-producer-portfolio',
+      'clients.agent_portfolio_reassigned.record-portfolio-part',
+      'properties.producer_portfolio_reassigned.record-portfolio-part',
       'clients.opportunity_reassigned.apply-rules',
       'clients.opportunity_request_added.apply-rules',
       'clients.opportunity_listings_featured.apply-rules',
@@ -681,6 +723,75 @@ describe('eventSubscriptions', () => {
     ).rejects.toThrow();
     await expect(
       byType('clients.client_erased')[0]?.handle({ ...event, payload: { erasedClientIds: [] } }),
+    ).rejects.toThrow();
+  });
+
+  it('reassigns a user portfolio in each module and records each part (#248)', async () => {
+    const calls: unknown[] = [];
+    const subscriptions = eventSubscriptions({
+      notifyTeam: { execute: () => Promise.resolve(ok(undefined)) },
+      recordActivity: recordActivity(),
+      properties: propertyJobs(),
+      ...clientJobs(calls),
+      actor,
+      logger: pino({ level: 'silent' }),
+    });
+    const byType = (type: string) => subscriptions.filter((s) => s.eventType === type);
+    const requested = {
+      reassignmentId: IMPORT_ID,
+      fromUserId: CLIENT_ID,
+      toUserId: DUPLICATE_ID,
+      requestedBy: CLIENT_ID,
+    };
+
+    for (const subscription of byType('identity.portfolio_reassignment_requested')) {
+      await subscription.handle({ ...event, payload: requested });
+    }
+    await byType('clients.agent_portfolio_reassigned')[0]?.handle({
+      ...event,
+      payload: {
+        reassignmentId: IMPORT_ID,
+        clients: 3,
+        opportunities: 1,
+        skipped: 1,
+        failure: 'target_unavailable',
+      },
+    });
+    await byType('properties.producer_portfolio_reassigned')[0]?.handle({
+      ...event,
+      payload: { reassignmentId: IMPORT_ID, properties: 2, developments: 0, skipped: 0 },
+    });
+
+    expect(calls).toEqual([
+      ['portfolio-clients', requested, 'system:scheduler'],
+      ['portfolio-properties', requested, 'system:scheduler'],
+      [
+        'portfolio-part',
+        {
+          reassignmentId: IMPORT_ID,
+          part: 'clients',
+          moved: { clients: 3, opportunities: 1 },
+          skipped: 1,
+          failure: 'target_unavailable',
+        },
+        'system:scheduler',
+      ],
+      [
+        'portfolio-part',
+        {
+          reassignmentId: IMPORT_ID,
+          part: 'properties',
+          moved: { properties: 2, developments: 0 },
+          skipped: 0,
+        },
+        'system:scheduler',
+      ],
+    ]);
+    await expect(
+      byType('identity.portfolio_reassignment_requested')[0]?.handle({
+        ...event,
+        payload: { fromUserId: CLIENT_ID },
+      }),
     ).rejects.toThrow();
   });
 

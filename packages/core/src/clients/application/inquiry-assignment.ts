@@ -163,7 +163,9 @@ export async function assignInquiryIn(
   if (client.ownership.ownerId === undefined && agent.agentId !== undefined) {
     await takeCharge(tx, client, agent, actor, { now, inquiryId: inquiry.id });
   }
-  const reassigned = await reassignOpportunityTo(tx, opportunity, agent, actor, now, inquiry.id);
+  const reassigned = await reassignOpportunityTo(tx, opportunity, agent, actor, now, {
+    inquiryId: inquiry.id,
+  });
   // Recién abierta o actualizada por una consulta: está abierta.
   if (reassigned.isErr()) throw new Error(`Opportunity ${opportunity.id} is closed`);
 

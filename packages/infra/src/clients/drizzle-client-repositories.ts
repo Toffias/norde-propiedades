@@ -17,6 +17,7 @@ import {
   type ContactChannel,
   type ContactKeys,
   REFERRAL_RESULTS,
+  isOpenStatus,
   type OpportunityId,
   type OpportunityRepository,
   type OpportunitySearch,
@@ -26,10 +27,11 @@ import {
   parseId,
   Phone,
   type IdGenerator,
+  type OwnedBatch,
   type OwnerBranchMove,
   type Result,
 } from '@norde/core/shared';
-import { and, asc, eq, inArray, isNull, notInArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, notInArray, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 
 import type { DbExecutor } from '../db/executor';
@@ -45,6 +47,9 @@ import {
   opportunities,
   opportunityStatusChanges,
 } from '../db/schema';
+
+/** Las categorías de las oportunidades cerradas: las abiertas son las demás. */
+const CLOSED_STATUSES = OPPORTUNITY_STATUSES.filter((status) => !isOpenStatus(status));
 
 const ChannelSchema = z.enum(CONTACT_CHANNELS);
 const KindSchema = z.enum(CLIENT_KINDS);
@@ -136,6 +141,22 @@ export class DrizzleClientRepository implements ClientRepository {
       .where(inArray(clients.id, batch))
       .returning({ id: clients.id });
     return moved.map((row) => storedId<'Client'>(row.id));
+  }
+
+  async findIdsByAgent(batch: OwnedBatch): Promise<readonly ClientId[]> {
+    const rows = await this.db
+      .select({ id: clients.id })
+      .from(clients)
+      .where(
+        and(
+          eq(clients.agentId, batch.ownerId),
+          isNull(clients.deletedAt),
+          batch.afterId === undefined ? undefined : gt(clients.id, batch.afterId),
+        ),
+      )
+      .orderBy(asc(clients.id))
+      .limit(batch.limit);
+    return rows.map((row) => storedId<'Client'>(row.id));
   }
 
   async findMatching(contact: ContactKeys): Promise<Client[]> {
@@ -546,6 +567,22 @@ export class DrizzleOpportunityRepository implements OpportunityRepository {
       .where(inArray(opportunities.id, batch))
       .returning({ id: opportunities.id });
     return moved.map((row) => storedId<'Opportunity'>(row.id));
+  }
+
+  async findOpenIdsByAgent(batch: OwnedBatch): Promise<readonly OpportunityId[]> {
+    const rows = await this.db
+      .select({ id: opportunities.id })
+      .from(opportunities)
+      .where(
+        and(
+          eq(opportunities.agentId, batch.ownerId),
+          notInArray(opportunities.status, CLOSED_STATUSES),
+          batch.afterId === undefined ? undefined : gt(opportunities.id, batch.afterId),
+        ),
+      )
+      .orderBy(asc(opportunities.id))
+      .limit(batch.limit);
+    return rows.map((row) => storedId<'Opportunity'>(row.id));
   }
 
   async findOpenByClient(clientId: ClientId) {

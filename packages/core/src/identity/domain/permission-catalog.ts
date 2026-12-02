@@ -308,6 +308,10 @@ export const PERMISSION_CATALOG: readonly PermissionGroup[] = [
           { permission: 'users:create', label: 'Crear usuarios' },
           { permission: 'users:update', label: 'Editar usuarios y sus roles' },
           { permission: 'users:suspend', label: 'Suspender y reactivar usuarios' },
+          {
+            permission: 'users:reassign-portfolio',
+            label: 'Reasignar la cartera de un usuario a otro',
+          },
           { permission: 'users:reset-password', label: 'Blanquear contraseñas' },
           { permission: 'users:permissions', label: 'Dar o quitar permisos propios a un usuario' },
         ],

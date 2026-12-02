@@ -1,3 +1,4 @@
+import type { OwnedBatch } from '../../shared/domain/owned-batch';
 import type { OwnerBranchMove } from '../../shared/domain/owner-branch-move';
 import type { UnitDesignation } from './development-unit-import';
 import type { Property, PropertyId } from './property';
@@ -19,4 +20,6 @@ export interface PropertyRepository {
   save(property: Property, actorId: string): Promise<void>;
   /** Mueve un lote de los de un dueño a su sucursal nueva (#221). Devuelve los IDs movidos. */
   moveOwnerBranch(move: OwnerBranchMove): Promise<readonly PropertyId[]>;
+  /** Un lote de los que captó un usuario, fuera de la papelera (#248). */
+  findIdsByProducer(batch: OwnedBatch): Promise<readonly PropertyId[]>;
 }

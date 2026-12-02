@@ -1,17 +1,25 @@
 import { describe, expect, it } from 'vitest';
 
 import { USER_STATUSES } from '../domain/access';
+import { PORTFOLIO_PARTS, PORTFOLIO_REASSIGNMENT_FAILURES } from '../domain/portfolio-reassignment';
 
 import {
   CreateUserInputSchema,
   ListUsersQuerySchema,
   MIN_PASSWORD_LENGTH,
+  PORTFOLIO_PART_VALUES,
+  PORTFOLIO_REASSIGNMENT_FAILURE_VALUES,
   USER_STATUS_VALUES,
 } from './index';
 
 describe('identity contracts', () => {
   it('replicate the user statuses of the domain', () => {
     expect(USER_STATUS_VALUES).toEqual(USER_STATUSES);
+  });
+
+  it('replicate the portfolio reassignment parts and failures of the domain', () => {
+    expect(PORTFOLIO_PART_VALUES).toEqual(PORTFOLIO_PARTS);
+    expect(PORTFOLIO_REASSIGNMENT_FAILURE_VALUES).toEqual(PORTFOLIO_REASSIGNMENT_FAILURES);
   });
 
   it('list active users by name by default', () => {

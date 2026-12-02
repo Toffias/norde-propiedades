@@ -40,10 +40,8 @@ const WRONG_METHOD = 'Esa cuenta se conecta de otra forma. Recargá la página y
 /** Los avisos online se leen de Zonaprop o de MercadoLibre: el mensaje no nombra el portal. */
 const PORTAL_READ_NOT_CONFIGURED =
   'Faltan las credenciales del portal en el servidor, o el portal las rechazó: revisá la cuenta en Mi empresa → Portales.';
-const PORTAL_READ_UNAVAILABLE =
-  'El portal no respondió. Probá de nuevo en unos minutos (el sandbox de Zonaprop funciona de 7 a 21 h).';
-const ZONAPROP_UNAVAILABLE =
-  'Zonaprop no respondió. Probá de nuevo en unos minutos (el sandbox funciona de 7 a 21 h).';
+const PORTAL_READ_UNAVAILABLE = 'El portal no respondió. Probá de nuevo en unos minutos.';
+const ZONAPROP_UNAVAILABLE = 'Zonaprop no respondió. Probá de nuevo en unos minutos.';
 
 export const PORTAL_LABELS: Readonly<Record<PortalValue, string>> = {
   mercadolibre: 'MercadoLibre · Propiedades',

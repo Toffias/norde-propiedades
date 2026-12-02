@@ -62,13 +62,14 @@ const REQUIRED: Readonly<Record<ListingPropertyKind, readonly NumericField[]>> =
   garage: ['surfaceTotal'],
 };
 
-const FIELD_LABELS: Readonly<Record<NumericField, string>> = {
-  surfaceTotal: 'la superficie total',
-  surfaceCovered: 'la superficie cubierta',
-  rooms: 'los ambientes',
-  bedrooms: 'los dormitorios',
-  bathrooms: 'los baños',
-  parkingSpaces: 'las cocheras',
+/** Cómo se nombra cada campo en "Falta…" / "Faltan…" (`plural` elige el verbo). */
+const FIELD_LABELS: Readonly<Record<NumericField, { text: string; plural: boolean }>> = {
+  surfaceTotal: { text: 'la superficie total', plural: false },
+  surfaceCovered: { text: 'la superficie cubierta', plural: false },
+  rooms: { text: 'los ambientes', plural: true },
+  bedrooms: { text: 'los dormitorios', plural: true },
+  bathrooms: { text: 'los baños', plural: true },
+  parkingSpaces: { text: 'las cocheras', plural: true },
 };
 
 function numericValue(source: ListingSource, field: NumericField): number | undefined {
@@ -123,13 +124,12 @@ export function listingProblems(content: PropertyListingContent): string[] {
   }
   for (const field of REQUIRED[source.kind]) {
     if (numericValue(source, field) === undefined) {
-      problems.push(`Falta ${FIELD_LABELS[field]}.`);
+      const label = FIELD_LABELS[field];
+      problems.push(`${label.plural ? 'Faltan' : 'Falta'} ${label.text}.`);
     }
   }
   if (source.photos.length === 0) {
-    problems.push(
-      'MercadoLibre exige al menos una foto lista y marcada "Mostrar en la web" (en desarrollo, el storage tiene que ser S3 para firmar los links).',
-    );
+    problems.push('MercadoLibre exige al menos una foto lista y marcada "Mostrar en la web".');
   }
   if (!source.contact.fromBranch) {
     problems.push(

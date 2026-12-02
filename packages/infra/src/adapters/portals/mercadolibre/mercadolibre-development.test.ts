@@ -108,7 +108,7 @@ describe('developmentProblems', () => {
       characteristics: { ...unit().characteristics, rooms: undefined, surfaceCoveredM2: undefined },
     });
     expect(developmentProblems(content({ units: [bare] }))).toEqual([
-      'A la unidad AP0001 le falta la superficie cubierta, los ambientes.',
+      'A la unidad AP0001 le faltan la superficie cubierta y los ambientes.',
     ]);
   });
 

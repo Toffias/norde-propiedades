@@ -174,7 +174,7 @@ describe('MercadoLibrePortalConnector.create', () => {
     expect(unwrapErr(await connector.create('mercadolibre', CONTENT))).toEqual({
       type: 'PortalRejected',
       reason:
-        'MercadoLibre rechazó el aviso: la cuenta no tiene un paquete de publicaciones de inmuebles con cupo para este tipo de aviso (HTTP 402).',
+        'MercadoLibre rechazó el aviso: la cuenta no tiene un paquete de publicaciones de inmuebles con cupo para este tipo de aviso.',
     });
   });
 
@@ -187,11 +187,11 @@ describe('MercadoLibrePortalConnector.create', () => {
     ]);
     expect(unwrapErr(await connector.create('mercadolibre', CONTENT))).toEqual({
       type: 'PortalRejected',
-      reason: 'MercadoLibre rechazó el aviso: seller.unable_to_list (HTTP 400).',
+      reason: 'MercadoLibre rechazó el aviso: seller.unable_to_list.',
     });
     expect(unwrapErr(await connector.create('mercadolibre', CONTENT))).toEqual({
       type: 'PortalRejected',
-      reason: 'MercadoLibre rechazó el aviso (HTTP 409).',
+      reason: 'MercadoLibre rechazó el aviso.',
     });
   });
 

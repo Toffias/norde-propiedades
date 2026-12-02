@@ -50,7 +50,7 @@ describe('listingProblems', () => {
     });
     expect(listingProblems({ ...SALE, source })).toEqual([
       'Falta la superficie cubierta.',
-      'Falta los ambientes.',
+      'Faltan los ambientes.',
     ]);
   });
 

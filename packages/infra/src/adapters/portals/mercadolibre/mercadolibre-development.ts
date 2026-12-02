@@ -52,13 +52,20 @@ const REQUIRED: Readonly<Partial<Record<ListingPropertyKind, readonly UnitField[
   land: ['surfaceTotal'],
 };
 
-const FIELD_LABELS: Readonly<Record<UnitField, string>> = {
-  surfaceTotal: 'la superficie total',
-  surfaceCovered: 'la superficie cubierta',
-  rooms: 'los ambientes',
-  bedrooms: 'los dormitorios',
-  bathrooms: 'los baños',
+/** Cómo se nombra cada campo en "le falta…" / "le faltan…" (`plural` elige el verbo). */
+const FIELD_LABELS: Readonly<Record<UnitField, { text: string; plural: boolean }>> = {
+  surfaceTotal: { text: 'la superficie total', plural: false },
+  surfaceCovered: { text: 'la superficie cubierta', plural: false },
+  rooms: { text: 'los ambientes', plural: true },
+  bedrooms: { text: 'los dormitorios', plural: true },
+  bathrooms: { text: 'los baños', plural: true },
 };
+
+/** "la superficie cubierta y los ambientes", "a, b y c". */
+function joinLabels(texts: readonly string[]): string {
+  if (texts.length <= 1) return texts.join('');
+  return `${texts.slice(0, -1).join(', ')} y ${texts.at(-1) ?? ''}`;
+}
 
 function fieldValue(unit: ListingSource, field: UnitField): number | undefined {
   const c = unit.characteristics;
@@ -143,7 +150,11 @@ export function developmentProblems(content: DevelopmentListingContent): string[
       .filter((field) => fieldValue(unit, field) === undefined)
       .map((field) => FIELD_LABELS[field]);
     if (missing.length > 0) {
-      problems.push(`A la unidad ${unit.code} le falta ${missing.join(', ')}.`);
+      const plural = missing.length > 1 || missing.some((label) => label.plural);
+      const texts = missing.map((label) => label.text);
+      problems.push(
+        `A la unidad ${unit.code} ${plural ? 'le faltan' : 'le falta'} ${joinLabels(texts)}.`,
+      );
     }
   }
   if (source.photos.length === 0 && units.some((unit) => unit.photos.length === 0)) {

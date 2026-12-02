@@ -15,11 +15,14 @@ import {
   type InquiryFilterValues,
 } from '../../../features/inquiries/components/inquiries-view';
 import { INQUIRY_LIST_ERROR_MESSAGES } from '../../../features/inquiries/messages';
+import { ForbiddenSection } from '../../../features/shell/components/forbidden-section';
 import { messageForError } from '../../../lib/errors';
 import { parseListParams, type SearchParams } from '../../../lib/list-params';
 import { requireSession } from '../../../lib/session';
 
 export const metadata: Metadata = { title: 'Consultas' };
+
+const SUBTITLE = 'Lo que llega de los portales y de la web, hasta que se asigna a un contacto';
 
 export default async function InquiriesPage({
   searchParams,
@@ -39,6 +42,14 @@ export default async function InquiriesPage({
     inquiries.countInquiriesBySource.execute(actor),
   ]);
 
+  if (result.isErr() && result.error.type === 'Forbidden') {
+    return (
+      <ForbiddenSection
+        header={<PageHeader icon={InboxIcon} title="Consultas" subtitle={SUBTITLE} />}
+      />
+    );
+  }
+
   const filters: InquiryFilterValues = {
     tab: query.tab,
     branchId: query.branchId ?? '',
@@ -57,7 +68,7 @@ export default async function InquiriesPage({
       <PageHeader
         icon={InboxIcon}
         title="Consultas"
-        subtitle="Lo que llega de los portales y de la web, hasta que se asigna a un contacto"
+        subtitle={SUBTITLE}
         actions={
           inquiryRulesEnabled() &&
           actor.can('inquiries:manage') && (

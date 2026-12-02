@@ -12,12 +12,20 @@ import { PublicationSummary } from '../../../features/publications/components/pu
 import { OWNER_KIND_LABELS } from '../../../features/publications/labels';
 import { portalPath } from '../../../features/publications/paths';
 import { loadPublicationOverview } from '../../../features/publications/queries';
+import { ForbiddenSection } from '../../../features/shell/components/forbidden-section';
 
 export const metadata: Metadata = { title: 'Difusión' };
 
 /** Difusión (#114): el resumen de lo publicado y los contadores de cada portal prendido. */
 export default async function PublicationsPage() {
   const loaded = await loadPublicationOverview();
+  const header = (
+    <PageHeader
+      icon={MegaphoneIcon}
+      title="Difusión"
+      subtitle="Qué está publicado en la web y en cada portal"
+    />
+  );
   if (loaded.kind === 'hidden') {
     return (
       <ErrorState
@@ -27,17 +35,13 @@ export default async function PublicationsPage() {
     );
   }
   if (loaded.kind === 'error') {
-    return <ErrorState title="No podés ver esta sección" description={loaded.message} />;
+    return <ForbiddenSection header={header} />;
   }
   const { overview } = loaded;
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader
-        icon={MegaphoneIcon}
-        title="Difusión"
-        subtitle="Qué está publicado en la web y en cada portal"
-      />
+      {header}
 
       <PublicationSummary overview={overview} />
 

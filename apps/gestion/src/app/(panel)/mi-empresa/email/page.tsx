@@ -1,5 +1,4 @@
 import { MailIcon, SendIcon } from 'lucide-react';
-import { ErrorState } from '@norde/ui/components/error-state';
 import { SectionCard } from '@norde/ui/components/section-card';
 import type { Metadata } from 'next';
 
@@ -8,13 +7,14 @@ import {
   TestEmailForm,
 } from '../../../../features/settings/components/email-settings-form';
 import { loadCompanySettings } from '../../../../features/settings/queries';
+import { ForbiddenSection } from '../../../../features/shell/components/forbidden-section';
 
 export const metadata: Metadata = { title: 'Email' };
 
 export default async function EmailSettingsPage() {
   const loaded = await loadCompanySettings();
   if (!loaded.ok) {
-    return <ErrorState title="No podés ver esta sección" description={loaded.message} />;
+    return <ForbiddenSection />;
   }
 
   return (

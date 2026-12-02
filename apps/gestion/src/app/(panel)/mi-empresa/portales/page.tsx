@@ -1,4 +1,3 @@
-import { ErrorState } from '@norde/ui/components/error-state';
 import { SectionCard } from '@norde/ui/components/section-card';
 import { CheckCircle2Icon, FileTextIcon } from 'lucide-react';
 import type { Metadata } from 'next';
@@ -14,6 +13,7 @@ import {
 import { PortalFooterForm } from '../../../../features/settings/components/portal-footer-form';
 import { loadCompanySettings } from '../../../../features/settings/queries';
 import { FormAlert } from '../../../../features/shared/components/form-alert';
+import { ForbiddenSection } from '../../../../features/shell/components/forbidden-section';
 
 export const metadata: Metadata = { title: 'Portales' };
 
@@ -29,7 +29,7 @@ export default async function PortalsSettingsPage({
   ]);
   // Quien solo ve la difusión (un agente) ve las cuentas, pero no el pie, que es de la empresa.
   if (!loaded.ok && accounts.kind !== 'ok') {
-    return <ErrorState title="No podés ver esta sección" description={loaded.message} />;
+    return <ForbiddenSection />;
   }
   const connected = (method: 'account_code' | 'oauth') =>
     accounts.kind === 'ok'

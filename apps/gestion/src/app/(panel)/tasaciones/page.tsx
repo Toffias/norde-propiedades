@@ -11,6 +11,7 @@ import {
   type AppraisalFilterValues,
 } from '../../../features/appraisals/components/appraisals-view';
 import { APPRAISAL_READ_ERROR_MESSAGES } from '../../../features/appraisals/messages';
+import { ForbiddenSection } from '../../../features/shell/components/forbidden-section';
 import { messageForError } from '../../../lib/errors';
 import { parseListParams, type SearchParams } from '../../../lib/list-params';
 import { requireSession } from '../../../lib/session';
@@ -28,6 +29,16 @@ export default async function AppraisalsPage({
     await searchParams,
   );
   const result = await getContainer().appraisals.listAppraisals.execute(query, actor);
+  const header = (
+    <PageHeader
+      icon={CalculatorIcon}
+      title="Tasaciones"
+      subtitle="Las tasaciones pedidas por propietarios: pendientes, tasadas, descartadas e ingresadas"
+    />
+  );
+  if (result.isErr() && result.error.type === 'Forbidden') {
+    return <ForbiddenSection header={header} />;
+  }
   const page = result.isOk() ? result.value : undefined;
 
   const filters: AppraisalFilterValues = {
@@ -52,11 +63,7 @@ export default async function AppraisalsPage({
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader
-        icon={CalculatorIcon}
-        title="Tasaciones"
-        subtitle="Las tasaciones pedidas por propietarios: pendientes, tasadas, descartadas e ingresadas"
-      />
+      {header}
 
       {invalidKeys.length > 0 && (
         <p role="status" className="text-sm text-muted-foreground">

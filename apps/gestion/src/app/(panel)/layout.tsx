@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { getContainer } from '../../container';
 import { PanelShell } from '../../features/shell/components/panel-shell';
 import { SIDEBAR_COLLAPSED, SIDEBAR_COOKIE } from '../../features/shell/navigation';
+import { loadAllowedPaths } from '../../features/shell/queries';
 import { parseSearchKinds, SEARCH_KINDS_COOKIE } from '../../features/shell/search-kinds';
 import { requireSession } from '../../lib/session';
 
@@ -21,7 +22,9 @@ export default async function PanelLayout({ children }: { readonly children: Rea
   // Las oportunidades nuevas asignadas a quien entra (lo que tiene pendiente de atender) y las
   // consultas sin asignar.
   // Y para la campana de la barra, sus avisos sin leer y los procesos que pidió y siguen en curso.
-  const [pending, unassigned, brand, tasks, unread] = await Promise.all([
+  // El menú muestra solo lo que puede abrir; cada página vuelve a decidirlo con su caso de uso.
+  const [allowed, pending, unassigned, brand, tasks, unread] = await Promise.all([
+    loadAllowedPaths(),
     clients.countPendingOpportunities.execute(actor),
     inquiries.countPendingInquiries.execute(actor),
     settings.getCompanyBrand.execute({}, actor),
@@ -33,6 +36,7 @@ export default async function PanelLayout({ children }: { readonly children: Rea
     <PanelShell
       profile={profile}
       initiallyCollapsed={collapsed}
+      allowedPaths={allowed}
       searchKinds={searchKinds}
       notifications={{
         unread: unread.isOk() ? unread.value.unread : 0,

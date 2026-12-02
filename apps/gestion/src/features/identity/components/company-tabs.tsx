@@ -16,11 +16,18 @@ import { currentCompanyGroup, visibleSections } from '../../shell/company-naviga
 const PILL =
   'inline-flex items-center justify-center rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-medium whitespace-nowrap text-secondary-foreground transition-colors outline-none';
 
-export function CompanyTabs({ features }: { readonly features: CompanyFeatures }) {
+export function CompanyTabs({
+  features,
+  allowedPaths,
+}: {
+  readonly features: CompanyFeatures;
+  /** Las secciones que quien entra puede abrir: las demás no se muestran como pestaña. */
+  readonly allowedPaths: readonly string[];
+}) {
   const pathname = usePathname();
   const group = currentCompanyGroup(pathname);
   if (group === undefined) return <PageHeader icon={SettingsIcon} title="Mi empresa" />;
-  const sections = visibleSections(group, features);
+  const sections = visibleSections(group, features, allowedPaths);
 
   return (
     <div className="flex flex-col gap-4">

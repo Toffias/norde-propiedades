@@ -1,5 +1,4 @@
 import { InfoIcon, StampIcon } from 'lucide-react';
-import { ErrorState } from '@norde/ui/components/error-state';
 import { SectionCard } from '@norde/ui/components/section-card';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
@@ -8,6 +7,7 @@ import { companyFeatures } from '../../../../config/env';
 import { LogoUploader } from '../../../../features/settings/components/logo-uploader';
 import { WatermarkForm } from '../../../../features/settings/components/watermark-form';
 import { loadCompanySettings } from '../../../../features/settings/queries';
+import { ForbiddenSection } from '../../../../features/shell/components/forbidden-section';
 
 export const metadata: Metadata = { title: 'Marca de agua' };
 
@@ -15,7 +15,7 @@ export default async function WatermarkPage() {
   if (!companyFeatures().watermark) notFound();
   const loaded = await loadCompanySettings();
   if (!loaded.ok) {
-    return <ErrorState title="No podés ver esta sección" description={loaded.message} />;
+    return <ForbiddenSection />;
   }
   const { watermark } = loaded.settings;
 

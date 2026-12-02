@@ -2,7 +2,6 @@ import { PORTAL_VALUES, type PortalValue } from '@norde/core/portals/contracts';
 import { ListPortalPublicationsQuerySchema } from '@norde/core/reporting/contracts';
 import { Card } from '@norde/ui/components/card';
 import { DataTableError } from '@norde/ui/components/data-table';
-import { ErrorState } from '@norde/ui/components/error-state';
 import { PageHeader } from '@norde/ui/components/page-header';
 import { cn } from '@norde/ui/lib/utils';
 import { ArrowLeftIcon } from 'lucide-react';
@@ -20,6 +19,7 @@ import {
   loadPortalPublications,
   loadPublicationOverview,
 } from '../../../../features/publications/queries';
+import { ForbiddenSection } from '../../../../features/shell/components/forbidden-section';
 import { parseListParams, type SearchParams } from '../../../../lib/list-params';
 
 export const metadata: Metadata = { title: 'Difusión' };
@@ -46,7 +46,13 @@ export default async function PortalPublicationsPage({
   const loaded = await loadPublicationOverview();
   if (loaded.kind === 'hidden') notFound();
   if (loaded.kind === 'error') {
-    return <ErrorState title="No podés ver esta sección" description={loaded.message} />;
+    return (
+      <ForbiddenSection
+        header={
+          <PageHeader leading={<PortalMark portal={portal} />} title={PORTAL_LABELS[portal]} />
+        }
+      />
+    );
   }
   const overview = loaded.overview.portals.find((p) => p.portal === portal);
   // Un portal apagado no tiene pantalla: se prende en Mi empresa → Portales.

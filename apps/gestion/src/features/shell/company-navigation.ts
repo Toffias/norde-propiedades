@@ -71,18 +71,36 @@ export const COMPANY_GROUPS: readonly CompanyGroup[] = [
   },
   {
     label: 'Agente de IA',
-    description:
-      'Consumo de OpenAI y topes del agente de WhatsApp y del chat del sitio, con su variable',
+    description: 'Consumo de OpenAI y topes del agente de WhatsApp y del chat del sitio',
     sections: [{ label: 'Logs de IA', href: '/mi-empresa/logs-ia' }],
   },
 ];
 
-/** Los grupos como submenú de "Mi empresa": cada uno lleva a su primera sección. */
-export const COMPANY_NAV_ITEMS: readonly NavSubItem[] = COMPANY_GROUPS.map((group) => ({
-  href: group.sections[0].href,
-  label: group.label,
-  activePaths: group.sections.slice(1).map((section) => section.href),
-}));
+/**
+ * Los grupos como submenú de "Mi empresa": cada uno lleva a su primera sección. Con `allowed` (las
+ * rutas que quien entra puede abrir), solo los grupos con alguna sección permitida, y cada uno
+ * lleva a la primera de ellas.
+ */
+export function companyNavItems(allowed?: readonly string[]): readonly NavSubItem[] {
+  return COMPANY_GROUPS.flatMap((group) => {
+    const first =
+      allowed === undefined
+        ? group.sections[0]
+        : group.sections.find((section) => allowed.includes(section.href));
+    if (first === undefined) return [];
+    return [
+      {
+        href: first.href,
+        label: group.label,
+        activePaths: group.sections
+          .filter((section) => section !== first)
+          .map((section) => section.href),
+      },
+    ];
+  });
+}
+
+export const COMPANY_NAV_ITEMS: readonly NavSubItem[] = companyNavItems();
 
 export function currentCompanyGroup(pathname: string): CompanyGroup | undefined {
   return COMPANY_GROUPS.find((group) =>
@@ -90,11 +108,15 @@ export function currentCompanyGroup(pathname: string): CompanyGroup | undefined 
   );
 }
 
+/** Las secciones del grupo con su función prendida y, con `allowed`, que quien entra puede abrir. */
 export function visibleSections(
   group: CompanyGroup,
   features: CompanyFeatures,
+  allowed?: readonly string[],
 ): readonly CompanySection[] {
   return group.sections.filter(
-    (section) => section.feature === undefined || features[section.feature],
+    (section) =>
+      (section.feature === undefined || features[section.feature]) &&
+      (allowed === undefined || allowed.includes(section.href)),
   );
 }

@@ -17,6 +17,7 @@ import {
   newsSectionsFor,
   parseNewsPeriod,
 } from '../../../features/news/news-sections';
+import { ForbiddenSection } from '../../../features/shell/components/forbidden-section';
 import { messageForError } from '../../../lib/errors';
 import { requireSession } from '../../../lib/session';
 
@@ -57,13 +58,17 @@ export default async function NewsPage({
       ? failedPage.error
       : undefined;
   if (activity.isErr() || error !== undefined) {
+    const header = (
+      <PageHeader
+        icon={NewspaperIcon}
+        title="Noticias"
+        subtitle="Lo que pasa en la empresa, día por día"
+      />
+    );
+    if (error?.type === 'Forbidden') return <ForbiddenSection header={header} />;
     return (
       <div className="flex flex-col gap-5">
-        <PageHeader
-          icon={NewspaperIcon}
-          title="Noticias"
-          subtitle="Lo que pasa en la empresa, día por día"
-        />
+        {header}
         <Card className="p-0">
           <DataTableError
             message={

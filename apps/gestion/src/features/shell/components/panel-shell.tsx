@@ -27,11 +27,13 @@ import { Fragment, useState, type ReactNode } from 'react';
 import { authClient } from '../../../lib/auth-client';
 import { UNEXPECTED_ERROR_MESSAGE } from '../../../lib/errors';
 import {
+  canOpenPath,
   navigationWithCounts,
   PANEL_NAVIGATION,
   SIDEBAR_COLLAPSED,
   SIDEBAR_COOKIE,
   type NavCounts,
+  visibleNavigation,
 } from '../navigation';
 import { FallbackImage } from '../../properties/components/property-photo';
 import { GlobalSearch } from './global-search';
@@ -88,6 +90,7 @@ function brandProps(brand: CompanyBrandView | undefined, size: string) {
 export function PanelShell({
   profile,
   initiallyCollapsed,
+  allowedPaths,
   counts,
   searchKinds,
   notifications,
@@ -96,6 +99,11 @@ export function PanelShell({
 }: {
   readonly profile: SessionProfile;
   readonly initiallyCollapsed: boolean;
+  /**
+   * Las rutas del menú que quien entra puede abrir (`allowedPaths` de `route-access.ts`): el resto
+   * no se muestra. La autorización la sigue decidiendo cada página.
+   */
+  readonly allowedPaths: readonly string[];
   readonly counts: NavCounts;
   readonly searchKinds: readonly GlobalSearchKind[];
   /**
@@ -140,7 +148,7 @@ export function PanelShell({
       onCollapsedChange={changeCollapsed}
       renderNavigation={(onNavigate, compact) => (
         <NavList
-          groups={navigationWithCounts(counts)}
+          groups={navigationWithCounts(counts, visibleNavigation(allowedPaths))}
           pathname={pathname}
           linkComponent={NavLink}
           collapsed={compact ?? false}
@@ -174,7 +182,7 @@ export function PanelShell({
             canSeeAllTasks={notifications.canSeeAllTasks}
           />
           <ThemeSwitcher />
-          <HelpTourButton />
+          {canOpenPath(pathname, allowedPaths) && <HelpTourButton />}
           <AccountMenu
             name={profile.name}
             email={profile.email}

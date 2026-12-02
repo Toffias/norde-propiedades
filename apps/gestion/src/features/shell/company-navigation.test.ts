@@ -45,4 +45,15 @@ describe('company navigation', () => {
       'Respuestas rápidas',
     ]);
   });
+
+  it('hides the sections it cannot open', () => {
+    const team = COMPANY_GROUPS.find((group) => group.label === 'Equipo');
+    expect(
+      team &&
+        visibleSections(team, { ...ALL_OFF, teams: true }, [
+          '/mi-empresa/roles',
+          '/mi-empresa/equipos',
+        ]).map((s) => s.label),
+    ).toEqual(['Roles', 'Equipos']);
+  });
 });

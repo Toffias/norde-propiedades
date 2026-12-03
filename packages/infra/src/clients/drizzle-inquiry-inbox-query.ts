@@ -7,7 +7,11 @@ import {
   type InquiryInboxItem,
   type InquiryInboxQuery,
 } from '@norde/core/clients';
-import type { InquiryTabCounts, InquiryTabValue } from '@norde/core/clients/contracts';
+import type {
+  InquiryStatusValue,
+  InquiryTabCounts,
+  InquiryTabValue,
+} from '@norde/core/clients/contracts';
 import type { PageSlice } from '@norde/core/shared';
 import {
   and,
@@ -104,7 +108,7 @@ export class DrizzleInquiryInboxQuery implements InquiryInboxQuery {
 
   /** Un conteo por pestaña, cada uno por su índice parcial (como la lista de esa pestaña). */
   async countByTab(filters: InquiryInboxFilters): Promise<InquiryTabCounts> {
-    const countTab = async (tab: InquiryTabValue) => {
+    const countTab = async (tab: InquiryStatusValue) => {
       const [row] = await this.db
         .select({ total: count() })
         .from(inquiries)
@@ -116,7 +120,7 @@ export class DrizzleInquiryInboxQuery implements InquiryInboxQuery {
       countTab('assigned'),
       countTab('deleted'),
     ]);
-    return { pending, assigned, deleted };
+    return { all: pending + assigned, pending, assigned, deleted };
   }
 
   /** Por el índice parcial `(channel, received_at)` de las no borradas. */
@@ -150,7 +154,9 @@ export class DrizzleInquiryInboxQuery implements InquiryInboxQuery {
     return [
       c.tab === 'deleted'
         ? isNotNull(inquiries.deletedAt)
-        : and(eq(inquiries.status, c.tab), isNull(inquiries.deletedAt)),
+        : c.tab === 'all'
+          ? isNull(inquiries.deletedAt)
+          : and(eq(inquiries.status, c.tab), isNull(inquiries.deletedAt)),
       c.branchId === undefined ? undefined : eq(inquiries.branchId, c.branchId),
       c.channel === undefined ? undefined : inArray(inquiries.channel, [...c.channel]),
       c.propertyId === undefined ? undefined : eq(inquiries.propertyId, c.propertyId),

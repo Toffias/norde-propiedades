@@ -1,8 +1,6 @@
 'use client';
 
 import {
-  CONTACT_CHANNEL_LABELS,
-  CONTACT_CHANNEL_VALUES,
   OPPORTUNITY_STATUS_LABELS,
   OPPORTUNITY_STATUS_VALUES,
 } from '@norde/core/clients/contracts';
@@ -14,6 +12,7 @@ import { DateRange, SearchInput } from '../../clients/components/clients-toolbar
 import { loadClientTagOptions } from '../../clients/tag-actions';
 import { loadBranchOptions, loadUserOptions } from '../../identity/actions';
 import { EntityPicker } from '../../identity/components/entity-picker';
+import { channelOptions } from '../../shared/channel-options';
 import { FilterMultiSelect, options } from '../../shared/components/list-filters';
 import { MoreFiltersButton } from '../../shared/components/more-filters-button';
 import { useListNavigation } from '../../shared/components/server-data-table';
@@ -190,10 +189,7 @@ export function OpportunityFilters({
         value={filters.originChannel}
         label="Canal de origen"
         anyLabel="Todos los canales"
-        options={CONTACT_CHANNEL_VALUES.map((value) => ({
-          value,
-          label: CONTACT_CHANNEL_LABELS[value] ?? value,
-        }))}
+        options={channelOptions(filters.originChannel)}
         className="w-full sm:w-[190px]"
       />
       <MoreFilters

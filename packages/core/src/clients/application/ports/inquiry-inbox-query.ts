@@ -1,12 +1,12 @@
 import type { PageSlice } from '../../../shared';
-import type { InquiryTabCounts, InquiryTabValue } from '../../contracts';
+import type { InquiryStatusValue, InquiryTabCounts, InquiryTabValue } from '../../contracts';
 import type { ContactChannel } from '../../domain/contact-channel';
 
 /** Una consulta tal como sale de la base: las otras entidades, solo por ID. */
 export interface InquiryInboxItem {
   readonly id: string;
   readonly channel: ContactChannel;
-  readonly status: InquiryTabValue;
+  readonly status: InquiryStatusValue;
   readonly receivedAt: Date;
   readonly senderName: string | undefined;
   readonly senderEmail: string | undefined;
@@ -32,7 +32,7 @@ export interface InquiryInboxFilters {
 }
 
 export interface InquiryInboxCriteria extends InquiryInboxFilters {
-  /** `deleted`: las de "Borradas"; las otras pestañas no incluyen las borradas. */
+  /** `deleted`: las de "Borradas"; `all`: todas las no borradas; las otras, las de ese estado sin borrar. */
   readonly tab: InquiryTabValue;
   readonly sort: { readonly field: 'receivedAt'; readonly direction: 'asc' | 'desc' };
   readonly offset: number;

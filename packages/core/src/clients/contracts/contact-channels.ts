@@ -18,3 +18,16 @@ export const CONTACT_CHANNEL_VALUES = [
   'reporte_inmobiliario',
 ] as const;
 export type ContactChannelValue = (typeof CONTACT_CHANNEL_VALUES)[number];
+
+/**
+ * Los canales por los que hoy entran contactos: los únicos que ofrecen los filtros y selectores.
+ * Los demás quedan en `CONTACT_CHANNEL_VALUES` porque vienen de la migración de Tokko o de cargas
+ * viejas, y se siguen mostrando en las filas que los tienen.
+ */
+export const ACTIVE_CONTACT_CHANNEL_VALUES = [
+  'whatsapp',
+  'web_chat',
+  'web_form',
+  'mercadolibre',
+  'zonaprop',
+] as const satisfies readonly ContactChannelValue[];

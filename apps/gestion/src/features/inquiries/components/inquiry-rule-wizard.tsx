@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  CONTACT_CHANNEL_LABELS,
   CONTACT_CHANNEL_VALUES,
   MAX_INQUIRY_RULE_AGENTS,
   MAX_INQUIRY_RULE_NAME_LENGTH,
@@ -36,6 +35,7 @@ import {
   WeightedAgentsEditor,
   type WeightedAgentDraft,
 } from '../../shared/components/weighted-agents-editor';
+import { channelOptions } from '../../shared/channel-options';
 import { weightShares } from '../../shared/weight-shares';
 import { conditionLines } from '../rule-format';
 
@@ -318,10 +318,7 @@ export function InquiryRuleWizard({
               </p>
               <CheckboxGroup
                 legend="Canal"
-                options={CONTACT_CHANNEL_VALUES.map((value) => ({
-                  value,
-                  label: CONTACT_CHANNEL_LABELS[value] ?? value,
-                }))}
+                options={channelOptions(draft.channels)}
                 value={draft.channels}
                 onChange={(channels) => {
                   set({ channels });

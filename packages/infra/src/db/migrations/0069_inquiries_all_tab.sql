@@ -1,0 +1,2 @@
+CREATE INDEX "inquiries_received_idx" ON "core"."inquiries" USING btree ("received_at") WHERE deleted_at is null;--> statement-breakpoint
+CREATE INDEX "inquiries_branch_received_idx" ON "core"."inquiries" USING btree ("branch_id","received_at") WHERE deleted_at is null;

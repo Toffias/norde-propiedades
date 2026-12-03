@@ -1974,7 +1974,7 @@ export class StubInquiryInboxQuery implements InquiryInboxQuery {
   readonly searches: InquiryInboxCriteria[] = [];
   readonly counts: InquiryInboxFilters[] = [];
   pending = 0;
-  tabCounts: InquiryTabCounts = { pending: 0, assigned: 0, deleted: 0 };
+  tabCounts: InquiryTabCounts = { all: 0, pending: 0, assigned: 0, deleted: 0 };
   readonly channelCountRanges: { readonly from: Date; readonly to: Date }[] = [];
   channelCounts: ReadonlyMap<ContactChannel, number> = new Map();
 

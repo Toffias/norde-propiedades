@@ -290,7 +290,7 @@ El agente de WhatsApp hace lo mismo que el MVP, sobre la arquitectura del proyec
 - **Fluidez** (#151):
   - Si va a responder el agente, WhatsApp muestra "escribiendo…" junto con el acuse de lectura.
   - Una foto con botones sale en un solo mensaje: botones con la foto de encabezado.
-  - Tras el período de inactividad (`CONVERSATION_IDLE_RESET_HOURS`, 24 h) la charla arranca de cero: en su primera respuesta el agente avisa que solo conserva la conversación ese tiempo y pide que le vuelvan a contar qué busca (salvo que el mensaje ya lo diga). No retoma la búsqueda anterior ni las propiedades vistas. Sigue sabiendo si el contacto ya es cliente.
+  - Tras el período de inactividad (`CONVERSATION_IDLE_RESET_HOURS`, 24 h) la charla arranca de cero. Si el primer mensaje sigue la charla anterior ("la segunda", "lo de ayer", un "dale" suelto o un botón viejo), el agente avisa que solo conserva la conversación ese tiempo y pide que le vuelvan a contar qué busca. Si es un saludo o un pedido nuevo que se entiende solo, responde sin mencionarlo. No retoma la búsqueda anterior ni las propiedades vistas. Sigue sabiendo si el contacto ya es cliente.
   - La conversación guarda también las últimas propiedades que vio el contacto (hasta 9, la más reciente primero). Sobreviven al recorte (`AGENT_MAX_MEMORY_ITEMS`), y el agente las recibe en cada turno para resolver "la segunda" o "la que me pasaste".
   - Los resultados se numeran de corrido entre páginas (la segunda arranca en 4), así "la 5" no es ambigua.
   - Si el contacto toca un botón de un mensaje de WhatsApp anterior a la última respuesta, el agente lo recibe marcado ("(botón de un mensaje anterior)") y pregunta en lugar de tomarlo como respuesta.

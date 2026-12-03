@@ -5,7 +5,7 @@ import { channelInstructions } from './channels';
 import { sanitizeContactName } from './contact-name';
 
 /** Versión de las instrucciones: se guarda con cada respuesta para comparar versiones del prompt. */
-export const PROMPT_VERSION = '2026-11-29.1';
+export const PROMPT_VERSION = '2026-12-02.1';
 
 const TIME_ZONE = 'America/Argentina/Buenos_Aires';
 
@@ -35,7 +35,7 @@ function turnBlock(context: CustomerTurnContext): string {
   if (context.memoryReset) {
     const hours = context.memoryReset.afterHours;
     lines.push(
-      `- La charla anterior se borró: pasaron más de ${hours} horas sin mensajes y solo la conservás ese tiempo. En esta respuesta decíselo al cliente en una frase ("solo guardo la conversación ${hours} horas") y pedile que te vuelva a contar qué está buscando. Si en este mensaje ya lo dice, seguí con eso sin pedírselo de nuevo.`,
+      `- La charla anterior se borró: pasaron más de ${hours} horas sin mensajes y solo la conservás ese tiempo. Avisalo solo si este mensaje no se entiende sin esa charla: se refiere a algo de antes ("la segunda", "esa", "la que me pasaste", "lo de ayer"), es una respuesta corta que contesta algo que dijiste vos ("dale", "sí", "la primera", "sí, agendame": aunque no veas la pregunta, la hiciste en esa charla), o toca un botón de un mensaje anterior. En ese caso decíselo en una frase ("solo guardo la conversación ${hours} horas") y pedile que te vuelva a contar qué busca o a qué propiedad se refiere. Si es un saludo o un pedido nuevo que se entiende solo ("Hola, busco un 2 ambientes en Mataderos"), respondé normal y no menciones las ${hours} horas.`,
     );
   }
   if (context.viewingPropertyUrl) {

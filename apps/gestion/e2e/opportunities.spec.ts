@@ -32,7 +32,7 @@ test.describe('webhook de consultas de la web', () => {
       message: `Quiero visitar el departamento ${uniqueTag()}`,
     });
 
-    await page.goto('/consultas');
+    await page.goto('/consultas?tab=pending');
     const card = page
       .getByRole('list', { name: 'Consultas pendientes' })
       .getByRole('listitem')

@@ -64,7 +64,7 @@ export function sign(body: string): string {
  */
 export async function assignInquiryToNewContact(page: Page, inquiry: WebInquiry): Promise<void> {
   // La bandeja no tiene buscador: las pendientes van de la más nueva a la más vieja.
-  await page.goto('/consultas');
+  await page.goto('/consultas?tab=pending');
   const card = page
     .getByRole('list', { name: 'Consultas pendientes' })
     .getByRole('listitem')

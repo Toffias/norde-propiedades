@@ -20,7 +20,8 @@ const moneyFormatters: Record<Currency, Intl.NumberFormat> = {
   }),
 };
 
-const CURRENCY_SYMBOL: Record<Currency, string> = { ARS: '$', USD: 'US$' };
+/** Símbolo de cada moneda, delante de un monto. */
+export const CURRENCY_SYMBOL: Readonly<Record<Currency, string>> = { ARS: '$', USD: 'US$' };
 
 /** Centavos como decimal exacto ("-1234.05"): Intl lo redondea sin pasar por `number`. */
 function centsToDecimal(cents: bigint): `${number}` {

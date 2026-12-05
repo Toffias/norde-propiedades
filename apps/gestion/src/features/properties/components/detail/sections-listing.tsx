@@ -43,7 +43,7 @@ import {
 import { useEffect, useState } from 'react';
 import { useFieldArray, useForm, useWatch } from 'react-hook-form';
 
-import { EMPTY_VALUE, formatMoney } from '../../../../lib/format';
+import { CURRENCY_SYMBOL, EMPTY_VALUE, formatMoney } from '../../../../lib/format';
 import { contractResolver } from '../../../../lib/form';
 import { EntityPicker } from '../../../identity/components/entity-picker';
 import { loadLocationOptions } from '../../actions';
@@ -54,6 +54,7 @@ import {
 } from '../../detail-actions';
 import { CURRENCY_LABELS, OPERATION_LABELS } from '../../labels';
 import {
+  AmountField,
   SelectField,
   SwitchField,
   TextField,
@@ -465,9 +466,8 @@ function OperationsForm({
     [onClose],
   );
   const operations = useFieldArray({ control: form.control, name: 'operations' });
-  const used = new Set(
-    useWatch({ control: form.control, name: 'operations' }).map((operation) => operation.operation),
-  );
+  const watched = useWatch({ control: form.control, name: 'operations' });
+  const used = new Set(watched.map((operation) => operation.operation));
   const next: Operation | undefined = OPERATIONS.find((operation) => !used.has(operation));
 
   return (
@@ -511,12 +511,12 @@ function OperationsForm({
               </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <TextField
+              <AmountField
                 control={form.control}
                 name={`operations.${index}.price`}
                 label="Precio"
-                inputMode="decimal"
-                description="Sin puntos de miles. Vacío: sin precio cargado."
+                prefix={CURRENCY_SYMBOL[watched[index]?.currency ?? 'USD']}
+                description="Vacío: sin precio cargado."
               />
               <TextField
                 control={form.control}

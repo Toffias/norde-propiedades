@@ -1,5 +1,6 @@
 'use client';
 
+import { AmountInput } from '@norde/ui/components/amount-input';
 import { Checkbox } from '@norde/ui/components/checkbox';
 import {
   FormControl,
@@ -61,6 +62,44 @@ export function TextField<T extends FieldValues>({
               onChange={(event) => {
                 field.onChange(event.target.value);
               }}
+            />
+          </FormControl>
+          {description !== undefined && <FormDescription>{description}</FormDescription>}
+          <FormMessage />
+        </FormItem>
+      )}
+    />
+  );
+}
+
+/**
+ * Un monto escrito: se ve con puntos de miles ("$ 200.000") y el formulario guarda el texto sin
+ * puntos ("200000"), que es lo que valida el contract.
+ */
+export function AmountField<T extends FieldValues>({
+  control,
+  name,
+  label,
+  description,
+  prefix,
+  placeholder,
+}: FieldProps<T> & { readonly prefix?: string; readonly placeholder?: string }) {
+  return (
+    <FormField
+      control={control}
+      name={name}
+      render={({ field }) => (
+        <FormItem>
+          <FormLabel>{label}</FormLabel>
+          <FormControl>
+            <AmountInput
+              name={field.name}
+              ref={field.ref}
+              onBlur={field.onBlur}
+              prefix={prefix}
+              {...(placeholder === undefined ? {} : { placeholder })}
+              value={typeof field.value === 'string' ? field.value : ''}
+              onChange={field.onChange}
             />
           </FormControl>
           {description !== undefined && <FormDescription>{description}</FormDescription>}

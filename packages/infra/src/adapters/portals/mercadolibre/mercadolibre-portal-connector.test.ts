@@ -513,8 +513,18 @@ describe('MercadoLibrePortalConnector.update', () => {
     expect(requests[1]?.body).toEqual({ status: 'active' });
   });
 
-  it('reports a listing MercadoLibre already closed', async () => {
-    const { connector, requests } = setup([() => Response.json(CLOSED_ITEM)]);
+  it('reports a listing MercadoLibre already closed, logging why and when it closed', async () => {
+    const { connector, requests, logs } = setup([
+      () =>
+        Response.json({
+          ...CLOSED_ITEM,
+          sub_status: [],
+          tags: ['good_quality_picture'],
+          date_created: '2026-12-02T12:31:15.000-03:00',
+          last_updated: '2026-12-03T08:10:00.000-03:00',
+          stop_time: '2026-12-03T08:10:00.000-03:00',
+        }),
+    ]);
     expect(
       unwrap(
         await connector.update('mercadolibre', 'MLA3879350706', {
@@ -529,6 +539,17 @@ describe('MercadoLibrePortalConnector.update', () => {
       reason: 'El aviso se cerró en MercadoLibre. Para volver a mostrarlo, publicalo de nuevo.',
     });
     expect(requests).toHaveLength(1);
+    expect(logs.map((l) => JSON.parse(l) as unknown)).toContainEqual({
+      portal: 'mercadolibre',
+      externalId: 'MLA3879350706',
+      status: 'closed',
+      subStatus: [],
+      tags: ['good_quality_picture'],
+      listingType: 'silver',
+      createdAt: '2026-12-02T12:31:15.000-03:00',
+      lastUpdated: '2026-12-03T08:10:00.000-03:00',
+      stopTime: '2026-12-03T08:10:00.000-03:00',
+    });
   });
 
   it('does not ask to activate a listing MercadoLibre has not activated yet', async () => {

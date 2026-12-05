@@ -107,7 +107,9 @@ describe('MercadoLibreAccountReader.states', () => {
     });
     expect(requests[0]?.path).toBe('/items');
     expect(requests[0]?.query.get('ids')).toBe('MLA1,MLA2,MLA3,MLA4');
-    expect(requests[0]?.query.get('attributes')).toBe('id,status,sub_status,tags');
+    expect(requests[0]?.query.get('attributes')).toBe(
+      'id,status,sub_status,tags,listing_type_id,date_created,last_updated,stop_time',
+    );
     expect(requests[0]?.auth).toBe(`Bearer ${TOKEN}`);
   });
 
@@ -173,6 +175,44 @@ describe('MercadoLibreAccountReader.states', () => {
       state: 'paused',
       reason: 'MercadoLibre espera un pago para mostrar el aviso.',
     });
+  });
+
+  it('logs why and when MercadoLibre stopped showing a listing, and nothing for active ones', async () => {
+    const { reader, logs } = setup([
+      () =>
+        Response.json([
+          item('MLA1', 'active'),
+          {
+            code: 200,
+            body: {
+              id: 'MLA2',
+              status: 'closed',
+              sub_status: [],
+              tags: ['immediate_payment'],
+              listing_type_id: 'silver',
+              date_created: '2026-12-02T12:31:15.000-03:00',
+              last_updated: '2026-12-03T08:10:00.000-03:00',
+              stop_time: '2026-12-03T08:10:00.000-03:00',
+            },
+          },
+        ]),
+    ]);
+
+    unwrap(await reader.states('mercadolibre', ['MLA1', 'MLA2']));
+
+    expect(logs.map((l) => JSON.parse(l) as unknown)).toEqual([
+      {
+        portal: 'mercadolibre',
+        externalId: 'MLA2',
+        status: 'closed',
+        subStatus: [],
+        tags: ['immediate_payment'],
+        listingType: 'silver',
+        createdAt: '2026-12-02T12:31:15.000-03:00',
+        lastUpdated: '2026-12-03T08:10:00.000-03:00',
+        stopTime: '2026-12-03T08:10:00.000-03:00',
+      },
+    ]);
   });
 
   it('asks for at most 20 listings per request', async () => {

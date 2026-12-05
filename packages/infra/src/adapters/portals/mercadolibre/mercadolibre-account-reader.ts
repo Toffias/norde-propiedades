@@ -12,6 +12,11 @@ import { err, ok, type Result } from '@norde/core/shared';
 import { z } from 'zod';
 
 import {
+  ITEM_STATE_ATTRIBUTES,
+  ItemStateDetailsSchema,
+  itemStateDetails,
+} from './mercadolibre-item-state';
+import {
   MercadoLibreReads,
   type MercadoLibreReadError as ReadError,
   type MercadoLibreReadsOptions,
@@ -24,14 +29,7 @@ const MULTIGET_SIZE = 20;
 
 /** Cada respuesta del multiget: el código y el ítem (o el error) en `body`. */
 const MultigetSchema = z.array(z.object({ code: z.number(), body: z.unknown() }));
-const ItemSchema = z
-  .object({
-    id: z.string(),
-    status: z.string(),
-    sub_status: z.array(z.string()).nullish(),
-    tags: z.array(z.string()).nullish(),
-  })
-  .loose();
+const ItemSchema = ItemStateDetailsSchema;
 type Item = z.infer<typeof ItemSchema>;
 
 const ModerationSchema = z.array(
@@ -143,7 +141,7 @@ export class MercadoLibreAccountReader
       const ids = externalIds.slice(i, i + MULTIGET_SIZE);
       const query = new URLSearchParams({
         ids: ids.join(','),
-        attributes: 'id,status,sub_status,tags',
+        attributes: ITEM_STATE_ATTRIBUTES.join(','),
       });
       const read = await this.#api.get(portal, `/items?${query.toString()}`);
       if (read.isErr()) return err(read.error);
@@ -165,6 +163,12 @@ export class MercadoLibreAccountReader
             'MercadoLibre did not report a listing',
           );
           continue;
+        }
+        if (body.data.status !== 'active') {
+          this.options.logger.info(
+            { portal, ...itemStateDetails(body.data) },
+            'MercadoLibre listing not active',
+          );
         }
         const state = await this.#stateOf(portal, body.data);
         if (state.isErr()) return err(state.error);

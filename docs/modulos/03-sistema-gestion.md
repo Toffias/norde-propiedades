@@ -769,7 +769,7 @@ Diseño propuesto:
 2. **Publicar propiedades** (hecha). Decisiones técnicas en los ADR 0024 y 0031.
    - **Pestaña Difusión** de la ficha, con `portals:publish` o `portals:manage` y la función prendida:
      - Una fila por operación de la propiedad (venta, alquiler) en cada cuenta activa.
-     - Cada fila muestra el estado (Publicando…, Publicada, Pausada, Con error, Dada de baja), el tipo (simple o destacado), el último error, la última sincronización y "Ver en MercadoLibre".
+     - Cada fila muestra el estado (Publicando…, Publicada, Pausada, Con error, Dada de baja), el tipo (simple o destacado), el último error, la última sincronización y el botón **Ver publicación**, que abre el aviso en el portal en otra pestaña. Si ML no informa el link del aviso, se arma con su ID (`https://articulo.mercadolibre.com.ar/MLA-…`).
      - Acciones: **Publicar** (eligiendo simple o destacado), **Pausar** y **Reactivar**, **Pasar a destacado/simple**, **Sincronizar** y **Dar de baja** (con confirmación).
      - Mientras un aviso se publica, la pestaña se refresca sola.
    - **Un aviso por operación**: venta y alquiler son dos avisos (son categorías distintas de ML, y cada uno consume cupo).
@@ -789,6 +789,7 @@ Diseño propuesto:
      - Si el aviso ya está publicado y el contenido nuevo no se puede mandar (se sacó la operación, el precio pasó a "a consultar", falta un dato), el aviso **se pausa** con el motivo, para que ML no siga mostrando el precio viejo. Cuando se corrige, se manda y se reactiva.
      - Si ML está revisando el aviso, lo inactivó, espera un pago o lo pausó por moderación, no se intenta activarlo: queda pausado con el motivo hasta que se resuelva en ML.
      - El tipo se compara como simple o destacado: un aviso vinculado de Tokko en Oro u Oro Especial ya es destacado y no se pasa a Oro Premium.
+     - Después de crear el aviso se revisa qué guardó ML: si quedó sin descripción, se manda aparte; si no guardó ninguna foto, se vuelven a mandar. Un fallo en esa revisión queda en el log y no deshace el alta. Al editar, si el aviso no tiene descripción, se crea en lugar de reemplazarla.
      - Cada aviso nuevo lleva el ID de la publicación en el campo del vendedor. Si el alta se corta después de que ML creó el ítem, el reintento lo encuentra por ese campo y no publica otro.
    - **Errores.**
      - Si ML rechaza el aviso, el motivo queda en la fila, con el status de ML. Si ML no lo explica, se dice qué significa el status (402: la cuenta no tiene paquete de inmuebles con cupo; 403: no tiene permiso para publicar inmuebles).
@@ -918,13 +919,13 @@ La #5 se hace en dos etapas. La etapa 1 (la base) se describe acá; la etapa 2 (
 
 **Alta corta** (panel lateral del buscador, `?panel=new`):
 
-- Tipo (solo los habilitados en Mi empresa), operación, moneda y precio (opcional), calle, altura, piso y unidad (privados), ubicación y latitud / longitud (opcional).
-- La ubicación se busca en el catálogo (barrio, localidad y provincia salen de ella) o se carga a mano.
+- Tipo (solo los habilitados en Mi empresa), operación, moneda y precio (opcional, se ve con puntos de miles mientras se escribe: "US$ 200.000"; vale para todos los montos del panel), calle, altura, piso y unidad (privados), ubicación y latitud / longitud (opcional).
+- La ubicación se busca en el catálogo (barrio, localidad y provincia salen de ella) o se carga a mano. El buscador muestra dónde queda cada una, con el país: la provincia "CABA" se nombra "Buenos Aires" ("Palermo · CABA, Buenos Aires, Argentina").
 - Sin coordenadas, la dirección se geocodifica. Si no se encuentra o el servicio falla, la propiedad se crea igual y el alta lo avisa.
-- La propiedad nace como **borrador**, con quien la carga como captador y su sucursal.
+- La propiedad nace como **borrador**, con quien la carga como captador y su sucursal. Al crearla se abre su ficha para completarla.
 - El código de referencia sale de la numeración de Mi empresa (§14.2).
 - Si se dejan vacías, la dirección para publicar se arma con la calle y la altura redondeada a la centena ("Gurruchaga al 1800"), y el título para portales con tipo, operación y barrio ("Departamento en venta en Palermo").
-- **Propietario** (opcional, privado): un contacto activo, buscado entre los que el usuario ve (#107). Si son varios, el resto se suma desde la ficha. Queda en el alta del historial, con el contacto en `client_ids`.
+- **Propietario** (opcional, privado): un contacto activo, buscado entre los que el usuario ve (#107). Si no está, "Crear el contacto" al pie del selector abre el alta de contacto (con lo buscado como nombre y el control de duplicados) y lo deja elegido; lo mismo en los propietarios de la ficha y en el solicitante de una tasación (#257). Si son varios, el resto se suma desde la ficha. Queda en el alta del historial, con el contacto en `client_ids`.
 
 **Papelera**: borrar es baja lógica. Se ven quién la borró y cuándo, y se restaura. Borra o restaura sus propiedades quien tiene `properties:delete`, y las de cualquiera quien tiene `properties:delete-others`. Las propiedades de la papelera no aparecen en la web ni en el agente.
 

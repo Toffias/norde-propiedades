@@ -37,7 +37,12 @@ import { loadClientOptions } from '../../../clients/actions';
 import { EntityPicker } from '../../../identity/components/entity-picker';
 import { loadUserOptions } from '../../../identity/actions';
 import { FormAlert } from '../../../shared/components/form-alert';
-import { SelectField, TextareaField, TextField } from '../../../shared/components/form-fields';
+import {
+  AmountField,
+  SelectField,
+  TextareaField,
+  TextField,
+} from '../../../shared/components/form-fields';
 import { CURRENCY_LABELS, OPERATION_LABELS } from '../../labels';
 import { reservePropertyAction, updateReservationAction } from '../../reservation-actions';
 import { centsToAmount } from '../detail/sections-listing';
@@ -310,13 +315,7 @@ export function ReservationDialog({
                   </FormItem>
                 )}
               />
-              <TextField
-                control={control}
-                name="amount"
-                label="Valor (opcional)"
-                inputMode="decimal"
-                description="Sin puntos de miles."
-              />
+              <AmountField control={control} name="amount" label="Valor (opcional)" />
               <SelectField
                 control={control}
                 name="currency"

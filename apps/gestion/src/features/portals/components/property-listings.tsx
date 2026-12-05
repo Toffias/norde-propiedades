@@ -507,15 +507,17 @@ function ListingRow({
         )}
         {transition && <span className="text-sm text-muted-foreground">{transition}</span>}
         {listing?.permalink && listing.status !== 'unpublished' && (
-          <a
-            href={listing.permalink}
-            target="_blank"
-            rel="noreferrer"
-            className="ml-auto inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-          >
-            Ver en {PORTAL_SITE_NAMES[portal]}
-            <ExternalLinkIcon className="h-3.5 w-3.5" aria-hidden />
-          </a>
+          <Button asChild size="sm" variant="outline" className="ml-auto">
+            <a
+              href={listing.permalink}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={`Ver publicación en ${PORTAL_SITE_NAMES[portal]} (se abre en otra pestaña)`}
+            >
+              <ExternalLinkIcon className="h-4 w-4" aria-hidden />
+              Ver publicación
+            </a>
+          </Button>
         )}
       </div>
 

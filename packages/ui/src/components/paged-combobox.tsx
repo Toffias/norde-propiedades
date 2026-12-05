@@ -1,6 +1,6 @@
 'use client';
 
-import { CheckIcon, ChevronsUpDownIcon, Loader2Icon, SearchIcon } from 'lucide-react';
+import { CheckIcon, ChevronsUpDownIcon, Loader2Icon, PlusIcon, SearchIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { cn } from '../lib/utils';
@@ -55,12 +55,14 @@ function PagedOptionList({
   onSelect,
   searchPlaceholder,
   emptyText,
+  create,
 }: {
   readonly loadPage: LoadComboboxPage;
   readonly isSelected: (option: ComboboxOption) => boolean;
   readonly onSelect: (option: ComboboxOption) => void;
   readonly searchPlaceholder: string;
   readonly emptyText: string;
+  readonly create?: ComboboxCreate | undefined;
 }) {
   const [search, setSearch] = useState('');
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -188,8 +190,32 @@ function PagedOptionList({
           </Button>
         )}
       </div>
+      {create !== undefined && state.status !== 'loading' && (
+        <div className="border-t p-1">
+          <button
+            type="button"
+            onClick={() => {
+              create.onCreate(search.trim());
+            }}
+            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium text-primary hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+          >
+            <PlusIcon className="h-4 w-4 shrink-0" aria-hidden />
+            <span className="min-w-0 flex-1 truncate">{create.label(search.trim())}</span>
+          </button>
+        </div>
+      )}
     </>
   );
+}
+
+/**
+ * Opción al pie de la lista para dar de alta lo que no aparece (ej. un contacto nuevo), con lo que
+ * se escribió en la búsqueda.
+ */
+export interface ComboboxCreate {
+  /** El texto de la opción según la búsqueda: `Crear "Juan Gómez"`. */
+  readonly label: (search: string) => string;
+  readonly onCreate: (search: string) => void;
 }
 
 interface ComboboxBaseProps {
@@ -211,11 +237,14 @@ export function PagedCombobox({
   searchPlaceholder = 'Buscar…',
   emptyText = 'Sin resultados.',
   disabled = false,
+  create,
   ...triggerProps
 }: ComboboxBaseProps & {
   /** Opción elegida (con su label, para mostrarla sin volver a buscarla). */
   readonly value: ComboboxOption | null;
   readonly onChange: (option: ComboboxOption | null) => void;
+  /** Alta desde la lista: cierra el selector y llama `onCreate` con la búsqueda. */
+  readonly create?: ComboboxCreate | undefined;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -248,6 +277,17 @@ export function PagedCombobox({
             onChange(option.value === value?.value ? null : option);
             setOpen(false);
           }}
+          create={
+            create === undefined
+              ? undefined
+              : {
+                  label: create.label,
+                  onCreate: (search) => {
+                    setOpen(false);
+                    create.onCreate(search);
+                  },
+                }
+          }
         />
       </PopoverContent>
     </Popover>

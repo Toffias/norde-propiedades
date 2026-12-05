@@ -141,6 +141,21 @@ describe('catalog queries', () => {
     expect(catalog.calls[3]?.criteria).toMatchObject({ userId: TEST_PRODUCER.id });
   });
 
+  it('tells where each location is, with the CABA province named "Buenos Aires"', async () => {
+    const catalog = new StubPropertyCatalogQuery();
+    catalog.locationRows = [
+      {
+        id: '01920000-0000-7000-8001-00000000002a',
+        kind: 'neighborhood',
+        name: 'Liniers',
+        parentId: '01920000-0000-7000-8001-00000000001a',
+        ancestors: ['Argentina', 'CABA', 'CABA'],
+      },
+    ];
+    const page = unwrap(await new SearchLocations({ catalog }).execute({}, TEST_PRODUCER));
+    expect(page.items.map((row) => row.place)).toEqual(['CABA, Buenos Aires, Argentina']);
+  });
+
   it('need properties:read', async () => {
     const catalog = new StubPropertyCatalogQuery();
     expect(unwrapErr(await new SearchLocations({ catalog }).execute({}, TEST_OUTSIDER))).toEqual({

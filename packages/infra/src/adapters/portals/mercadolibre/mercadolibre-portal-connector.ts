@@ -26,6 +26,7 @@ import {
   ML_LISTING_TYPES,
   categoryOf,
   listingAttributes,
+  itemPermalink,
   listingPictures,
   listingPrice,
   listingProblems,
@@ -77,6 +78,10 @@ const MODERATION_PENALTY =
   'MercadoLibre pausó el aviso por moderación: no se puede activar desde Norde. Revisalo en la cuenta de MercadoLibre.';
 
 const CreatedSchema = z.object({ id: z.string(), permalink: z.string().optional() });
+/** `GET /items/{id}/description`. */
+const DescriptionSchema = z.object({ plain_text: z.string().nullish() }).loose();
+/** Las fotos que MercadoLibre guardó del aviso (`GET /items/{id}`). */
+const PicturesSchema = z.object({ pictures: z.array(z.unknown()).nullish() }).loose();
 const ItemSchema = ItemStateDetailsSchema.extend({
   listing_type_id: z.string(),
   variations: z
@@ -162,6 +167,7 @@ export class MercadoLibrePortalConnector implements PortalConnector {
     const existing = await this.#createdBefore(portal, user.value, content.listingId);
     if (existing.isErr()) return err(existing.error);
     if (existing.value !== undefined) return ok(existing.value);
+    const description = htmlToText(content.source.description);
     const created = await this.#call(portal, 'POST', '/items', {
       ...body.value,
       seller_custom_field: content.listingId,
@@ -171,7 +177,7 @@ export class MercadoLibrePortalConnector implements PortalConnector {
       condition: 'not_specified',
       listing_type_id: ML_LISTING_TYPES[content.listingType],
       channels: ['marketplace'],
-      description: { plain_text: htmlToText(content.source.description) },
+      description: { plain_text: description },
     });
     if (created.isErr()) return err(created.error);
     const parsed = CreatedSchema.safeParse(created.value);
@@ -180,7 +186,14 @@ export class MercadoLibrePortalConnector implements PortalConnector {
       { portal, externalId: parsed.data.id },
       'MercadoLibre listing created',
     );
-    return ok({ externalId: parsed.data.id, permalink: parsed.data.permalink });
+    await this.#checkCreated(portal, parsed.data.id, {
+      description,
+      pictures: listingPictures(content.source),
+    });
+    return ok({
+      externalId: parsed.data.id,
+      permalink: parsed.data.permalink ?? itemPermalink(parsed.data.id),
+    });
   }
 
   async update(
@@ -225,9 +238,11 @@ export class MercadoLibrePortalConnector implements PortalConnector {
       if (body.isErr()) return err(body.error);
       const updated = await this.#call(portal, 'PUT', path, body.value);
       if (updated.isErr()) return err(updated.error);
-      const description = await this.#call(portal, 'PUT', `${path}/description`, {
-        plain_text: htmlToText(content.source.description),
-      });
+      const description = await this.#sendDescription(
+        portal,
+        path,
+        htmlToText(content.source.description),
+      );
       if (description.isErr()) return err(description.error);
       // Se compara simple contra destacado: un aviso vinculado de Tokko en `gold` o `gold_special`
       // ya es destacado y no se pasa a `gold_premium` (otro costo y otro cupo).
@@ -334,6 +349,7 @@ export class MercadoLibrePortalConnector implements PortalConnector {
     const place = await this.#place(content.source);
     if (place.isErr()) return err(place.error);
     const item = developmentItem(content);
+    const description = htmlToText(content.source.description);
     const created = await this.#call(portal, 'POST', '/items', {
       ...item,
       ...place.value,
@@ -344,7 +360,7 @@ export class MercadoLibrePortalConnector implements PortalConnector {
       condition: 'new',
       listing_type_id: listingType.value,
       channels: ['marketplace'],
-      description: { plain_text: htmlToText(content.source.description) },
+      description: { plain_text: description },
     });
     if (created.isErr()) return err(created.error);
     const parsed = CreatedSchema.safeParse(created.value);
@@ -353,7 +369,11 @@ export class MercadoLibrePortalConnector implements PortalConnector {
       { portal, externalId: parsed.data.id, units: item.variations.length },
       'MercadoLibre development listing created',
     );
-    return ok({ externalId: parsed.data.id, permalink: parsed.data.permalink });
+    await this.#checkCreated(portal, parsed.data.id, { description, pictures: item.pictures });
+    return ok({
+      externalId: parsed.data.id,
+      permalink: parsed.data.permalink ?? itemPermalink(parsed.data.id),
+    });
   }
 
   /**
@@ -378,9 +398,11 @@ export class MercadoLibrePortalConnector implements PortalConnector {
       ...place.value,
     });
     if (updated.isErr()) return err(updated.error);
-    const description = await this.#call(portal, 'PUT', `${path}/description`, {
-      plain_text: htmlToText(content.source.description),
-    });
+    const description = await this.#sendDescription(
+      portal,
+      path,
+      htmlToText(content.source.description),
+    );
     return description.isErr() ? err(description.error) : ok(undefined);
   }
 
@@ -461,6 +483,66 @@ export class MercadoLibrePortalConnector implements PortalConnector {
     return detail === undefined
       ? err({ type: 'PortalRejected', reason: NO_DEVELOPMENT_PACKAGE })
       : ok(detail.listing_type_id);
+  }
+
+  /**
+   * Revisa el aviso recién creado: MercadoLibre puede crearlo sin la descripción o sin las fotos del
+   * alta (las descarga después, de los links firmados). Si falta la descripción la manda aparte y,
+   * si no guardó ninguna foto, las vuelve a mandar. El aviso ya existe: un fallo acá se registra y
+   * no deshace el alta (la próxima sincronización con cambios vuelve a mandar el contenido).
+   */
+  async #checkCreated(
+    portal: PortalId,
+    externalId: string,
+    sent: { readonly description: string; readonly pictures: readonly object[] },
+  ): Promise<void> {
+    const { logger } = this.options;
+    const path = `/items/${encodeURIComponent(externalId)}`;
+    if (sent.description.trim() !== '') {
+      const stored = await this.#call(portal, 'GET', `${path}/description`);
+      const text = stored.isOk()
+        ? DescriptionSchema.safeParse(stored.value).data?.plain_text
+        : undefined;
+      if (text === undefined || text === null || text.trim() === '') {
+        const posted = await this.#call(portal, 'POST', `${path}/description`, {
+          plain_text: sent.description,
+        });
+        if (posted.isErr()) {
+          logger.warn(
+            { portal, externalId, error: posted.error.type },
+            'MercadoLibre listing created without its description',
+          );
+        } else {
+          logger.info({ portal, externalId }, 'MercadoLibre listing description sent apart');
+        }
+      }
+    }
+    if (sent.pictures.length === 0) return;
+    const item = await this.#call(portal, 'GET', path);
+    if (item.isErr()) return;
+    const stored = PicturesSchema.safeParse(item.value).data?.pictures ?? [];
+    if (stored.length > 0) return;
+    const resent = await this.#call(portal, 'PUT', path, { pictures: sent.pictures });
+    logger.warn(
+      {
+        portal,
+        externalId,
+        sent: sent.pictures.length,
+        resent: resent.isOk(),
+        ...(resent.isErr() ? { error: resent.error.type } : {}),
+      },
+      'MercadoLibre listing created without pictures',
+    );
+  }
+
+  /**
+   * Reemplaza la descripción. `PUT` solo cambia una que existe: si el aviso no tiene (se creó sin
+   * ella), MercadoLibre lo rechaza y se crea con `POST`.
+   */
+  async #sendDescription(portal: PortalId, path: string, text: string): Promise<Call> {
+    const replaced = await this.#call(portal, 'PUT', `${path}/description`, { plain_text: text });
+    if (replaced.isOk() || replaced.error.type !== 'PortalRejected') return replaced;
+    return this.#call(portal, 'POST', `${path}/description`, { plain_text: text });
   }
 
   async #call(

@@ -53,9 +53,13 @@ const INVALID = PROPERTY_ERROR_MESSAGES.InvalidInput;
  * Alta corta: responde con el código asignado y qué pasó con las coordenadas, para avisarlo al
  * volver al buscador.
  */
-export async function createPropertyAction(
-  input: CreatePropertyInput,
-): Promise<ActionResult & { readonly code?: string; readonly geocoding?: GeocodingOutcome }> {
+export async function createPropertyAction(input: CreatePropertyInput): Promise<
+  ActionResult & {
+    readonly propertyId?: string;
+    readonly code?: string;
+    readonly geocoding?: GeocodingOutcome;
+  }
+> {
   const { actor } = await requireSession();
   const parsed = CreatePropertyInputSchema.safeParse(input);
   if (!parsed.success) return actionFailed(INVALID);
@@ -63,7 +67,12 @@ export async function createPropertyAction(
   const result = await getContainer().properties.createProperty.execute(parsed.data, actor);
   if (result.isErr()) return actionFailed(messageForError(result.error, PROPERTY_ERROR_MESSAGES));
   revalidatePath(PROPERTIES_PATH);
-  return { ...ACTION_OK, code: result.value.code, geocoding: result.value.geocoding };
+  return {
+    ...ACTION_OK,
+    propertyId: result.value.propertyId,
+    code: result.value.code,
+    geocoding: result.value.geocoding,
+  };
 }
 
 export async function deletePropertyAction(input: PropertyIdInput): Promise<ActionResult> {

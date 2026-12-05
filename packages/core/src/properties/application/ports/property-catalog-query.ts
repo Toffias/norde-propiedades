@@ -29,7 +29,7 @@ export interface PropertyCatalogQuery {
       readonly ids: readonly string[] | undefined;
       readonly direction: Direction;
     },
-  ): Promise<PageSlice<LocationRow>>;
+  ): Promise<PageSlice<Omit<LocationRow, 'place'>>>;
 
   listFeatures(
     criteria: Paging & {

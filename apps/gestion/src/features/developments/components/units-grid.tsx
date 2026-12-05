@@ -34,7 +34,12 @@ import {
 import { operationPrice } from '../../properties/property-format';
 import { EntitySheet, usePanel, type PanelNavigation } from '../../shared/components/entity-sheet';
 import { FormAlert } from '../../shared/components/form-alert';
-import { NumberField, SelectField, TextField } from '../../shared/components/form-fields';
+import {
+  AmountField,
+  NumberField,
+  SelectField,
+  TextField,
+} from '../../shared/components/form-fields';
 import { ServerDataTable } from '../../shared/components/server-data-table';
 import { createDevelopmentUnitAction } from '../actions';
 import { ExportUnitsButton } from './export-units-button';
@@ -310,13 +315,7 @@ function UnitForm({
               options={CURRENCIES}
               labels={CURRENCY_LABELS}
             />
-            <TextField
-              control={control}
-              name="price"
-              label="Precio (opcional)"
-              inputMode="decimal"
-              description="Sin puntos de miles."
-            />
+            <AmountField control={control} name="price" label="Precio (opcional)" />
           </div>
         </SheetBody>
         <SheetFooter>

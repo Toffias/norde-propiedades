@@ -18,7 +18,7 @@ import { AlertTriangleIcon, Loader2Icon } from 'lucide-react';
 import type { Route } from 'next';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
+import { useState, useTransition, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { runAction } from '../../../lib/action-result';
@@ -52,9 +52,12 @@ function contactHref(id: string): Route {
 function ExistingClient({
   client,
   onRestored,
+  onUse,
 }: {
   readonly client: ClientDuplicateRef;
   readonly onRestored: () => void;
+  /** Elegir el contacto que ya existe en lugar de abrir su ficha (alta desde un selector). */
+  readonly onUse: ((client: ClientDuplicateRef) => void) | undefined;
 }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | undefined>();
@@ -100,6 +103,18 @@ function ExistingClient({
           >
             {pending && <Loader2Icon className="h-4 w-4 animate-spin" />}
             Restaurarlo
+          </Button>
+        ) : onUse !== undefined ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="self-start"
+            onClick={() => {
+              onUse(client);
+            }}
+          >
+            Elegir este contacto
           </Button>
         ) : (
           <Button asChild size="sm" variant="outline" className="self-start">
@@ -169,17 +184,46 @@ export function ClientCreateSheet({
       title="Nuevo contacto"
       description="Con nombre y al menos un teléfono o un email. Los demás datos se completan en la ficha."
     >
-      {panel?.kind === 'new' && <CreateForm canAssignAgent={canAssignAgent} onCancel={close} />}
+      {panel?.kind === 'new' && (
+        <ClientCreateForm canAssignAgent={canAssignAgent} onCancel={close} frame={SHEET_FRAME} />
+      )}
     </EntitySheet>
   );
 }
 
-function CreateForm({
+/** Dónde se dibuja el formulario: el cuerpo con scroll y el pie con los botones. */
+export interface ClientFormFrame {
+  readonly Body: (props: { readonly children: ReactNode }) => ReactNode;
+  readonly Footer: (props: { readonly children: ReactNode }) => ReactNode;
+}
+
+const SHEET_FRAME: ClientFormFrame = {
+  Body: ({ children }) => <SheetBody scroll>{children}</SheetBody>,
+  Footer: ({ children }) => <SheetFooter>{children}</SheetFooter>,
+};
+
+/** El contacto creado (o el existente que se eligió), para dejarlo elegido en un selector. */
+export interface CreatedClient {
+  readonly id: string;
+  readonly name: string;
+}
+
+/**
+ * Formulario de alta de un contacto. Sin `onCreated`, al crear abre la ficha; con `onCreated`
+ * (alta desde un selector, ej. el propietario de una propiedad) devuelve el contacto y se queda.
+ */
+export function ClientCreateForm({
   canAssignAgent,
   onCancel,
+  frame,
+  initialName = '',
+  onCreated,
 }: {
   readonly canAssignAgent: boolean;
   readonly onCancel: () => void;
+  readonly frame: ClientFormFrame;
+  readonly initialName?: string;
+  readonly onCreated?: (client: CreatedClient) => void;
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | undefined>();
@@ -187,8 +231,14 @@ function CreateForm({
   const idempotency = useIdempotencyKey();
   const form = useForm<CreateClientInput>({
     resolver: contractResolver(CreateClientInputSchema),
-    defaultValues: DEFAULTS,
+    defaultValues: { ...DEFAULTS, name: initialName },
   });
+  const { Body, Footer } = frame;
+
+  function finish(client: { readonly id: string; readonly name: string | undefined }) {
+    if (onCreated !== undefined) onCreated({ id: client.id, name: clientName(client.name) });
+    else router.push(contactHref(client.id));
+  }
 
   // Si cambian los datos de contacto o el nombre, el aviso de duplicados ya no vale.
   function resetCheck() {
@@ -221,7 +271,7 @@ function CreateForm({
       }
       idempotency.renew();
       toast.success('Contacto creado');
-      if (created.clientId !== undefined) router.push(contactHref(created.clientId));
+      if (created.clientId !== undefined) finish({ id: created.clientId, name: values.name });
     } catch {
       setError(UNEXPECTED_ERROR_MESSAGE);
     }
@@ -236,16 +286,21 @@ function CreateForm({
         className="flex min-h-0 flex-1 flex-col"
         noValidate
         onChange={resetCheck}
-        onSubmit={(event) => void form.handleSubmit(submit)(event)}
+        onSubmit={(event) => {
+          // Dentro de otro formulario (por un portal), el submit no tiene que llegar al de afuera.
+          event.stopPropagation();
+          void form.handleSubmit(submit)(event);
+        }}
       >
-        <SheetBody scroll>
+        <Body>
           <FormAlert message={error} />
           {duplicates?.existing !== undefined && (
             <ExistingClient
               client={duplicates.existing}
               onRestored={() => {
-                if (duplicates.existing) router.push(contactHref(duplicates.existing.id));
+                if (duplicates.existing) finish(duplicates.existing);
               }}
+              onUse={onCreated === undefined ? undefined : finish}
             />
           )}
           {duplicates?.existing === undefined && duplicates !== undefined && (
@@ -301,8 +356,8 @@ function CreateForm({
               />
             )}
           </div>
-        </SheetBody>
-        <SheetFooter>
+        </Body>
+        <Footer>
           <Button type="button" variant="outline" onClick={onCancel}>
             Cancelar
           </Button>
@@ -310,7 +365,7 @@ function CreateForm({
             {pending && <Loader2Icon className="h-4 w-4 animate-spin" />}
             {duplicates !== undefined && !blocked ? 'Crear igual' : 'Crear contacto'}
           </Button>
-        </SheetFooter>
+        </Footer>
       </form>
     </Form>
   );

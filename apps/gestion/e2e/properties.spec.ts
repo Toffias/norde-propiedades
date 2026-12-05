@@ -7,6 +7,7 @@ import {
   openProperty,
   PNG_1X1,
   stubPropertyPhotos,
+  uniqueTag,
 } from './support/properties';
 import { storageStateFor } from './support/users';
 
@@ -234,6 +235,33 @@ test.describe('alta', () => {
     await expect(row.getByRole('link', { name: created.code, exact: true })).toBeVisible();
     await expect(row.getByText('Borrador')).toBeVisible();
     await expect(row.getByText('US$ 150.000')).toBeVisible();
+  });
+
+  test('muestra el precio con puntos de miles mientras se escribe', async ({ page }) => {
+    await page.goto('/propiedades?panel=new');
+    const sheet = page.getByRole('dialog', { name: 'Nueva propiedad' });
+    const price = sheet.getByLabel('Precio (opcional)');
+
+    await price.pressSequentially('1500000');
+    await expect(price).toHaveValue('1.500.000');
+  });
+
+  test('crea el propietario desde el selector', async ({ page }) => {
+    const name = `Propietario E2E ${uniqueTag()}`;
+    await page.goto('/propiedades?panel=new');
+    const sheet = page.getByRole('dialog', { name: 'Nueva propiedad' });
+
+    await sheet.getByRole('combobox', { name: 'Propietario (opcional)' }).click();
+    await page.getByRole('textbox', { name: 'Nombre, teléfono o email' }).fill(name);
+    await page.getByRole('button', { name: `Crear el contacto "${name}"` }).click();
+
+    const dialog = page.getByRole('dialog', { name: 'Nuevo contacto' });
+    await expect(dialog.getByLabel('Nombre', { exact: true })).toHaveValue(name);
+    await dialog.getByLabel('Número (principal)').fill('1155550000');
+    await dialog.getByRole('button', { name: 'Crear contacto' }).click();
+
+    await expect(dialog).toBeHidden();
+    await expect(sheet.getByRole('combobox', { name: 'Propietario (opcional)' })).toHaveText(name);
   });
 });
 

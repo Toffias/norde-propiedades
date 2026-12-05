@@ -31,14 +31,19 @@ import type { LoadComboboxPage } from '@norde/ui/components/paged-combobox';
 import { SheetBody, SheetFooter } from '@norde/ui/components/sheet';
 import { toast } from '@norde/ui/components/sonner';
 import { Loader2Icon } from 'lucide-react';
+import type { Route } from 'next';
+import { useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
-import { useForm, type FieldPath } from 'react-hook-form';
+import { useForm, useWatch, type FieldPath } from 'react-hook-form';
 
 import { UNEXPECTED_ERROR_MESSAGE } from '../../../lib/errors';
+import { CURRENCY_SYMBOL } from '../../../lib/format';
+import { AmountField } from '../../shared/components/form-fields';
 import { contractResolver } from '../../../lib/form';
 import { EntitySheet, type PanelNavigation } from '../../shared/components/entity-sheet';
 import { FormAlert } from '../../shared/components/form-alert';
 import { loadClientOptions } from '../../clients/actions';
+import { CREATE_CLIENT_OPTION } from '../../clients/components/client-quick-create-dialog';
 import { EntityPicker } from '../../identity/components/entity-picker';
 import { createPropertyAction, loadLocationOptions } from '../actions';
 import { CURRENCY_LABELS, OPERATION_LABELS, PROPERTY_TYPE_LABELS } from '../labels';
@@ -99,8 +104,7 @@ const GEOCODING_NOTICE: Readonly<Record<GeocodingOutcome, string | undefined>> =
 
 /**
  * Alta corta de una propiedad en el panel lateral del buscador (`?panel=new`): tipo, operación,
- * dirección y ubicación. Queda como borrador; el resto se completa en la ficha (#6), que por su
- * tamaño va a ser una pantalla propia.
+ * dirección y ubicación. Queda como borrador y se abre su ficha para completar el resto.
  */
 export function PropertySheet({
   navigation,
@@ -134,6 +138,7 @@ function NewPropertyForm({
   // Por buscador (catálogo de ubicaciones) o a mano, como en Tokko.
   const [manualPlace, setManualPlace] = useState(false);
   const idempotency = useIdempotencyKey();
+  const router = useRouter();
   const form = useForm<PropertyValues, unknown, CreatePropertyValues>({
     resolver: contractResolver(CreatePropertyInputSchema),
     defaultValues: { ...INITIAL_VALUES, propertyType: enabledTypes[0] ?? 'apartment' },
@@ -151,15 +156,18 @@ function NewPropertyForm({
       const notice =
         result.geocoding === undefined ? undefined : GEOCODING_NOTICE[result.geocoding];
       toast.success(`Propiedad ${result.code ?? ''} creada como borrador`, {
-        ...(notice === undefined ? {} : { description: notice }),
+        description: notice ?? 'Completá la ficha para publicarla.',
       });
-      onDone();
+      // El alta es corta: se sigue en la ficha del borrador para completarla.
+      if (result.propertyId === undefined) onDone();
+      else router.push(`/propiedades/${result.propertyId}` as Route);
     } catch {
       setError(UNEXPECTED_ERROR_MESSAGE);
     }
   }
 
   const pending = form.formState.isSubmitting;
+  const currency = useWatch({ control: form.control, name: 'currency' });
 
   function textField(
     name: FieldPath<PropertyValues>,
@@ -251,11 +259,13 @@ function NewPropertyForm({
               {selectField('propertyType', 'Tipo', enabledTypes, PROPERTY_TYPE_LABELS)}
               {selectField('operation', 'Operación', OPERATIONS, OPERATION_LABELS)}
               {selectField('currency', 'Moneda', CURRENCIES, CURRENCY_LABELS)}
-              {textField('price', 'Precio', {
-                optional: true,
-                inputMode: 'decimal',
-                description: 'Sin puntos de miles. Lo podés cargar después.',
-              })}
+              <AmountField
+                control={form.control}
+                name="price"
+                label="Precio (opcional)"
+                prefix={CURRENCY_SYMBOL[currency]}
+                description="Lo podés cargar después."
+              />
             </div>
           </Section>
 
@@ -292,10 +302,11 @@ function NewPropertyForm({
                       placeholder="Buscar contacto"
                       searchPlaceholder="Nombre, teléfono o email"
                       clearLabel="Quitar el propietario"
+                      create={CREATE_CLIENT_OPTION}
                     />
                   </FormControl>
                   <FormDescription>
-                    Buscalo en contactos. Si no está, cargalo primero ahí.
+                    Buscalo en contactos. Si no está, crealo desde la misma lista.
                   </FormDescription>
                   <FormMessage />
                 </FormItem>

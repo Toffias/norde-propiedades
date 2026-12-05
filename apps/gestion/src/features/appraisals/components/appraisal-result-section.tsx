@@ -19,6 +19,7 @@ import { contractResolver } from '../../../lib/form';
 import { centsToAmount } from '../../properties/components/detail/sections-listing';
 import { CURRENCY_LABELS } from '../../properties/labels';
 import {
+  AmountField,
   SelectField,
   submitWith,
   TextareaField,
@@ -146,18 +147,8 @@ function ValueRangeFields({
     <fieldset className="flex flex-col gap-3">
       <legend className="mb-2 text-sm font-semibold">{label}</legend>
       <div className="grid gap-3 sm:grid-cols-3">
-        <TextField
-          control={form.control}
-          name={`${operation}Min`}
-          label="Mínimo"
-          inputMode="decimal"
-        />
-        <TextField
-          control={form.control}
-          name={`${operation}Max`}
-          label="Máximo"
-          inputMode="decimal"
-        />
+        <AmountField control={form.control} name={`${operation}Min`} label="Mínimo" />
+        <AmountField control={form.control} name={`${operation}Max`} label="Máximo" />
         <SelectField
           control={form.control}
           name={`${operation}Currency`}
@@ -193,8 +184,8 @@ function ResultForm({
         })}
       >
         <p className="text-sm text-muted-foreground">
-          Montos sin puntos de miles. De cada operación se cargan los dos valores o ninguno; al
-          convertir en propiedad, se publica al máximo.
+          De cada operación se cargan los dos valores o ninguno; al convertir en propiedad, se
+          publica al máximo.
         </p>
         <ValueRangeFields form={form} operation="sale" label="Valor sugerido de venta" />
         <ValueRangeFields form={form} operation="rent" label="Valor sugerido de alquiler" />
@@ -225,11 +216,10 @@ function ResultForm({
                 </Button>
               </div>
               <div className="grid gap-3 sm:grid-cols-3">
-                <TextField
+                <AmountField
                   control={form.control}
                   name={`comparables.${index}.price`}
                   label="Precio"
-                  inputMode="decimal"
                 />
                 <SelectField
                   control={form.control}

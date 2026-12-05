@@ -53,6 +53,8 @@ export interface LocationRow {
   readonly parentId: string | undefined;
   /** Nombres de los ancestros, de la raíz al padre ("Argentina", "CABA", "CABA"). */
   readonly ancestors: readonly string[];
+  /** Dónde queda, para el buscador: "CABA, Buenos Aires, Argentina". Vacío en un país. */
+  readonly place: string;
 }
 
 // ---------- Servicios, ambientes y adicionales ----------

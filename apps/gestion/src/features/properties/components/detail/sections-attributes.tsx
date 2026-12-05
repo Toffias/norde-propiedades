@@ -42,11 +42,11 @@ import {
 import { CONDITION_LABELS, DISPOSITION_LABELS, ORIENTATION_LABELS } from '../../detail-labels';
 import { ATTRIBUTE_LABELS, FEATURE_KIND_LABELS } from '../../labels';
 import {
+  AmountField,
   ChecklistField,
   NumberField,
   SelectField,
   SwitchField,
-  TextField,
   submitWith,
 } from '../../../shared/components/form-fields';
 import {
@@ -317,12 +317,12 @@ function DealForm({
         })}
       >
         {shown(visible, 'expenses') && (
-          <TextField
+          <AmountField
             control={form.control}
             name="expenses"
-            label="Expensas mensuales ($)"
-            inputMode="decimal"
-            description="En pesos, sin puntos de miles. Vacío: sin expensas."
+            label="Expensas mensuales"
+            prefix="$"
+            description="En pesos. Vacío: sin expensas."
           />
         )}
         <div className="grid gap-3 sm:grid-cols-2">

@@ -68,6 +68,8 @@ export async function createProperty(
   await expect(toast).toBeVisible();
   const code = /^Propiedad (\S+) creada/.exec((await toast.textContent()) ?? '')?.[1];
   if (code === undefined) throw new Error('El aviso del alta no trae el código de la propiedad');
+  // El alta sigue en la ficha del borrador.
+  await expect(page).toHaveURL(/\/propiedades\/[0-9a-f-]{36}$/);
   await expect(sheet).toBeHidden();
   return { code, street, title };
 }

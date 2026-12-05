@@ -19,6 +19,7 @@ import type {
   DevelopmentMapPin,
   DevelopmentRef,
   FeatureRow,
+  LocationRow,
   PanelPropertyCustomAttribute,
   PropertyExportDetails,
   PropertyExportFormat,
@@ -1337,8 +1338,12 @@ export class StubPropertyCatalogQuery implements PropertyCatalogQuery {
     return Promise.resolve({ items: [], total: 0 });
   }
 
+  /** Lo que devuelve `searchLocations`, tal cual (sin filtrar). */
+  locationRows: readonly Omit<LocationRow, 'place'>[] = [];
+
   searchLocations(criteria: Parameters<PropertyCatalogQuery['searchLocations']>[0]) {
-    return this.empty<never>('searchLocations', criteria);
+    this.calls.push({ method: 'searchLocations', criteria });
+    return Promise.resolve({ items: this.locationRows, total: this.locationRows.length });
   }
 
   listFeatures(criteria: Parameters<PropertyCatalogQuery['listFeatures']>[0]) {

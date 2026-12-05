@@ -282,6 +282,14 @@ export function listingPrice(content: PropertyListingContent) {
   return { price: Math.round(Number(offered.priceCents) / 100), currency: offered.currency };
 }
 
+/**
+ * El link de un aviso por su ID, si MercadoLibre no lo informa: `MLA4267074504` →
+ * `https://articulo.mercadolibre.com.ar/MLA-4267074504` (MercadoLibre lo redirige al aviso).
+ */
+export function itemPermalink(externalId: string): string {
+  return `https://articulo.mercadolibre.com.ar/${externalId.replace(/^([A-Z]+)(\d+)$/, '$1-$2')}`;
+}
+
 export function listingPictures(source: ListingSource) {
   return source.photos.slice(0, ML_MAX_PICTURES).map((photo) => ({ source: photo.url }));
 }

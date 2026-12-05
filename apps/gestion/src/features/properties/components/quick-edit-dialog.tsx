@@ -11,6 +11,7 @@ import {
   type Operation,
   type PropertySelection,
 } from '@norde/core/properties/contracts';
+import { AmountInput } from '@norde/ui/components/amount-input';
 import { Button } from '@norde/ui/components/button';
 import {
   Dialog,
@@ -20,7 +21,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@norde/ui/components/dialog';
-import { Input } from '@norde/ui/components/input';
 import { Label } from '@norde/ui/components/label';
 import { PagedMultiSelect, type ComboboxOption } from '@norde/ui/components/paged-combobox';
 import {
@@ -35,6 +35,7 @@ import { Loader2Icon, PencilIcon } from 'lucide-react';
 import { useEffect, useId, useState, useTransition } from 'react';
 
 import { UNEXPECTED_ERROR_MESSAGE } from '../../../lib/errors';
+import { CURRENCY_SYMBOL } from '../../../lib/format';
 import { loadUserOptions } from '../../identity/actions';
 import { EntityPicker } from '../../identity/components/entity-picker';
 import { FormAlert } from '../../shared/components/form-alert';
@@ -366,17 +367,15 @@ export function QuickEditDialog({
                 </div>
                 <div className="flex flex-col gap-1.5 sm:col-span-2">
                   <Label htmlFor={`${id}-price`}>Nuevo precio</Label>
-                  <Input
+                  <AmountInput
                     id={`${id}-price`}
-                    inputMode="decimal"
+                    prefix={CURRENCY_SYMBOL[currency]}
                     placeholder="Vacío: precio a consultar"
                     value={price}
-                    onChange={(event) => {
-                      setPrice(event.target.value);
-                    }}
+                    onChange={setPrice}
                   />
                   <p className="text-xs text-muted-foreground">
-                    Sin puntos de miles. Solo cambia las propiedades que ya tienen esa operación.
+                    Solo cambia las propiedades que ya tienen esa operación.
                   </p>
                 </div>
               </div>

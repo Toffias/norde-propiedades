@@ -143,8 +143,7 @@ export function LocationsGrid({
         header: 'Dentro de',
         showFrom: 'md',
         className: 'text-muted-foreground',
-        cell: (row) =>
-          row.ancestors.length === 0 ? EMPTY_VALUE : [...row.ancestors].reverse().join(', '),
+        cell: (row) => (row.place === '' ? EMPTY_VALUE : row.place),
       },
       {
         id: 'actions',

@@ -72,7 +72,7 @@ export class DrizzlePropertyCatalogQuery implements PropertyCatalogQuery {
 
   async searchLocations(
     criteria: Parameters<PropertyCatalogQuery['searchLocations']>[0],
-  ): Promise<PageSlice<LocationRow>> {
+  ): Promise<PageSlice<Omit<LocationRow, 'place'>>> {
     const where = and(
       criteria.text === undefined ? undefined : contains(locations.normalizedName, criteria.text),
       criteria.parentId === undefined ? undefined : eq(locations.parentId, criteria.parentId),

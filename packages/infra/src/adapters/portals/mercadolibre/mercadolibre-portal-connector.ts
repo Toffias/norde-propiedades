@@ -21,6 +21,7 @@ import {
   developmentUnits,
   type ExistingVariation,
 } from './mercadolibre-development';
+import { ItemStateDetailsSchema, itemStateDetails } from './mercadolibre-item-state';
 import {
   ML_LISTING_TYPES,
   categoryOf,
@@ -76,11 +77,8 @@ const MODERATION_PENALTY =
   'MercadoLibre pausó el aviso por moderación: no se puede activar desde Norde. Revisalo en la cuenta de MercadoLibre.';
 
 const CreatedSchema = z.object({ id: z.string(), permalink: z.string().optional() });
-const ItemSchema = z.object({
-  id: z.string(),
-  status: z.string(),
+const ItemSchema = ItemStateDetailsSchema.extend({
   listing_type_id: z.string(),
-  tags: z.array(z.string()).nullish(),
   variations: z
     .array(z.object({ id: z.number(), seller_custom_field: z.string().nullish() }).loose())
     .nullish(),
@@ -199,6 +197,12 @@ export class MercadoLibrePortalConnector implements PortalConnector {
     if (current.isErr()) return err(current.error);
     const item = ItemSchema.safeParse(current.value);
     if (!item.success) return this.#unexpected(portal, path);
+    if (item.data.status !== 'active') {
+      this.options.logger.info(
+        { portal, ...itemStateDetails(item.data) },
+        'MercadoLibre listing not active',
+      );
+    }
     // Vencido o dado de baja en MercadoLibre: no se puede reactivar.
     if (item.data.status === 'closed') {
       return ok({ state: 'closed', permalink: undefined, reason: CLOSED_IN_PORTAL });

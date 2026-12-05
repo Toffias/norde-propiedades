@@ -114,6 +114,22 @@ export class Location extends AggregateRoot<LocationId, never> {
   }
 }
 
+/** La provincia que en Norde se nombra como "Buenos Aires" al mostrar dónde queda un barrio. */
+const CITY_PROVINCE = 'CABA';
+const CITY_PROVINCE_DISPLAY = 'Buenos Aires';
+
+/**
+ * Dónde queda una ubicación en el buscador del panel, de lo más cercano a lo más general y con el
+ * país: Palermo (Argentina › CABA › CABA) → "CABA, Buenos Aires, Argentina". La provincia "CABA"
+ * se muestra como "Buenos Aires", como la nombra el equipo; la ciudad conserva su nombre.
+ */
+export function locationPlace(ancestors: readonly string[]): string {
+  return ancestors
+    .map((name, depth) => (depth === 1 && name === CITY_PROVINCE ? CITY_PROVINCE_DISPLAY : name))
+    .reverse()
+    .join(', ');
+}
+
 /**
  * Dónde queda una ubicación, para distinguir homónimos en un buscador: los ancestros más cercanos
  * sin el país ni nombres repetidos. Palermo (Argentina › CABA › CABA) → "CABA"; Ramos Mejía

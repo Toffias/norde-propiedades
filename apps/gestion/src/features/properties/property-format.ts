@@ -40,9 +40,7 @@ export function locationOption(location: LocationRow): ComboboxOption {
     value: location.id,
     label: location.name,
     // De lo más cercano a lo más general.
-    ...(location.ancestors.length === 0
-      ? {}
-      : { hint: [...location.ancestors].reverse().join(', ') }),
+    ...(location.place === '' ? {} : { hint: location.place }),
   };
 }
 

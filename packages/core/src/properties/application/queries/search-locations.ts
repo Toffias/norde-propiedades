@@ -13,6 +13,7 @@ import {
   type SearchLocationsQuery,
   type LocationRow,
 } from '../../contracts';
+import { locationPlace } from '../../domain/location';
 import type { PropertyCatalogQuery } from '../ports/property-catalog-query';
 
 export type SearchLocationsError =
@@ -42,6 +43,7 @@ export class SearchLocations {
       direction: query.sort.direction,
       ...toOffsetLimit({ page, pageSize }),
     });
-    return ok(toPage(slice, { page, pageSize }));
+    const items = slice.items.map((row) => ({ ...row, place: locationPlace(row.ancestors) }));
+    return ok(toPage({ ...slice, items }, { page, pageSize }));
   }
 }

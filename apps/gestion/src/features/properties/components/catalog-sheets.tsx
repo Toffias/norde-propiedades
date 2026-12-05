@@ -180,7 +180,7 @@ export function LocationSheet({
           ? 'Su nivel es el siguiente al de la ubicación de la que depende (sin ninguna, un país).'
           : item === undefined
             ? undefined
-            : `${LOCATION_KIND_LABELS[item.kind]}${item.ancestors.length > 0 ? ` en ${[...item.ancestors].reverse().join(', ')}` : ''}`
+            : `${LOCATION_KIND_LABELS[item.kind]}${item.place === '' ? '' : ` en ${item.place}`}`
       }
     >
       {creating ? (

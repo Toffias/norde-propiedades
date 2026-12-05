@@ -30,6 +30,7 @@ import { contractResolver } from '../../../lib/form';
 import { UNEXPECTED_ERROR_MESSAGE } from '../../../lib/errors';
 import { EMPTY_VALUE, formatDateTime } from '../../../lib/format';
 import { loadClientOptions } from '../../clients/actions';
+import { CREATE_CLIENT_OPTION } from '../../clients/components/client-quick-create-dialog';
 import { loadUserOptions } from '../../identity/actions';
 import { EntityPicker } from '../../identity/components/entity-picker';
 import { CONDITION_LABELS } from '../../properties/detail-labels';
@@ -173,6 +174,7 @@ export function AppraisalForm({
                   loadPage={loadClientOptions}
                   placeholder="Buscalo por nombre, teléfono o email"
                   searchPlaceholder="Buscar contacto"
+                  create={CREATE_CLIENT_OPTION}
                 />
               </FormControl>
               <FormDescription>El propietario que pide la tasación.</FormDescription>

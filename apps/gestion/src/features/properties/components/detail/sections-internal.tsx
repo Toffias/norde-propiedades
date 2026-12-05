@@ -32,6 +32,7 @@ import { formatAppraisalRange } from '../../../appraisals/format';
 import { APPRAISAL_STATUS_DISPLAY } from '../../../appraisals/labels';
 import { appraisalHref } from '../../../appraisals/paths';
 import { loadClientOptions } from '../../../clients/actions';
+import { CREATE_CLIENT_OPTION } from '../../../clients/components/client-quick-create-dialog';
 import { loadUserOptions } from '../../../identity/actions';
 import { EntityPicker } from '../../../identity/components/entity-picker';
 import {
@@ -352,6 +353,7 @@ function OwnersForm({
             loadPage={loadOwners}
             placeholder="Buscar contacto"
             searchPlaceholder="Nombre, teléfono o email"
+            create={CREATE_CLIENT_OPTION}
           />
         </div>
         <button

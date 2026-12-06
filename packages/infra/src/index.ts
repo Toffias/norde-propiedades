@@ -140,6 +140,7 @@ export {
   MercadoLibreAccountReader,
   type MercadoLibreAccountReaderOptions,
 } from './adapters/portals/mercadolibre/mercadolibre-account-reader';
+export { MercadoLibreListingDiagnostics } from './adapters/portals/mercadolibre/mercadolibre-listing-diagnostics';
 export {
   MercadoLibreAuthorizer,
   type MercadoLibreAppConfig,

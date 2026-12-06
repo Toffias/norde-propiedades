@@ -8,6 +8,8 @@ export interface McpUseCases {
   readonly properties: PropertiesUseCases;
   readonly clients: ClientsUseCases;
   readonly search: Container['search'];
+  /** Sin `PORTALS_ENABLED`, no hay portales. */
+  readonly portals: Container['portals'];
 }
 
 /** Lo que recibe cada tool: los casos de uso y el usuario en cuyo nombre actúa el MCP. */

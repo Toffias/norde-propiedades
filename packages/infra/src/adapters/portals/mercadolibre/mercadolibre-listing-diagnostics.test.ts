@@ -1,0 +1,128 @@
+import { err, ok } from '@norde/core/shared';
+import { unwrap, unwrapErr } from '@norde/core/shared/testing';
+import { describe, expect, it } from 'vitest';
+
+import type { InfraLogger } from '../../../shared/logger';
+
+import { MercadoLibreListingDiagnostics } from './mercadolibre-listing-diagnostics';
+
+const TOKEN = 'APP_USR-test-access-token'; // gitleaks:allow
+
+const CLOSED_ITEM = {
+  id: 'MLA2354398509',
+  site_id: 'MLA',
+  seller_id: 3773207548,
+  category_id: 'MLA401686',
+  title: 'Departamento 2 ambientes con balcón en Liniers',
+  status: 'closed',
+  sub_status: ['pack_quota_assigned'],
+  tags: [],
+  listing_type_id: 'silver',
+  date_created: '2026-12-05T18:44:42.848Z',
+  stop_time: '2026-12-05T18:46:23.235Z',
+  last_updated: '2026-12-05T18:46:23.257Z',
+  seller_contact: { contact: 'Ana', phone: '1144445555', email: 'ana@norde.com' },
+  location: { address_line: 'Carhue 150' },
+  attributes: [{ id: 'OPERATION', name: 'Operación', value_name: 'Venta', values: [] }],
+  pictures: [{ id: '123-MLA', url: 'http://x', size: '500x375', max_size: '1200x900' }],
+};
+
+function setup(responses: (() => Response)[], options: { tokenMissing?: boolean } = {}) {
+  const paths: string[] = [];
+  const logs: string[] = [];
+  const logger: InfraLogger = {
+    info: (details) => logs.push(JSON.stringify(details)),
+    warn: (details) => logs.push(JSON.stringify(details)),
+    error: (details) => logs.push(JSON.stringify(details)),
+  };
+  const fakeFetch: typeof fetch = (input) => {
+    const url = new URL(input instanceof Request ? input.url : input.toString());
+    paths.push(`${url.pathname}${url.search}`);
+    const next = responses.shift();
+    if (!next) throw new Error(`Unexpected request ${url.pathname}`);
+    return Promise.resolve(next());
+  };
+  const diagnostics = new MercadoLibreListingDiagnostics({
+    tokens: {
+      accessToken: () =>
+        Promise.resolve(
+          options.tokenMissing ? err({ type: 'PortalCredentialsMissing' as const }) : ok(TOKEN),
+        ),
+    },
+    logger,
+    fetch: fakeFetch,
+  });
+  return { diagnostics, paths };
+}
+
+describe('MercadoLibreListingDiagnostics', () => {
+  it('reads each item, its last moderation and every package, without contact data', async () => {
+    const packs = [{ id: 1, status: 'active', package_content: 'publications' }];
+    const { diagnostics, paths } = setup([
+      () => Response.json(CLOSED_ITEM),
+      () => Response.json({ message: 'not found' }, { status: 404 }),
+      () => Response.json({ message: 'not found' }, { status: 404 }),
+      () => Response.json(packs),
+    ]);
+
+    const diagnosis = unwrap(
+      await diagnostics.diagnose({
+        portal: 'mercadolibre',
+        externalAccountId: '3773207548',
+        externalIds: ['MLA2354398509', 'MLA1'],
+      }),
+    );
+
+    expect(paths).toEqual([
+      '/items/MLA2354398509',
+      '/moderations/last_moderation/MLA2354398509-ITM',
+      '/items/MLA1',
+      '/users/3773207548/classifieds_promotion_packs?package_content=ALL',
+    ]);
+    expect(diagnosis.packages).toEqual(packs);
+    expect(diagnosis.items[1]).toEqual({
+      externalId: 'MLA1',
+      found: false,
+      item: undefined,
+      lastModeration: undefined,
+    });
+    const item = diagnosis.items[0]?.item;
+    expect(item).toMatchObject({
+      status: 'closed',
+      sub_status: ['pack_quota_assigned'],
+      listing_type_id: 'silver',
+      stop_time: '2026-12-05T18:46:23.235Z',
+      attributes: [{ id: 'OPERATION', value: 'Venta' }],
+      pictures: [{ id: '123-MLA', size: '500x375', maxSize: '1200x900' }],
+    });
+    expect(JSON.stringify(item)).not.toMatch(/seller_contact|1144445555|ana@|Carhue/);
+  });
+
+  it('asks to reconnect on 401 and reports MercadoLibre down on 5xx', async () => {
+    const rejected = setup([() => Response.json({}, { status: 401 })]);
+    expect(
+      unwrapErr(
+        await rejected.diagnostics.diagnose({
+          portal: 'mercadolibre',
+          externalAccountId: '1',
+          externalIds: ['MLA1'],
+        }),
+      ),
+    ).toEqual({ type: 'PortalCredentialsMissing' });
+
+    const down = setup([
+      () => Response.json(CLOSED_ITEM),
+      () => Response.json({}, { status: 500 }),
+      () => Response.json({}, { status: 503 }),
+    ]);
+    expect(
+      unwrapErr(
+        await down.diagnostics.diagnose({
+          portal: 'mercadolibre',
+          externalAccountId: '1',
+          externalIds: ['MLA2354398509'],
+        }),
+      ),
+    ).toEqual({ type: 'PortalUnavailable' });
+  });
+});

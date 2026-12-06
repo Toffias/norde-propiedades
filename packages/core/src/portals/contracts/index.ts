@@ -142,6 +142,43 @@ export interface PortalPackageView {
   readonly quotas: readonly PortalPackageQuotaView[];
 }
 
+/** Los avisos que se pueden diagnosticar por pedido: es una lectura de soporte, no un listado. */
+export const DIAGNOSE_LISTINGS_MAX = 5;
+
+/**
+ * Diagnóstico de solo lectura de avisos de una cuenta de MercadoLibre (soporte): los IDs `MLA…` de
+ * los avisos a comparar.
+ */
+export const DiagnosePortalListingsInputSchema = z.object({
+  portal: z.enum(['mercadolibre', 'mercadolibre_developments']),
+  externalIds: z
+    .array(
+      z
+        .string()
+        .trim()
+        .regex(/^ML[A-Z]\d{6,}$/, 'Usá el número del aviso, como MLA2354398509.'),
+    )
+    .min(1)
+    .max(DIAGNOSE_LISTINGS_MAX),
+});
+export type DiagnosePortalListingsInput = z.input<typeof DiagnosePortalListingsInputSchema>;
+
+/** Lo que el portal informa de un aviso, tal cual (sin datos de contacto). */
+export interface PortalItemDiagnosisView {
+  readonly externalId: string;
+  /** `false` si el portal no lo encuentra. */
+  readonly found: boolean;
+  readonly item: Readonly<Record<string, unknown>> | undefined;
+  /** La última moderación del aviso, si tuvo. */
+  readonly lastModeration: unknown;
+}
+
+/** Los avisos pedidos y los paquetes de la cuenta (activos y vencidos), tal cual los da el portal. */
+export interface PortalListingsDiagnosisView {
+  readonly items: readonly PortalItemDiagnosisView[];
+  readonly packages: unknown;
+}
+
 // ---------- Publicaciones ----------
 
 export const LISTING_STATUS_VALUES = [

@@ -295,6 +295,15 @@ export type {
   PortalListingStats,
   PortalListingStatsReader,
 } from './application/ports/portal-listing-stats';
+export type {
+  PortalItemDiagnosis,
+  PortalListingDiagnosis,
+  PortalListingDiagnosticsReader,
+} from './application/ports/portal-listing-diagnostics';
+export {
+  DiagnosePortalListings,
+  type DiagnosePortalListingsError,
+} from './application/queries/diagnose-portal-listings';
 export {
   GetListingStats,
   LISTING_STATS_DAYS,

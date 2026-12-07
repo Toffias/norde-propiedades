@@ -23,6 +23,8 @@ const config: NextConfig = {
       { pathname: '/api/media/file/**' },
       // Fotos de las propiedades (ADR 0023).
       { pathname: '/fotos/**' },
+      // El logo de Mi empresa (header, footer y pantalla de carga): se sirve en WebP chico.
+      { pathname: '/logo/**' },
     ],
     // Solo WebP: AVIF pesa ~40 % menos, pero tarda 2 a 3 veces más en convertirse y la primera
     // visita a cada foto lo paga (medido en UAT: 1-2,5 s contra 0,6-0,9 s).

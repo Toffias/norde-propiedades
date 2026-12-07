@@ -18,6 +18,8 @@ export interface ComboboxOption {
   readonly label: string;
   /** Texto secundario (ej. código o barrio). */
   readonly hint?: string;
+  /** Miniatura a la izquierda (ej. la portada de una propiedad), para reconocerla de un vistazo. */
+  readonly image?: string;
 }
 
 export interface ComboboxPage {
@@ -169,6 +171,14 @@ function PagedOptionList({
                 <CheckIcon
                   className={cn('h-4 w-4 shrink-0', selected ? 'opacity-100' : 'opacity-0')}
                 />
+                {option.image !== undefined && (
+                  <img
+                    src={option.image}
+                    alt=""
+                    loading="lazy"
+                    className="h-9 w-12 shrink-0 rounded bg-muted object-cover"
+                  />
+                )}
                 <span className="min-w-0 flex-1 truncate">{option.label}</span>
                 {option.hint !== undefined && (
                   <span className="shrink-0 text-xs text-muted-foreground">{option.hint}</span>

@@ -119,6 +119,9 @@ El sitio público de Norde Propiedades:
 - Las fichas de propiedad se generan con **ISR** (render estático con revalidación).
 - Cuando cambia una propiedad, el sistema de gestión llama a un webhook de revalidación de la web (`revalidateTag('property:<id>')`).
 - Imágenes con `next/image` y tamaños responsivos.
+- El logo de Mi empresa pasa por el optimizador de `next/image` (WebP al ancho que se muestra), salvo que sea SVG.
+- El video de entrada de la home no se baja en la carga: empieza 2,5 s después de `load` (no con red lenta ni "ahorro de datos") o al acercarse al botón "Ver propiedades".
+- **Pantalla de carga**: en la primera visita de la sesión, el logo con una barra que va y viene tapa la página hasta que el navegador termina de bajar los recursos (`load`), con un mínimo de 0,9 s y un máximo de 4,5 s. No vuelve al navegar dentro del sitio ni en la misma sesión. Sin JS no se muestra y, si el script falla, se esconde sola a los 6 s.
 
 ---
 

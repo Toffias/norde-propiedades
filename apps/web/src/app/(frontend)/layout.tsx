@@ -7,6 +7,7 @@ import { ViewTransition, type ReactNode } from 'react';
 import { isChatEnabled, SiteChat } from '../../components/chat/site-chat';
 import { SiteFooter } from '../../components/layout/site-footer';
 import { SiteHeader } from '../../components/layout/site-header';
+import { SiteSplash } from '../../components/layout/site-splash';
 import { SiteTopBar } from '../../components/layout/site-top-bar';
 import { WhatsAppFloat } from '../../components/layout/whatsapp-float';
 import { JsonLdScript } from '../../components/seo/json-ld-script';
@@ -48,6 +49,8 @@ export default function FrontendLayout({ children }: { readonly children: ReactN
       <body className="flex min-h-dvh flex-col">
         <JsonLdScript data={[organizationSchema(siteUrl), websiteSchema(siteUrl)]} />
         <ThemeProvider>
+          {/* Primero en el body: tapa el contenido desde el primer pintado. */}
+          <SiteSplash />
           <a
             href="#contenido"
             className="bg-primary text-primary-foreground sr-only z-50 rounded-md px-4 py-2 focus:not-sr-only focus:fixed focus:top-3 focus:left-3"

@@ -34,6 +34,11 @@ const VIDEO_WAIT_MS = 1500;
 /** Cuánto dura el fundido final después del video. */
 const FADE_MS = 450;
 const VIDEO_SEEN_KEY = 'norde:hero-entrance-video-seen';
+/**
+ * Después de `load`, cuánto se espera para empezar a bajar el video (1,7 MB) por si lo tocan: así
+ * no compite con las fotos, las fuentes y el JS de la primera carga.
+ */
+const VIDEO_IDLE_PRELOAD_MS = 2500;
 
 type Stage = 'idle' | 'starting' | 'playing' | 'zooming';
 
@@ -43,6 +48,8 @@ interface EntranceContextValue {
   readonly registerPhoto: (element: HTMLImageElement | null) => void;
   readonly registerVideo: (element: HTMLVideoElement | null) => void;
   readonly enter: (href: string) => void;
+  /** Empieza a bajar el video (al acercarse al botón o con la página ya cargada). */
+  readonly warmVideo: () => void;
 }
 
 const EntranceContext = createContext<EntranceContextValue | null>(null);
@@ -72,11 +79,25 @@ function markVideoSeen(): void {
   }
 }
 
+interface NetworkInformation {
+  readonly saveData?: boolean;
+  readonly effectiveType?: string;
+}
+
+/** `connection` no está en los tipos de TypeScript (solo existe en Chromium). */
+function connection(): NetworkInformation | undefined {
+  return (navigator as Navigator & { connection?: NetworkInformation }).connection;
+}
+
 /** Con "ahorro de datos" no se baja el video. */
 function saveData(): boolean {
-  // `connection` no está en los tipos de TypeScript (solo existe en Chromium).
-  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-  return connection?.saveData === true;
+  return connection()?.saveData === true;
+}
+
+/** Con una red lenta el video no se baja solo: si lo piden, se baja al tocar el botón. */
+function slowNetwork(): boolean {
+  const type = connection()?.effectiveType;
+  return type === 'slow-2g' || type === '2g' || type === '3g';
 }
 
 /** Lee el `object-position` calculado (`50% 66%`) como proporciones. */
@@ -135,6 +156,29 @@ export function HeroEntrance({ children }: { readonly children: ReactNode }) {
   const registerVideo = useCallback((element: HTMLVideoElement | null) => {
     video.current = element;
   }, []);
+
+  const warmVideo = useCallback(() => {
+    const element = video.current;
+    // Si ya está andando, `load()` lo cortaría.
+    if (!element || element.preload === 'auto' || !element.paused || videoSeen()) return;
+    element.preload = 'auto';
+    element.load();
+  }, []);
+
+  // Con la página ya cargada y un rato quieta, se baja el video para que arranque al instante.
+  useEffect(() => {
+    if (!videoEnabled || slowNetwork()) return;
+    let timer = 0;
+    const schedule = () => {
+      timer = window.setTimeout(warmVideo, VIDEO_IDLE_PRELOAD_MS);
+    };
+    if (document.readyState === 'complete') schedule();
+    else window.addEventListener('load', schedule, { once: true });
+    return () => {
+      window.removeEventListener('load', schedule);
+      window.clearTimeout(timer);
+    };
+  }, [videoEnabled, warmVideo]);
 
   /** Después del video: funde la pantalla con el fondo y navega. */
   const leave = useCallback(() => {
@@ -198,6 +242,7 @@ export function HeroEntrance({ children }: { readonly children: ReactNode }) {
         },
         { once: true },
       );
+      element.preload = 'auto';
       element.currentTime = 0;
       element.play().catch(fallback);
     },
@@ -225,8 +270,8 @@ export function HeroEntrance({ children }: { readonly children: ReactNode }) {
   }, [stage, leave]);
 
   const value = useMemo(
-    () => ({ stage, videoEnabled, registerPhoto, registerVideo, enter }),
-    [stage, videoEnabled, registerPhoto, registerVideo, enter],
+    () => ({ stage, videoEnabled, registerPhoto, registerVideo, enter, warmVideo }),
+    [stage, videoEnabled, registerPhoto, registerVideo, enter, warmVideo],
   );
 
   return (
@@ -308,7 +353,7 @@ export function HeroPhoto({ src, alt, door, video, zoom = 1, className }: HeroPh
             src={video}
             muted
             playsInline
-            preload="auto"
+            preload="none"
             aria-hidden
             className={cn(
               'absolute inset-0 size-full object-cover opacity-0 transition-opacity duration-450',
@@ -330,7 +375,7 @@ interface EnterLinkProps {
 
 /** "Ver propiedades": entra con la animación; si no se puede animar, es un link común. */
 export function EnterLink({ href, className, children }: EnterLinkProps) {
-  const { stage, enter } = useEntrance();
+  const { stage, enter, warmVideo } = useEntrance();
 
   const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
     const newTab = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
@@ -340,7 +385,14 @@ export function EnterLink({ href, className, children }: EnterLinkProps) {
   };
 
   return (
-    <Link href={href} onClick={onClick} className={className}>
+    <Link
+      href={href}
+      onClick={onClick}
+      onPointerEnter={warmVideo}
+      onFocus={warmVideo}
+      onTouchStart={warmVideo}
+      className={className}
+    >
       {children}
     </Link>
   );

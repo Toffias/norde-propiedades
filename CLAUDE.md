@@ -150,6 +150,17 @@ Una tarea está terminada solo si:
 - Commits chicos y enfocados. No mezclar refactor con cambio funcional.
 - Nunca usar `--no-verify`. Si un hook falla, se arregla la causa.
 
+### Capturas en el PR
+
+Todo PR que cambie algo visible (pantallas de `apps/gestion` o `apps/web`, PDFs, mails, chat web) lleva **capturas del resultado** en la descripción, para ver en el PR cómo quedó la mejora.
+
+- Una captura por pantalla o estado tocado, en desktop y mobile, tema claro y oscuro cuando aplique (las mismas vistas que exige la Definition of Done). Si se modificó una pantalla que ya existía, antes y después. Para un flujo con pasos, un video corto.
+- Se suben con `gh pr create --attach` o `gh pr edit <n> --attach` (requiere `gh` 2.99 o superior). Si el cuerpo ya referencia la ruta local (`![Listado mobile oscuro](./listado-mobile-dark.png)`), `gh` la reemplaza por la URL subida; si no, la agrega al final. El texto después de `#` es el texto alternativo de la imagen (sin él, se usa el nombre del archivo): `--attach './ficha.png#Ficha desktop'`.
+- Las capturas se sacan del entorno local con datos de prueba (seed o e2e). PROHIBIDO capturar datos reales de clientes (UAT, Tokko, portales); si una pantalla los muestra, no se captura o se enmascara.
+- Los archivos se guardan fuera del repo (scratchpad); no se commitean.
+- Si el PR suma etapas, cada etapa agrega sus capturas con `gh pr edit --attach`.
+- Si no hay cambios visuales (backend, migraciones, refactor), la descripción lo dice: "Sin cambios visuales".
+
 ### Modo de trabajo de cada tarea
 
 Cuando el usuario pida una funcionalidad o un cambio, **en la primera respuesta, antes de tocar archivos**, preguntale cuál de estos modos quiere:

@@ -8,8 +8,11 @@ import { automaticRuleFor } from './opportunity-settings';
 import {
   MAX_SHARED_PROPERTIES,
   SharedListing,
+  publicPropertyUrl,
   sharedListingUrl,
+  whatsappAppUrl,
   whatsappMessageUrl,
+  whatsappMessageWithLinks,
   whatsappNumber,
   type SharedListingId,
 } from './shared-listing';
@@ -136,6 +139,36 @@ describe('shared listing links', () => {
     expect(whatsappMessageUrl(unwrap(Phone.create('+5491166899124')), 'Hola & chau')).toBe(
       'https://wa.me/5491166899124?text=Hola%20%26%20chau',
     );
+  });
+
+  it('opens the desktop app or WhatsApp Web with the message', () => {
+    const phone = unwrap(Phone.create('+54 11 6689-9124'));
+
+    expect(whatsappAppUrl('desktop', phone, 'Hola & chau')).toBe(
+      'whatsapp://send?phone=5491166899124&text=Hola%20%26%20chau',
+    );
+    expect(whatsappAppUrl('web', phone, 'Hola')).toBe(
+      'https://web.whatsapp.com/send?phone=5491166899124&text=Hola',
+    );
+  });
+
+  it('links to the public page of a property', () => {
+    expect(publicPropertyUrl('https://norde.com.ar/', 'depto-palermo')).toBe(
+      'https://norde.com.ar/propiedades/depto-palermo',
+    );
+  });
+
+  it('puts each property below the message, with its title and link', () => {
+    const links = [
+      { title: 'Depto en Palermo', url: 'https://x/1' },
+      { title: 'Casa en Liniers', url: 'https://x/2' },
+    ];
+
+    expect(whatsappMessageWithLinks(' Hola ', links)).toBe(
+      'Hola\n\nDepto en Palermo\nhttps://x/1\n\nCasa en Liniers\nhttps://x/2',
+    );
+    expect(whatsappMessageWithLinks('', links.slice(0, 1))).toBe('Depto en Palermo\nhttps://x/1');
+    expect(whatsappMessageWithLinks('Hola', [])).toBe('Hola');
   });
 });
 

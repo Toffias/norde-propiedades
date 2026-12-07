@@ -735,6 +735,11 @@ export {
   type SendListingsError,
 } from './application/commands/send-listings';
 export {
+  ComposeWhatsappMessage,
+  type ComposeWhatsappMessageError,
+  type EmptyWhatsappMessageError,
+} from './application/queries/compose-whatsapp-message';
+export {
   RevokeSharedListing,
   type RevokeSharedListingError,
   type SharedListingNotFoundError,

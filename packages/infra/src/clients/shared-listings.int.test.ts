@@ -67,7 +67,7 @@ const sent: { to: string; html: string | undefined }[] = [];
 const send = new SendListings({
   uow,
   listings,
-  publicListings: { unlisted: () => Promise.resolve([]) },
+  publicListings: { unlisted: () => Promise.resolve([]), slugs: () => Promise.resolve(new Map()) },
   tokens,
   emails: new HtmlSharedListingEmails(),
   mailer: {

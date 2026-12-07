@@ -114,6 +114,7 @@ import {
   ListClientSends,
   RevokeSharedListing,
   SendListings,
+  ComposeWhatsappMessage,
   type PublicListings,
   type FollowUpListings,
   MergeClientTags,
@@ -1578,17 +1579,26 @@ function createAppraisalsUseCases(
  * abrir. Se pregunta como la web, con su actor.
  */
 function publicListings(db: Database): PublicListings {
-  const detail = new GetPropertyDetail({ properties: new DrizzlePropertySearchQuery(db) });
-  const web = Actor.system('web', ['properties:read']);
+  const web = new GetPropertyDetail({ properties: new DrizzlePropertySearchQuery(db) });
+  const actor = Actor.system('web', ['properties:read']);
   return {
     async unlisted(propertyIds) {
       const results = await Promise.all(
         propertyIds.map(async (propertyId) => ({
           propertyId,
-          listed: (await detail.execute({ propertyId }, web)).isOk(),
+          listed: (await web.execute({ propertyId }, actor)).isOk(),
         })),
       );
       return results.filter((r) => !r.listed).map((r) => r.propertyId);
+    },
+    async slugs(propertyIds) {
+      const results = await Promise.all(
+        propertyIds.map(async (propertyId) => {
+          const detail = await web.execute({ propertyId }, actor);
+          return detail.isOk() ? ([propertyId, detail.value.slug] as const) : undefined;
+        }),
+      );
+      return new Map(results.filter((entry) => entry !== undefined));
     },
   };
 }
@@ -1685,6 +1695,15 @@ function createClientsUseCases(
       siteUrl: env.PUBLIC_SITE_URL,
       ids,
       clock,
+    }),
+    // El ícono de WhatsApp en Oportunidades: mensaje armado con links a la web
+    composeWhatsappMessage: new ComposeWhatsappMessage({
+      uow,
+      listings,
+      publicListings: publicListings(db),
+      settings: new DrizzleCompanySettingsRepository(db, clock),
+      agents,
+      siteUrl: env.PUBLIC_SITE_URL,
     }),
     revokeSharedListing: new RevokeSharedListing({ uow, clock }),
     // Respuestas rápidas (#105)

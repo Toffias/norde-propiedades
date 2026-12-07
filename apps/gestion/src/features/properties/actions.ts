@@ -42,6 +42,7 @@ import {
 } from './messages';
 import { DETAIL_READ_ERROR_MESSAGES } from './detail-messages';
 import { locationOption } from './property-format';
+import { propertyCoverUrl } from './cover-url';
 
 /** Opciones por página de los selectores paginados. */
 const PICKER_PAGE_SIZE = 20;
@@ -252,6 +253,34 @@ export async function loadPropertyOptions(search: string, page: number): Promise
       value: property.id,
       label: `${property.code} · ${property.portalTitle}`,
       ...(property.publishAddress === undefined ? {} : { hint: property.publishAddress }),
+    })),
+    hasMore: page * PICKER_PAGE_SIZE < total,
+  };
+}
+
+/**
+ * Selector de propiedades con su portada (Enviar WhatsApp en Oportunidades): como
+ * `loadPropertyOptions`, con la miniatura para reconocerlas de un vistazo.
+ */
+export async function loadPropertyOptionsWithCover(
+  search: string,
+  page: number,
+): Promise<ComboboxPage> {
+  const { actor } = await requireSession();
+  const result = await getContainer().properties.listPanelProperties.execute(
+    { page, pageSize: PICKER_PAGE_SIZE, ...(search.trim() === '' ? {} : { q: search }) },
+    actor,
+  );
+  if (result.isErr()) throw new Error(`Could not load the properties: ${result.error.type}`);
+  const { items, total } = result.value;
+  return {
+    options: items.map((property) => ({
+      value: property.id,
+      label: `${property.code} · ${property.portalTitle}`,
+      ...(property.publishAddress === undefined ? {} : { hint: property.publishAddress }),
+      ...(property.cover === undefined
+        ? {}
+        : { image: propertyCoverUrl(property.id, property.cover) }),
     })),
     hasMore: page * PICKER_PAGE_SIZE < total,
   };

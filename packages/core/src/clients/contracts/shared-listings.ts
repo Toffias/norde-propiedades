@@ -63,6 +63,49 @@ export interface SendListingsOutput {
   readonly whatsappUrl: string | undefined;
 }
 
+/** Por dónde se abre WhatsApp al escribirle a un contacto: la app instalada o WhatsApp Web. */
+export const WHATSAPP_APP_VALUES = ['desktop', 'web'] as const;
+export type WhatsappAppValue = (typeof WHATSAPP_APP_VALUES)[number];
+
+export const WHATSAPP_APP_LABELS: Readonly<Record<WhatsappAppValue, string>> = {
+  desktop: 'WhatsApp de escritorio',
+  web: 'WhatsApp web',
+};
+
+/** Replica `MAX_WHATSAPP_LINKED_PROPERTIES` del dominio. */
+export const MAX_WHATSAPP_PROPERTY_COUNT = 10;
+
+/**
+ * Armar un mensaje de WhatsApp para un contacto (Oportunidades): el texto, con las variables de
+ * las respuestas rápidas, y los links a la ficha pública de las propiedades elegidas.
+ */
+export const ComposeWhatsappMessageInputSchema = z.object({
+  clientId: z.uuid(),
+  /** Uno de los teléfonos del contacto. Sin elegir, el principal. */
+  phone: z.string().trim().min(1).max(40).optional(),
+  message: z
+    .string()
+    .trim()
+    .max(
+      MAX_SEND_MESSAGE_LENGTH,
+      `El mensaje puede tener hasta ${MAX_SEND_MESSAGE_LENGTH} caracteres.`,
+    ),
+  propertyIds: z
+    .array(z.uuid())
+    .max(
+      MAX_WHATSAPP_PROPERTY_COUNT,
+      `Se pueden agregar hasta ${MAX_WHATSAPP_PROPERTY_COUNT} propiedades por mensaje.`,
+    )
+    .default([]),
+  app: z.enum(WHATSAPP_APP_VALUES),
+});
+export type ComposeWhatsappMessageInput = z.input<typeof ComposeWhatsappMessageInputSchema>;
+
+export interface ComposeWhatsappMessageOutput {
+  /** El link que abre WhatsApp (escritorio o web) con el mensaje escrito. */
+  readonly url: string;
+}
+
 export const RevokeSharedListingInputSchema = z.object({
   clientId: z.uuid(),
   sharedListingId: z.uuid(),

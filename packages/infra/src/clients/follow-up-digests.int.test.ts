@@ -231,7 +231,10 @@ describe('SendFollowUpDigests and UnsubscribeFromFollowUps', () => {
         summaries: (propertyIds) =>
           Promise.resolve(new Map(propertyIds.map((id) => [id, summary(id)] as const))),
       },
-      publicListings: { unlisted: () => Promise.resolve([]) },
+      publicListings: {
+        unlisted: () => Promise.resolve([]),
+        slugs: () => Promise.resolve(new Map()),
+      },
       tokens,
       emails: new HtmlSharedListingEmails(),
       mailer: {

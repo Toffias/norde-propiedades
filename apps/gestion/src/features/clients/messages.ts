@@ -3,6 +3,7 @@ import type {
   ListClientSendsError,
   RevokeSharedListingError,
   SendListingsError,
+  ComposeWhatsappMessageError,
   ChangeClientTagsError,
   CheckClientDuplicatesError,
   CreateClientError,
@@ -333,6 +334,20 @@ export const SEND_LISTINGS_ERROR_MESSAGES = {
   MailRejected: (error) => `El proveedor de email rechazó el envío: ${error.reason}`,
   MailUnavailable: 'El proveedor de email no respondió. Probá de nuevo en unos minutos.',
 } satisfies ErrorMessages<SendListingsError>;
+
+export const COMPOSE_WHATSAPP_ERROR_MESSAGES = {
+  Forbidden: 'No tenés permiso para escribirle a este contacto.',
+  InvalidInput: 'Revisá el mensaje (hasta 1.000 caracteres) y elegí hasta 10 propiedades.',
+  ClientNotFound: NOT_FOUND,
+  ClientInTrash: IN_TRASH,
+  ListingNotFound: 'Alguna de las propiedades ya no está en la cartera.',
+  ListingNotPublic: (error) =>
+    `No se ven en el sitio: ${error.codes.join(', ')}. Publicalas en la web o sacalas del mensaje.`,
+  NoRecipient: 'El contacto no tiene ese teléfono. Cargale uno en sus detalles.',
+  SendingNotConfigured:
+    'Los links a propiedades todavía no están configurados en el servidor (falta la URL del sitio público).',
+  EmptyWhatsappMessage: 'Escribí un mensaje o agregá alguna propiedad.',
+} satisfies ErrorMessages<ComposeWhatsappMessageError>;
 
 export const REVOKE_SHARED_LISTING_ERROR_MESSAGES = {
   Forbidden: 'No tenés permiso para revocar envíos de este contacto.',

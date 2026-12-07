@@ -8,14 +8,14 @@ import { HistoryIcon, HouseIcon, StickyNoteIcon } from 'lucide-react';
 import type { Route } from 'next';
 import Link from 'next/link';
 
-import { clientName, whatsappHref } from '../../clients/client-format';
+import { clientName } from '../../clients/client-format';
 
 import type { OpportunityCardTarget } from './opportunity-card-dialogs';
 
 // Lo que comparten una fila de la lista y una tarjeta del tablero.
 
-/** Los diálogos que se abren desde una oportunidad: agregar nota o ver su historial. */
-export type OpportunityDialog = 'note' | 'history';
+/** Los diálogos que se abren desde una oportunidad: nota, historial o escribirle por WhatsApp. */
+export type OpportunityDialog = 'note' | 'history' | 'whatsapp';
 
 export function opportunityTarget(row: OpportunityPipelineRow): OpportunityCardTarget {
   return { id: row.id, clientId: row.client.id, clientName: clientName(row.client.name) };
@@ -86,16 +86,18 @@ export function OpportunityQuickActions({
         <HistoryIcon className="h-4 w-4" />
       </Button>
       {!row.client.contactMasked && phone !== undefined && (
-        <a
-          href={whatsappHref(phone)}
-          target="_blank"
-          rel="noreferrer"
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
           aria-label={`WhatsApp a ${name}`}
-          title="WhatsApp"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          title="Enviar WhatsApp"
+          onClick={() => {
+            onDialog(row, 'whatsapp');
+          }}
         >
           <WhatsAppIcon className="h-4 w-4" />
-        </a>
+        </Button>
       )}
     </div>
   );

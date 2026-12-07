@@ -713,6 +713,14 @@ export class InMemoryPublicListings implements PublicListings {
   unlisted(propertyIds: readonly string[]) {
     return Promise.resolve(propertyIds.filter((id) => this.hidden.includes(id)));
   }
+
+  slugs(propertyIds: readonly string[]) {
+    return Promise.resolve(
+      new Map(
+        propertyIds.filter((id) => !this.hidden.includes(id)).map((id) => [id, `slug-${id}`]),
+      ),
+    );
+  }
 }
 
 /** Arma un email simple con lo que recibe, para ver qué se mandó. */

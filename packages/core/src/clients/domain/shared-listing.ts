@@ -269,3 +269,34 @@ export function whatsappNumber(phone: Phone): string {
 export function whatsappMessageUrl(phone: Phone, text: string): string {
   return `https://wa.me/${whatsappNumber(phone)}?text=${encodeURIComponent(text)}`;
 }
+
+/** Cuántas propiedades puede llevar un mensaje de WhatsApp escrito a mano (Oportunidades). */
+export const MAX_WHATSAPP_LINKED_PROPERTIES = 10;
+
+export type WhatsappApp = 'desktop' | 'web';
+
+/**
+ * El link que abre WhatsApp con el mensaje escrito para ese número: la app de escritorio
+ * (`whatsapp://`) o WhatsApp Web. El asesor lo revisa y lo envía desde ahí.
+ */
+export function whatsappAppUrl(app: WhatsappApp, phone: Phone, text: string): string {
+  const query = `phone=${whatsappNumber(phone)}&text=${encodeURIComponent(text)}`;
+  return app === 'desktop' ? `whatsapp://send?${query}` : `https://web.whatsapp.com/send?${query}`;
+}
+
+/** La ficha pública de una propiedad en el sitio: `<sitio>/propiedades/<slug>`. */
+export function publicPropertyUrl(siteUrl: string, slug: string): string {
+  return `${siteUrl.replace(/\/+$/, '')}/propiedades/${encodeURIComponent(slug)}`;
+}
+
+/**
+ * El texto que se manda: el mensaje y, debajo, cada propiedad con su título y su link. Sin
+ * propiedades, solo el mensaje.
+ */
+export function whatsappMessageWithLinks(
+  message: string,
+  links: readonly { readonly title: string; readonly url: string }[],
+): string {
+  const blocks = links.map((link) => `${link.title}\n${link.url}`);
+  return [message.trim(), ...blocks].filter((block) => block !== '').join('\n\n');
+}

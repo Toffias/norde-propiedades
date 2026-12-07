@@ -34,6 +34,7 @@ import { ColorDot, stageTint } from './catalog-pieces';
 import { OpportunityActionsMenu, type OpportunityCatalogView } from './opportunity-actions';
 import { OpportunityBulkDialog, type OpportunityBulkPermissions } from './opportunity-bulk-dialog';
 import { OpportunityHistoryDialog, OpportunityNoteDialog } from './opportunity-card-dialogs';
+import { OpportunityWhatsappDialog } from './opportunity-whatsapp-dialog';
 import {
   OpportunityQuickActions,
   opportunityTarget,
@@ -471,6 +472,16 @@ function ExpandedStage({
       {rowDialog?.kind === 'history' && (
         <OpportunityHistoryDialog
           target={opportunityTarget(rowDialog.row)}
+          open
+          onOpenChange={(open) => {
+            if (!open) setRowDialog(undefined);
+          }}
+        />
+      )}
+      {rowDialog?.kind === 'whatsapp' && (
+        <OpportunityWhatsappDialog
+          row={rowDialog.row}
+          stages={catalog.stages}
           open
           onOpenChange={(open) => {
             if (!open) setRowDialog(undefined);

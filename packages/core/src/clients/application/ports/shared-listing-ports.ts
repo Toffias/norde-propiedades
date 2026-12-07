@@ -20,6 +20,8 @@ export interface SharedListingTokens {
 export interface PublicListings {
   /** De estas propiedades, las que el sitio no muestra (sin publicar en la web o dadas de baja). */
   unlisted(propertyIds: readonly string[]): Promise<readonly string[]>;
+  /** El slug de la ficha pública de las que el sitio muestra; las demás no vienen. */
+  slugs(propertyIds: readonly string[]): Promise<ReadonlyMap<string, string>>;
 }
 
 /** Un envío al contacto tal como sale de la base: el estado lo decide el caso de uso. */

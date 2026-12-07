@@ -54,6 +54,7 @@ import {
   type OpportunityCatalogView,
 } from './opportunity-actions';
 import { OpportunityHistoryDialog, OpportunityNoteDialog } from './opportunity-card-dialogs';
+import { OpportunityWhatsappDialog } from './opportunity-whatsapp-dialog';
 import {
   OpportunityQuickActions,
   opportunityTarget,
@@ -620,6 +621,16 @@ function BoardBody({
       {dialog?.kind === 'history' && (
         <OpportunityHistoryDialog
           target={opportunityTarget(dialog.row)}
+          open
+          onOpenChange={(open) => {
+            if (!open) setDialog(undefined);
+          }}
+        />
+      )}
+      {dialog?.kind === 'whatsapp' && (
+        <OpportunityWhatsappDialog
+          row={dialog.row}
+          stages={catalog.stages}
           open
           onOpenChange={(open) => {
             if (!open) setDialog(undefined);

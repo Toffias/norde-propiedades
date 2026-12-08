@@ -22,6 +22,13 @@ import { requireSession } from '../../../lib/session';
 
 export const metadata: Metadata = { title: 'Emprendimientos' };
 
+/** El valor del param como se escribió (vacío si no vino o no era válido). */
+function raw(params: SearchParams, key: string, invalidKeys: readonly string[]): string {
+  if (invalidKeys.includes(key)) return '';
+  const value = params[key];
+  return (Array.isArray(value) ? value[0] : value) ?? '';
+}
+
 /** Lista (por defecto) o mapa: `?layout=map`. */
 function layoutFrom(params: SearchParams): DevelopmentLayoutValue {
   const value = params.layout;
@@ -59,6 +66,11 @@ export default async function DevelopmentsPage({
     status: query.status ?? [],
     developmentType: query.developmentType ?? [],
     constructionStatus: query.constructionStatus ?? [],
+    currency: query.currency ?? '',
+    // Los montos se muestran como se escribieron: el contract ya los pasó a centavos.
+    minPrice: raw(params, 'minPrice', invalidKeys),
+    maxPrice: raw(params, 'maxPrice', invalidKeys),
+    rooms: query.rooms ?? [],
     view: query.view,
   };
 

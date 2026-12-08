@@ -731,6 +731,7 @@ export type {
   DevelopmentListCriteria,
   DevelopmentListItem,
   DevelopmentListQuery,
+  DevelopmentUnitFilter,
 } from './application/ports/development-list-query';
 export {
   CreateDevelopment,

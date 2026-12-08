@@ -9,6 +9,7 @@ import {
   type DevelopmentListQuery,
   type DevelopmentMapPin,
   type DevelopmentTagRef,
+  type DevelopmentUnitFilter,
 } from '@norde/core/properties';
 import type { PageSlice } from '@norde/core/shared';
 import {
@@ -21,6 +22,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  or,
   sql,
   type AnyColumn,
   type SQL,
@@ -33,6 +35,7 @@ import {
   developmentTagAssignments,
   mediaItems,
   properties,
+  propertyOperations,
   propertyTags,
 } from '../db/schema';
 import { matchesSearchText } from '../db/text-search';
@@ -223,6 +226,7 @@ export class DrizzleDevelopmentListQuery implements DevelopmentListQuery {
       c.tagId === undefined
         ? undefined
         : sql`exists (select 1 from ${developmentTagAssignments} dt where dt.development_id = ${developments.id} and dt.tag_id = ${c.tagId})`,
+      c.units === undefined ? undefined : withMatchingUnit(c.units),
     ];
   }
 
@@ -264,4 +268,38 @@ export class DrizzleDevelopmentListQuery implements DevelopmentListQuery {
     }
     return byDevelopment;
   }
+}
+
+/**
+ * Alguna unidad activa del emprendimiento cumple los ambientes y el precio a la vez: las unidades
+ * por `properties_development_idx` (y `properties_rooms_idx`), el precio por
+ * `property_operations_property_currency_idx`.
+ */
+function withMatchingUnit(units: DevelopmentUnitFilter): SQL {
+  const rooms =
+    units.roomRanges === undefined || units.roomRanges.length === 0
+      ? undefined
+      : or(
+          ...units.roomRanges.map((range) =>
+            range.max === undefined
+              ? sql`u.rooms >= ${range.min}`
+              : sql`u.rooms between ${range.min} and ${range.max}`,
+          ),
+        );
+  const { price } = units;
+  const priced =
+    price === undefined
+      ? undefined
+      : sql`exists (select 1 from ${propertyOperations} po where ${and(
+          sql`po.property_id = u.id`,
+          sql`po.currency = ${price.currency}`,
+          price.minCents === undefined ? undefined : sql`po.price_cents >= ${price.minCents}`,
+          price.maxCents === undefined ? undefined : sql`po.price_cents <= ${price.maxCents}`,
+        )})`;
+  return sql`exists (select 1 from ${properties} u where ${and(
+    sql`u.development_id = ${developments.id}`,
+    sql`u.deleted_at is null`,
+    rooms,
+    priced,
+  )})`;
 }

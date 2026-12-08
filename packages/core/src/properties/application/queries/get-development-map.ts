@@ -5,6 +5,7 @@ import {
   type DevelopmentMapQuery,
   type DevelopmentMapResult,
 } from '../../contracts';
+import { developmentUnitFilter } from '../development-unit-filter';
 import type { DevelopmentListQuery } from '../ports/development-list-query';
 
 export type GetDevelopmentMapError =
@@ -30,7 +31,14 @@ export class GetDevelopmentMap {
     const { south, west, north, east, q, status, developmentType, constructionStatus, tagId } =
       parsed.data;
     const slice = await this.deps.developments.mapPins(
-      { text: q, status, developmentType, constructionStatus, tagId },
+      {
+        text: q,
+        status,
+        developmentType,
+        constructionStatus,
+        tagId,
+        units: developmentUnitFilter(parsed.data),
+      },
       { south, west, north, east },
       MAX_DEVELOPMENT_MAP_PINS,
     );

@@ -79,11 +79,19 @@ export function DevelopmentMap({
   useEffect(() => {
     if (area === undefined) return;
     const current = ++request.current;
-    const { q, status, developmentType, constructionStatus } = filters;
+    const { q, status, developmentType, constructionStatus, currency, minPrice, maxPrice, rooms } =
+      filters;
     const filter = Object.fromEntries(
-      Object.entries({ q, status, developmentType, constructionStatus }).filter(([, value]) =>
-        typeof value === 'string' ? value !== '' : value.length > 0,
-      ),
+      Object.entries({
+        q,
+        status,
+        developmentType,
+        constructionStatus,
+        currency,
+        minPrice,
+        maxPrice,
+        rooms,
+      }).filter(([, value]) => (typeof value === 'string' ? value !== '' : value.length > 0)),
     );
     const timer = setTimeout(() => {
       loadDevelopmentMapPinsAction({ ...filter, ...area }).then(

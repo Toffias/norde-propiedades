@@ -38,6 +38,8 @@ import {
   type ConfirmActionCopy,
 } from '../../shared/components/confirm-action-dialog';
 import { PropertyPhoto } from '../../properties/components/property-photo';
+import { PropertyPriceFilter } from '../../properties/components/property-price-filter';
+import { ROOM_FILTER_OPTIONS } from '../../properties/labels';
 import { usePanel } from '../../shared/components/entity-sheet';
 import { DebouncedInput, FilterMultiSelect, options } from '../../shared/components/list-filters';
 import {
@@ -64,7 +66,24 @@ export interface DevelopmentFilterValues {
   readonly status: readonly string[];
   readonly developmentType: readonly string[];
   readonly constructionStatus: readonly string[];
+  /** Precio de alguna unidad: moneda y rango, como se escribieron. */
+  readonly currency: string;
+  readonly minPrice: string;
+  readonly maxPrice: string;
+  /** Ambientes de alguna unidad: `1` a `4` (4 es "4 o más"). */
+  readonly rooms: readonly string[];
   readonly view: DevelopmentViewValue;
+}
+
+/** Hay algún filtro elegido (la papelera no cuenta: es la vista). */
+export function hasDevelopmentFilters(filters: DevelopmentFilterValues): boolean {
+  return (
+    filters.q !== '' ||
+    filters.currency !== '' ||
+    [filters.status, filters.developmentType, filters.constructionStatus, filters.rooms].some(
+      (values) => values.length > 0,
+    )
+  );
 }
 
 export interface DevelopmentPermissions {
@@ -127,7 +146,13 @@ function LayoutSwitcher({ layout }: { readonly layout: DevelopmentLayoutValue })
   );
 }
 
-/** Filtros del listado (búsqueda, estado, tipo y obra): debajo de la barra de acciones. */
+/** Ancho de los desplegables de la barra: compactos para que entren todos en una fila. */
+const SELECT_WIDTH = 'w-full sm:w-[124px]';
+
+/**
+ * Filtros del listado, debajo de la barra de acciones: búsqueda, estado, tipo y obra, y precio y
+ * ambientes de las unidades (#270), siempre a la vista.
+ */
 function Toolbar({ filters }: { readonly filters: DevelopmentFilterValues }) {
   return (
     <div
@@ -140,7 +165,7 @@ function Toolbar({ filters }: { readonly filters: DevelopmentFilterValues }) {
         label="Buscar por código, nombre, dirección o desarrollista"
         placeholder="Código, nombre o dirección"
         icon={SearchIcon}
-        className="col-span-2 w-full sm:max-w-[260px]"
+        className="col-span-2 w-full sm:w-[200px]"
       />
       <FilterMultiSelect
         param="status"
@@ -151,7 +176,7 @@ function Toolbar({ filters }: { readonly filters: DevelopmentFilterValues }) {
           value,
           label: DEVELOPMENT_STATUS_DISPLAY[value].label,
         }))}
-        className="w-full sm:w-[200px]"
+        className={SELECT_WIDTH}
       />
       <FilterMultiSelect
         param="developmentType"
@@ -159,6 +184,7 @@ function Toolbar({ filters }: { readonly filters: DevelopmentFilterValues }) {
         label="Tipo de desarrollo"
         anyLabel="Tipo"
         options={options(DEVELOPMENT_TYPES, DEVELOPMENT_TYPE_LABELS)}
+        className={SELECT_WIDTH}
       />
       <FilterMultiSelect
         param="constructionStatus"
@@ -166,6 +192,17 @@ function Toolbar({ filters }: { readonly filters: DevelopmentFilterValues }) {
         label="Estado de obra"
         anyLabel="Obra"
         options={options(CONSTRUCTION_STATUS_VALUES, CONSTRUCTION_STATUS_LABELS)}
+        className={SELECT_WIDTH}
+      />
+      {/* El listado de emprendimientos no se ordena por precio. */}
+      <PropertyPriceFilter filters={filters} sortsByPrice={false} />
+      <FilterMultiSelect
+        param="rooms"
+        value={filters.rooms}
+        label="Ambientes"
+        anyLabel="Ambientes"
+        options={ROOM_FILTER_OPTIONS}
+        className={SELECT_WIDTH}
       />
     </div>
   );
@@ -245,11 +282,7 @@ export function DevelopmentsView({
   const inTrash = filters.view === 'trash';
   // La papelera solo se ve en lista.
   const effectiveLayout = inTrash ? 'list' : layout;
-  const hasFilters =
-    filters.q !== '' ||
-    [filters.status, filters.developmentType, filters.constructionStatus].some(
-      (values) => values.length > 0,
-    );
+  const hasFilters = hasDevelopmentFilters(filters);
 
   const columns = useMemo(
     (): readonly DataTableColumn<DevelopmentRow>[] => [

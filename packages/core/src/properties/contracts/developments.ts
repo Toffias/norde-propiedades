@@ -8,7 +8,8 @@ import { idempotencyKeySchema, multiValueSchema, pageQuerySchema } from '../../s
 
 import { AmountSchema } from './amount';
 import type { PropertyCover } from './media';
-import { CURRENCIES, OPERATIONS, PROPERTY_TYPES } from './values';
+import { checkPriceFilters } from './price-filter';
+import { CURRENCIES, OPERATIONS, PANEL_ROOM_OPTIONS, PROPERTY_TYPES } from './values';
 
 /** `loading`: cargando información (no se publica). `marketing`: comercializando. */
 export const DEVELOPMENT_STATUS_VALUES = ['loading', 'marketing'] as const;
@@ -205,15 +206,23 @@ const DevelopmentFilterFields = {
   developmentType: multiValueSchema(z.enum(DEVELOPMENT_TYPES)),
   constructionStatus: multiValueSchema(z.enum(CONSTRUCTION_STATUS_VALUES)),
   tagId: z.uuid().optional(),
+  // Por las unidades (#270): los que tienen alguna unidad en ese rango de precio y de ambientes.
+  currency: z.enum(CURRENCIES).optional(),
+  minPrice: AmountSchema.optional(),
+  maxPrice: AmountSchema.optional(),
+  /** Alguna de las opciones de ambientes; la última es "o más". */
+  rooms: multiValueSchema(z.enum(PANEL_ROOM_OPTIONS)),
 };
 
 export const ListDevelopmentsQuerySchema = pageQuerySchema({
   sortable: DEVELOPMENT_SORT_FIELDS,
   defaultSort: { field: 'updatedAt', direction: 'desc' },
-}).extend({
-  ...DevelopmentFilterFields,
-  view: z.enum(DEVELOPMENT_VIEW_VALUES).default('active'),
-});
+})
+  .extend({
+    ...DevelopmentFilterFields,
+    view: z.enum(DEVELOPMENT_VIEW_VALUES).default('active'),
+  })
+  .superRefine(checkPriceFilters);
 export type ListDevelopmentsQuery = z.input<typeof ListDevelopmentsQuerySchema>;
 
 /** Cuántos códigos se buscan de una vez: dos por aviso de una página de un portal. */
@@ -246,7 +255,8 @@ export const DevelopmentMapQuerySchema = z
   .refine((query) => query.south <= query.north && query.west <= query.east, {
     message: 'El área del mapa no es válida.',
     path: ['north'],
-  });
+  })
+  .superRefine(checkPriceFilters);
 export type DevelopmentMapQuery = z.input<typeof DevelopmentMapQuerySchema>;
 
 export interface DevelopmentMapPin {

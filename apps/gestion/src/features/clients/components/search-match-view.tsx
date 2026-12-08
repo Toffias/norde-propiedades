@@ -95,6 +95,8 @@ const CONTACT_COLUMNS: readonly DataTableColumn<SearchMatchContactRow>[] = [
     id: 'name',
     header: 'Contacto',
     sortable: true,
+    // Las columnas de texto se achican y truncan: la grilla entra sin scroll horizontal.
+    className: 'w-2/5 max-w-0',
     cell: (row) => (
       <div className="flex min-w-0 flex-col">
         <Link
@@ -115,6 +117,7 @@ const CONTACT_COLUMNS: readonly DataTableColumn<SearchMatchContactRow>[] = [
     id: 'searchUpdatedAt',
     header: 'Búsqueda',
     sortable: true,
+    className: 'w-3/5 max-w-0',
     cell: (row) => (
       <div className="flex min-w-0 flex-col">
         <span className="truncate" title={row.search.name ?? searchTitle(row.search)}>
@@ -148,6 +151,8 @@ const PROPERTY_COLUMNS: readonly DataTableColumn<PanelPropertyRow>[] = [
     id: 'code',
     header: 'Propiedad',
     sortable: true,
+    // Toma el ancho que sobra y trunca el título: la grilla entra sin scroll horizontal.
+    className: 'w-full max-w-0',
     cell: (row) => (
       <div className="flex min-w-0 items-center gap-3">
         <PropertyPhoto
@@ -186,7 +191,7 @@ const PROPERTY_COLUMNS: readonly DataTableColumn<PanelPropertyRow>[] = [
   {
     id: 'price',
     header: 'Precio',
-    className: 'whitespace-nowrap',
+    className: 'whitespace-nowrap pr-4',
     cell: (row) =>
       row.operations.length === 0 ? (
         <span className="text-muted-foreground">{EMPTY_VALUE}</span>

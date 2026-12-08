@@ -108,7 +108,8 @@ function MessageField({
         id={`${id}-message`}
         value={draft.message}
         maxLength={MAX_SEND_MESSAGE_LENGTH}
-        rows={4}
+        rows={6}
+        className="min-h-36"
         onChange={(event) => {
           draft.setMessage(event.target.value);
         }}
@@ -125,7 +126,7 @@ function PropertyList({ properties }: { readonly properties: readonly PanelPrope
       <p className="text-sm font-medium">
         {properties.length === 1 ? '1 propiedad' : `${String(properties.length)} propiedades`}
       </p>
-      <ul className="flex max-h-32 flex-col gap-1 overflow-y-auto rounded-md border border-border bg-muted/30 p-2 text-sm">
+      <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto rounded-md border border-border bg-muted/30 p-2 text-sm">
         {properties.map((property) => (
           <li key={property.id} className="flex min-w-0 gap-2">
             <span className="shrink-0 font-medium tabular-nums">{property.code}</span>
@@ -212,7 +213,7 @@ export function BulkEmailDialog({
         if (!next) close();
       }}
     >
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
         <DialogHeader>
           <DialogTitle icon={MailIcon}>Enviar por email</DialogTitle>
           <DialogDescription>
@@ -337,7 +338,7 @@ export function BulkWhatsappDialog({
         if (!next) close();
       }}
     >
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
         <DialogHeader>
           <DialogTitle className="flex items-center justify-center gap-2 sm:justify-start">
             <WhatsAppIcon className="size-5 shrink-0 text-foreground" />
@@ -362,7 +363,7 @@ export function BulkWhatsappDialog({
             <p className="text-sm font-medium">
               {contacts.length === 1 ? '1 contacto' : `${String(contacts.length)} contactos`}
             </p>
-            <ul className="flex max-h-56 flex-col divide-y divide-border overflow-y-auto rounded-md border border-border">
+            <ul className="flex max-h-72 flex-col divide-y divide-border overflow-y-auto rounded-md border border-border">
               {contacts.map((contact) => {
                 const done = sent.has(contact.id);
                 const blocked = !contact.hasPhone || !writable(contact);

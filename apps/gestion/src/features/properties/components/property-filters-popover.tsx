@@ -1,10 +1,6 @@
 'use client';
 
-import {
-  PROPERTY_SCOPE_VALUES,
-  type PropertyScopeValue,
-  type PropertyViewValue,
-} from '@norde/core/properties/contracts';
+import type { PropertyViewValue } from '@norde/core/properties/contracts';
 import { Button } from '@norde/ui/components/button';
 import { Label } from '@norde/ui/components/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@norde/ui/components/popover';
@@ -19,7 +15,6 @@ import { SlidersHorizontalIcon } from 'lucide-react';
 import { useId, useState } from 'react';
 
 import { useListNavigation } from '../../shared/components/server-data-table';
-import { SCOPE_LABELS } from '../labels';
 
 /** Los filtros del popover tal como están en la URL. */
 export interface AdvancedFilterValues {
@@ -28,52 +23,37 @@ export interface AdvancedFilterValues {
 }
 
 interface Draft {
-  readonly scope: PropertyScopeValue;
   readonly view: PropertyViewValue;
 }
 
-const EMPTY_DRAFT: Draft = {
-  scope: 'all',
-  view: 'active',
-};
+const EMPTY_DRAFT: Draft = { view: 'active' };
 
 function toDraft(filters: AdvancedFilterValues): Draft {
-  return {
-    scope: PROPERTY_SCOPE_VALUES.find((value) => value === filters.scope) ?? 'all',
-    view: filters.view,
-  };
+  return { view: filters.view };
 }
 
 /** Cuántos filtros del popover están aplicados: el número del badge. */
 function activeCount(filters: AdvancedFilterValues): number {
+  // "Qué propiedades" (alcance) ya no se ofrece, pero una URL vieja puede traerlo: se cuenta para
+  // que se vea que está aplicado y "Aplicar" lo saque.
   return [filters.scope !== '' && filters.scope !== 'all', filters.view === 'trash'].filter(Boolean)
     .length;
 }
 
 /**
- * Más filtros del buscador (alcance y papelera) en un popover: se arman y se aplican juntos con
- * "Aplicar". El badge cuenta los que están aplicados. El precio está a la vista, en su propio botón.
+ * Más filtros del buscador (la papelera) en un popover: se arman y se aplican con "Aplicar". El
+ * badge cuenta los que están aplicados. Solo para quien puede ver la papelera.
  */
-export function PropertyFiltersPopover({
-  filters,
-  canSeeTrash,
-}: {
-  readonly filters: AdvancedFilterValues;
-  readonly canSeeTrash: boolean;
-}) {
+export function PropertyFiltersPopover({ filters }: { readonly filters: AdvancedFilterValues }) {
   const { setParams } = useListNavigation();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Draft>(() => toDraft(filters));
   const id = useId();
   const count = activeCount(filters);
 
-  function change(patch: Partial<Draft>) {
-    setDraft((current) => ({ ...current, ...patch }));
-  }
-
   function apply() {
     setParams({
-      scope: draft.scope === 'all' ? undefined : draft.scope,
+      scope: undefined,
       view: draft.view === 'active' ? undefined : draft.view,
     });
     setOpen(false);
@@ -124,47 +104,22 @@ export function PropertyFiltersPopover({
             <p className="text-sm font-semibold">Más filtros</p>
 
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${id}-scope`}>Qué propiedades</Label>
+              <Label htmlFor={`${id}-view`}>Qué ver</Label>
               <Select
-                value={draft.scope}
+                value={draft.view}
                 onValueChange={(next) => {
-                  change({
-                    scope: PROPERTY_SCOPE_VALUES.find((value) => value === next) ?? 'all',
-                  });
+                  setDraft({ view: next === 'trash' ? 'trash' : 'active' });
                 }}
               >
-                <SelectTrigger id={`${id}-scope`} className="w-full">
+                <SelectTrigger id={`${id}-view`} className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {PROPERTY_SCOPE_VALUES.map((value) => (
-                    <SelectItem key={value} value={value}>
-                      {SCOPE_LABELS[value]}
-                    </SelectItem>
-                  ))}
+                  <SelectItem value="active">Cartera</SelectItem>
+                  <SelectItem value="trash">Papelera</SelectItem>
                 </SelectContent>
               </Select>
             </div>
-
-            {canSeeTrash && (
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor={`${id}-view`}>Qué ver</Label>
-                <Select
-                  value={draft.view}
-                  onValueChange={(next) => {
-                    change({ view: next === 'trash' ? 'trash' : 'active' });
-                  }}
-                >
-                  <SelectTrigger id={`${id}-view`} className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="active">Cartera</SelectItem>
-                    <SelectItem value="trash">Papelera</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
           </div>
 
           <div className="flex justify-between gap-2 border-t border-border px-4 py-3">

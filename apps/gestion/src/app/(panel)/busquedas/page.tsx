@@ -35,12 +35,20 @@ const FILTER_KEYS = [
   'rooms',
 ] as const;
 const PAGING = ['page', 'pageSize', 'sort'] as const;
+/** Las dos grillas comparten la pantalla: arrancan con menos filas que el resto de los listados. */
+const DEFAULT_PAGE_SIZE = '10';
 
 /** El valor de un param tal como está en la URL, para mostrarlo en los filtros. */
 function raw(params: SearchParams, key: string, invalidKeys: readonly string[]): string {
   if (invalidKeys.includes(key)) return '';
   const value = params[key];
   return (Array.isArray(value) ? value[0] : value) ?? '';
+}
+
+/** Los params de paginación de una grilla, con su tamaño de página por defecto. */
+function paging(params: SearchParams, prefix: string): SearchParams {
+  const values = unprefixedParams(params, prefix, PAGING);
+  return { ...values, pageSize: values.pageSize ?? DEFAULT_PAGE_SIZE };
 }
 
 function pick(params: SearchParams, keys: readonly string[]): SearchParams {
@@ -64,13 +72,13 @@ export default async function SearchesPage({
   );
   const { value: contactsQuery } = parseListParams(ListSearchMatchContactsQuerySchema, {
     ...filterParams,
-    ...unprefixedParams(params, CONTACTS_PREFIX, PAGING),
+    ...paging(params, CONTACTS_PREFIX),
   });
   const { value: propertiesQuery } = parseListParams(ListPanelPropertiesQuerySchema, {
     ...filterParams,
     // Solo lo que se puede ofrecer: las disponibles (las que el sitio muestra).
     status: 'available',
-    ...unprefixedParams(params, PROPERTIES_PREFIX, PAGING),
+    ...paging(params, PROPERTIES_PREFIX),
   });
 
   const { clients, properties } = getContainer();

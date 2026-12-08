@@ -128,7 +128,7 @@ export function PropertiesToolbar({
             label: PROPERTY_STATUS_DISPLAY[value].label,
           }))}
         />
-        <PropertyFiltersPopover filters={filters} canSeeTrash={canSeeTrash} />
+        {canSeeTrash && <PropertyFiltersPopover filters={filters} />}
       </div>
     </div>
   );

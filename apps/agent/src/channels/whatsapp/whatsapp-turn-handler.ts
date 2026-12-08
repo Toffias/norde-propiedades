@@ -48,6 +48,11 @@ export interface WhatsAppTurnHandlerDeps {
   /** Sitio público: los links del agente a otros dominios se quitan antes de responder. */
   readonly siteUrl: string;
   readonly notices: NoticeThrottle;
+  /**
+   * La sugerencia de mandar todo en un solo mensaje, como máximo una vez por período por contacto
+   * (#265). Se da solo cuando el lote trae más de un mensaje.
+   */
+  readonly singleMessageTips: NoticeThrottle<'single_message'>;
   readonly now: () => Date;
   readonly logger: Logger;
 }
@@ -97,7 +102,7 @@ export class WhatsAppTurnHandler {
         }
         return;
       case 'agent':
-        await this.replyWithAgent(conversation, plan.userText, log);
+        await this.replyWithAgent(conversation, plan.userText, splitCount(messages), log);
         return;
     }
   }
@@ -165,6 +170,8 @@ export class WhatsAppTurnHandler {
   private async replyWithAgent(
     conversation: ReceiveInboundMessagesOutput,
     userText: string,
+    /** Mensajes con texto del lote: más de uno es un pedido contado en partes. */
+    messageCount: number,
     log: Logger,
   ): Promise<void> {
     const { deps } = this;
@@ -182,6 +189,8 @@ export class WhatsAppTurnHandler {
     }
 
     const previousSearch = OpportunitySearchSchema.safeParse(conversation.searchCriteria);
+    const suggestSingleMessage =
+      messageCount > 1 && deps.singleMessageTips.allow('single_message', conversation.externalId);
     const context = createTurnContext({
       channel: 'whatsapp',
       channelExternalId: conversation.externalId,
@@ -193,6 +202,7 @@ export class WhatsAppTurnHandler {
       knownClient: conversation.clientId !== undefined,
       freshMemory: conversation.agentMemory.length === 0,
       memoryResetAfterHours: conversation.memoryReset ? deps.memoryResetAfterHours : undefined,
+      splitMessages: suggestSingleMessage ? messageCount : undefined,
     });
 
     const turn = await deps.assistant.run({
@@ -280,4 +290,9 @@ export class WhatsAppTurnHandler {
       log.error({ error: sent.error, type: message.type }, 'Could not send WhatsApp reply');
     }
   }
+}
+
+/** Los mensajes del lote que el agente lee (texto o audio transcrito). */
+function splitCount(messages: readonly InboundMessage[]): number {
+  return messages.filter((m) => m.kind !== 'unsupported' && m.text.trim() !== '').length;
 }

@@ -56,6 +56,7 @@ El MVP ya es un bot inmobiliario para Argentina (CABA/GBA, español rioplatense)
   - Idempotencia y descarte de mensajes viejos.
   - Agrupación de mensajes seguidos en un solo turno (debounce) y cola secuencial por usuario.
     - Un lote de más de 50 mensajes se registra en partes y se responde una sola vez, según lo que decide la última parte. El nombre del perfil se recorta a 120 caracteres. Así no se pierde ningún lote.
+    - Si el lote trae más de un mensaje (el cliente contó su pedido en partes), el agente cierra su respuesta con una frase que sugiere mandar todo en un solo mensaje: qué busca, operación, zona y presupuesto. Como máximo una vez por contacto cada `CONVERSATION_IDLE_RESET_HOURS` (en memoria: un reinicio del agente lo vuelve a habilitar), porque cada respuesta tiene un costo (#265).
   - Límites por usuario y globales, y un circuit breaker si el agente falla varias veces seguidas.
 - **Lecciones aprendidas que hay que respetar**:
   - `maxTokens` incluye los tokens de razonamiento: usar alrededor de 3000 con `reasoning.effort: 'low'`.
@@ -255,6 +256,7 @@ El agente de WhatsApp hace lo mismo que el MVP, sobre la arquitectura del proyec
   - Las tools `search_properties`, `get_property` y `register_client`. Los botones y la foto salen de la respuesta estructurada del agente (`CustomerReplySchema`).
   - Canal WhatsApp completo: firma, debounce, cola por contacto, límites, breaker y un mensaje por turno.
   - Canal web chat (F5, ADR 0037): `POST /chat/messages` firmado por `apps/web`, cola por sesión, los mismos límites y breaker, y la respuesta en la misma petición. El widget vive en `apps/web`.
+    - Antes del primer mensaje, el widget muestra un consejo discreto (contar en un solo mensaje qué busca, la operación, la zona y el presupuesto) y tres ejemplos ("Quiero comprar", "Quiero alquilar", "Quiero tasar"), con zonas del oeste de CABA y GBA. Tocar un ejemplo carga un mensaje completo en el campo para que el visitante lo adapte; no se envía solo (#265).
 - **Jobs**: outbox → pg-boss → aviso al equipo por webhook (Slack, Teams, n8n) o, sin webhook configurado, al log. Desde el ADR 0021 corren en `apps/gestion`, no en el agente.
 - **Herramientas**:
   - `pnpm db:seed` carga las 28 propiedades de prueba del MVP.

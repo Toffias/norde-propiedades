@@ -249,6 +249,7 @@ export function createContainer(
       monitor,
       siteUrl: env.PUBLIC_SITE_URL,
       notices: new NoticeThrottle(HOUR_MS),
+      singleMessageTips: new NoticeThrottle(env.CONVERSATION_IDLE_RESET_HOURS * HOUR_MS),
       now: () => clock.now(),
       logger,
     });

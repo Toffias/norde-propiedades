@@ -5,7 +5,7 @@ import { channelInstructions } from './channels';
 import { sanitizeContactName } from './contact-name';
 
 /** Versión de las instrucciones: se guarda con cada respuesta para comparar versiones del prompt. */
-export const PROMPT_VERSION = '2026-12-02.1';
+export const PROMPT_VERSION = '2026-12-07.1';
 
 const TIME_ZONE = 'America/Argentina/Buenos_Aires';
 
@@ -60,6 +60,11 @@ function turnBlock(context: CustomerTurnContext): string {
         (property) =>
           `  - «${oneLine(property.title)}» (id: ${property.id}, ${property.url})${unavailableNote(context, property.id)}`,
       ),
+    );
+  }
+  if (context.splitMessages) {
+    lines.push(
+      `- El cliente te contó esto en ${context.splitMessages} mensajes separados. Respondé normal y cerrá con una sola frase breve y amable que le sugiera que, la próxima vez, te cuente todo en un mismo mensaje (qué busca, si es para comprar o alquilar, la zona y el presupuesto), así le respondés todo junto. No lo retes ni lo repitas.`,
     );
   }
   return lines.join('\n');

@@ -69,6 +69,11 @@ export interface CustomerTurnContext {
    * dice "este depto", es esa.
    */
   readonly viewingPropertyUrl: string | undefined;
+  /**
+   * El cliente contó su pedido en estos mensajes separados (WhatsApp): el agente le sugiere que
+   * la próxima vez lo mande en uno solo, porque cada respuesta tiene un costo (#265).
+   */
+  readonly splitMessages: number | undefined;
   /** Propiedades que el agente vio o mostró en este turno. */
   readonly shownProperties: Map<string, ShownProperty>;
   /** Última búsqueda, para guardarla en la conversación y en la oportunidad. */
@@ -115,6 +120,8 @@ export function createTurnContext(input: {
   /** Horas de inactividad tras las que se borró la memoria, si se borró en este turno. */
   readonly memoryResetAfterHours?: number | undefined;
   readonly viewingPropertyUrl?: string | undefined;
+  /** Mensajes separados en los que llegó el pedido, si corresponde sugerir mandarlos juntos. */
+  readonly splitMessages?: number | undefined;
 }): CustomerTurnContext {
   const memoryReset =
     input.memoryResetAfterHours === undefined
@@ -133,6 +140,7 @@ export function createTurnContext(input: {
     unavailableProperties: new Map(),
     memoryReset,
     viewingPropertyUrl: input.viewingPropertyUrl,
+    splitMessages: input.splitMessages,
     shownProperties: new Map(),
     lastSearch: input.previousSearch,
     searchResult: undefined,

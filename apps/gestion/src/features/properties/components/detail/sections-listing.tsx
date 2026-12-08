@@ -65,6 +65,7 @@ import { Facts, InlineFormActions, InlineSection } from '../../../shared/compone
 import { RichText } from '../../../shared/components/rich-text';
 import { RichTextField } from '../../../shared/components/rich-text-editor';
 import { RequiredLabel, descriptionIsEnough, usePortalRequiredConfirm } from '../portal-required';
+import { AiDescriptionButton } from './ai-description-button';
 import { LocationMapView } from './location-map-view';
 
 /** Centavos → lo que se escribe en el formulario ("120000", "1500,50"). */
@@ -627,10 +628,13 @@ export function DescriptionSection({
   detail,
   canEdit,
   portalRequired,
+  aiDescription,
 }: {
   readonly detail: PanelPropertyDetail;
   readonly canEdit: boolean;
   readonly portalRequired: readonly PortalRequiredFieldValue[];
+  /** Ofrece "Completar con IA" (hay clave de OpenAI). */
+  readonly aiDescription: boolean;
 }) {
   return (
     <InlineSection
@@ -655,6 +659,7 @@ export function DescriptionSection({
           detail={detail}
           controls={controls}
           descriptionRequired={portalRequired.includes('description')}
+          aiDescription={aiDescription}
         />
       )}
     />
@@ -665,12 +670,16 @@ function DescriptionForm({
   detail,
   controls,
   descriptionRequired,
+  aiDescription,
 }: {
   readonly detail: PanelPropertyDetail;
   readonly controls: Parameters<Parameters<typeof InlineSection>[0]['form']>[0];
   readonly descriptionRequired: boolean;
+  readonly aiDescription: boolean;
 }) {
   const required = usePortalRequiredConfirm();
+  // El editor no sigue cambios de afuera: con un borrador nuevo se vuelve a montar.
+  const [draftVersion, setDraftVersion] = useState(0);
   const form = useForm<UpdatePropertyDescriptionInput>({
     resolver: contractResolver(UpdatePropertyDescriptionInputSchema),
     defaultValues: {
@@ -679,6 +688,7 @@ function DescriptionForm({
       description: detail.description,
     },
   });
+  const currentDescription = useWatch({ control: form.control, name: 'description' }) ?? '';
   return (
     <Form {...form}>
       <form
@@ -697,7 +707,20 @@ function DescriptionForm({
           maxLength={120}
           description="Vacío: se sugiere a partir del tipo, la operación y el barrio."
         />
+        {aiDescription && (
+          <div className="-mb-2 flex justify-end">
+            <AiDescriptionButton
+              propertyId={detail.id}
+              replaces={currentDescription !== ''}
+              onDraft={(html) => {
+                form.setValue('description', html, { shouldDirty: true });
+                setDraftVersion((version) => version + 1);
+              }}
+            />
+          </div>
+        )}
         <RichTextField
+          key={draftVersion}
           control={form.control}
           name="description"
           label={<RequiredLabel required={descriptionRequired}>Descripción</RequiredLabel>}

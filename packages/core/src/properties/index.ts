@@ -215,6 +215,19 @@ export type {
   GeocodingRequest,
 } from './application/ports/geocoder';
 export type { GeocodedPlace } from './domain/geocoded-place';
+export type {
+  DescriptionWriterFailedError,
+  DescriptionWriterUnavailableError,
+  PropertyDescriptionWriter,
+} from './application/ports/description-writer';
+export {
+  DESCRIPTION_LENGTHS,
+  DESCRIPTION_STYLES,
+  DESCRIPTION_WORDS,
+  type DescriptionLength,
+  type DescriptionPrompt,
+  type DescriptionStyle,
+} from './domain/description-draft';
 export type { ExportFile, PropertyExportWriter } from './application/ports/property-export-writer';
 export type { PropertyExportDetailsQuery } from './application/ports/property-export-details-query';
 export type * from './application/catalog-support';
@@ -254,6 +267,10 @@ export {
   SuggestPropertyAddress,
   type SuggestPropertyAddressError,
 } from './application/queries/suggest-property-address';
+export {
+  DraftPropertyDescription,
+  type DraftPropertyDescriptionError,
+} from './application/queries/draft-property-description';
 export { ListFeatures, type ListFeaturesError } from './application/queries/list-features';
 export { ListTagGroups, type ListTagGroupsError } from './application/queries/list-tag-groups';
 export { SearchTags, type SearchTagsError } from './application/queries/search-tags';

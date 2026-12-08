@@ -32,6 +32,7 @@ export function DetailSections({
   showCustomAttributes,
   showInternalExtras,
   portalRequired,
+  aiDescription,
 }: {
   readonly detail: PanelPropertyDetail;
   readonly sourceAppraisal: SourceAppraisal | undefined;
@@ -45,6 +46,8 @@ export function DetailSections({
   readonly showInternalExtras: boolean;
   /** Lo que los portales exigen para este tipo (#268): "(obligatorio)" y aviso al guardar. */
   readonly portalRequired: readonly PortalRequiredFieldValue[];
+  /** "Completar con IA" en la descripción (#268). */
+  readonly aiDescription: boolean;
 }) {
   const canEdit = permissions.edit;
   return (
@@ -81,7 +84,12 @@ export function DetailSections({
         truncated={catalogTruncated}
       />
       <div className="lg:col-span-2">
-        <DescriptionSection detail={detail} canEdit={canEdit} portalRequired={portalRequired} />
+        <DescriptionSection
+          detail={detail}
+          canEdit={canEdit}
+          portalRequired={portalRequired}
+          aiDescription={aiDescription}
+        />
       </div>
       {showCustomAttributes && <CustomAttributesSection detail={detail} canEdit={canEdit} />}
     </div>

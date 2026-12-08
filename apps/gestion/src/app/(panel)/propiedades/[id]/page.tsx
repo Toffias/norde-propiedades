@@ -24,6 +24,7 @@ import { notFound } from 'next/navigation';
 import {
   companyFeatures,
   propertyInternalExtrasEnabled,
+  aiDescriptionEnabled,
   tours360Enabled,
 } from '../../../../config/env';
 import { getContainer } from '../../../../container';
@@ -222,6 +223,7 @@ async function renderTab(
           showCustomAttributes={companyFeatures().customAttributes}
           showInternalExtras={propertyInternalExtrasEnabled()}
           portalRequired={portalRequiredFieldsForType(detail.propertyType)}
+          aiDescription={aiDescriptionEnabled()}
         />
       );
     }

@@ -139,6 +139,20 @@ export interface PropertyAddressSuggestion {
 }
 
 export const PropertyIdInputSchema = z.object({ propertyId: z.uuid() });
+
+/** Largos de "Completar con IA": corto, medio y largo (ver `DESCRIPTION_WORDS`). */
+export const DESCRIPTION_LENGTH_VALUES = ['short', 'medium', 'long'] as const;
+export type DescriptionLengthValue = (typeof DESCRIPTION_LENGTH_VALUES)[number];
+/** Estilos de "Completar con IA": cercano, profesional y entusiasta. */
+export const DESCRIPTION_STYLE_VALUES = ['warm', 'professional', 'enthusiastic'] as const;
+export type DescriptionStyleValue = (typeof DESCRIPTION_STYLE_VALUES)[number];
+
+export const DraftPropertyDescriptionInputSchema = z.object({
+  propertyId: z.uuid(),
+  length: z.enum(DESCRIPTION_LENGTH_VALUES),
+  style: z.enum(DESCRIPTION_STYLE_VALUES),
+});
+export type DraftPropertyDescriptionInput = z.input<typeof DraftPropertyDescriptionInputSchema>;
 export type PropertyIdInput = z.input<typeof PropertyIdInputSchema>;
 
 /** Tope de propiedades que se leen juntas por ID. */

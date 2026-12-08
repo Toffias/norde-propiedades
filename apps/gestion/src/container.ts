@@ -348,6 +348,7 @@ import {
   SaveFavoriteSearch,
   SearchLocations,
   SuggestPropertyAddress,
+  DraftPropertyDescription,
   SearchTags,
   UpdateFeature,
   UpdateGridColumns,
@@ -356,6 +357,7 @@ import {
   type Producers,
   type ReferenceCodeAllocator,
   type UserNames,
+  type PropertyDescriptionWriter,
 } from '@norde/core/properties';
 import {
   CountBackgroundTasks,
@@ -519,6 +521,7 @@ import {
   XlsxReservationExportWriter,
   LocalFileStorage,
   NominatimGeocoder,
+  OpenAIDescriptionWriter,
   OsmStaticMaps,
   ResendMailer,
   S3FileStorage,
@@ -1149,6 +1152,17 @@ function createPropertiesUseCases(
   });
   // "Ficha y PDF": formato y datos del agente de los PDF (#175).
   const companySettings = new DrizzleCompanySettingsRepository(db, clock);
+  // "Completar con IA" (#268): sin clave, el botón no se muestra y el caso de uso lo informa.
+  const descriptionWriter: PropertyDescriptionWriter =
+    env.OPENAI_API_KEY === undefined
+      ? { write: () => Promise.resolve(err({ type: 'DescriptionWriterUnavailable' })) }
+      : new OpenAIDescriptionWriter({
+          apiKey: env.OPENAI_API_KEY,
+          model: env.OPENAI_DESCRIPTION_MODEL,
+          onError: (error) => {
+            getLogger().error({ err: error }, 'AI description draft failed');
+          },
+        });
 
   return {
     listPanelProperties: new ListPanelProperties({ properties: list, users, storage }),
@@ -1183,6 +1197,11 @@ function createPropertiesUseCases(
     updateGridColumns: new UpdateGridColumns({ uow, clock }),
     searchLocations: new SearchLocations({ catalog }),
     suggestPropertyAddress: new SuggestPropertyAddress({ uow, geocoder }),
+    draftPropertyDescription: new DraftPropertyDescription({
+      uow,
+      lookups,
+      writer: descriptionWriter,
+    }),
     createLocation: new CreateLocation({ uow, ids, clock }),
     renameLocation: new RenameLocation({ uow, clock }),
     listFeatures: new ListFeatures({ catalog }),

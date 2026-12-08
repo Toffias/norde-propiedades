@@ -6,6 +6,7 @@ import {
   ChangePropertyStatusInputSchema,
   ChangePropertyTagsInputSchema,
   CreateCustomAttributeInputSchema,
+  DraftPropertyDescriptionInputSchema,
   ListPropertyDocumentsQuerySchema,
   PropertyOwnerInputSchema,
   RequestPropertyDocumentInputSchema,
@@ -25,6 +26,7 @@ import {
   type ChangePropertyStatusInput,
   type ChangePropertyTagsInput,
   type CreateCustomAttributeInput,
+  type DraftPropertyDescriptionInput,
   type GeocodingOutcome,
   type PropertyOwnerInput,
   type PropertyDocumentRow,
@@ -51,6 +53,7 @@ import { messageForError, type ErrorMessages, type ExpectedError } from '../../l
 import { requireSession } from '../../lib/session';
 import {
   CUSTOM_ATTRIBUTE_ERROR_MESSAGES,
+  DESCRIPTION_DRAFT_ERROR_MESSAGES,
   DETAIL_ERROR_MESSAGES,
   DETAIL_LIST_ERROR_MESSAGES,
   DOCUMENT_ERROR_MESSAGES,
@@ -162,6 +165,20 @@ export async function updatePropertyDescriptionAction(
   if (!parsed.success) return actionFailed(INVALID);
   const result = await properties().updatePropertyDescription.execute(parsed.data, actor);
   return done(result, DETAIL_ERROR_MESSAGES, parsed.data.propertyId);
+}
+
+/** "Completar con IA" (#268): devuelve el borrador; no guarda nada ni revalida. */
+export async function draftPropertyDescriptionAction(
+  input: DraftPropertyDescriptionInput,
+): Promise<ActionResult & { readonly html?: string }> {
+  const { actor } = await requireSession();
+  const parsed = DraftPropertyDescriptionInputSchema.safeParse(input);
+  if (!parsed.success) return actionFailed(DESCRIPTION_DRAFT_ERROR_MESSAGES.InvalidInput);
+  const result = await properties().draftPropertyDescription.execute(parsed.data, actor);
+  if (result.isErr()) {
+    return actionFailed(messageForError(result.error, DESCRIPTION_DRAFT_ERROR_MESSAGES));
+  }
+  return { ...ACTION_OK, html: result.value.html };
 }
 
 export async function updatePropertyCustomAttributesAction(

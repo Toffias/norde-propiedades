@@ -201,6 +201,7 @@ export {
   type MetaWhatsAppMessengerOptions,
 } from './adapters/whatsapp/meta-whatsapp-messenger';
 export { openAIModeration } from './adapters/openai/openai-moderation';
+export { OpenAIDescriptionWriter } from './adapters/openai/openai-description-writer';
 export {
   WhatsAppAudioTranscriber,
   type WhatsAppAudioTranscriberOptions,

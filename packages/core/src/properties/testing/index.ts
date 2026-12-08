@@ -193,6 +193,12 @@ import type {
   OwnerReportRenderer,
 } from '../application/ports/property-documents';
 import type { PropertyDetailLookups } from '../application/ports/property-detail-lookups';
+import type {
+  DescriptionWriterFailedError,
+  DescriptionWriterUnavailableError,
+  PropertyDescriptionWriter,
+} from '../application/ports/description-writer';
+import type { DescriptionPrompt } from '../domain/description-draft';
 import {
   PropertyDocument,
   type PropertyDocumentId,
@@ -1282,6 +1288,23 @@ export class FakeGeocoder implements Geocoder {
 
   locate(request: Parameters<Geocoder['locate']>[0]) {
     this.requests.push(request);
+    return Promise.resolve(this.answer);
+  }
+}
+
+/** Contesta siempre lo mismo y guarda los pedidos que recibió. */
+export class FakeDescriptionWriter implements PropertyDescriptionWriter {
+  readonly prompts: DescriptionPrompt[] = [];
+
+  constructor(
+    private readonly answer: Result<
+      string,
+      DescriptionWriterFailedError | DescriptionWriterUnavailableError
+    > = ok('Un departamento luminoso.\n\nCerca de todo.'),
+  ) {}
+
+  write(prompt: DescriptionPrompt) {
+    this.prompts.push(prompt);
     return Promise.resolve(this.answer);
   }
 }

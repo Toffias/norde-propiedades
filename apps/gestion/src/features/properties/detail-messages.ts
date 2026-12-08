@@ -9,6 +9,7 @@ import type {
   ChangePropertyStatusError,
   ChangePropertyTagsError,
   CreateCustomAttributeError,
+  DraftPropertyDescriptionError,
   GetPanelPropertyDetailError,
   ListPropertyDocumentsError,
   ListPropertyHistoryError,
@@ -81,6 +82,16 @@ export const DETAIL_ERROR_MESSAGES = {
   OwnerClientNotFound: 'Ese contacto ya no está: puede que lo hayan borrado o unificado con otro.',
   TooManyOwners: (error) => `La propiedad puede tener hasta ${error.max.toString()} propietarios.`,
 } satisfies ErrorMessages<PropertyDetailEditError>;
+
+/** "Completar con IA" (#268). */
+export const DESCRIPTION_DRAFT_ERROR_MESSAGES = {
+  Forbidden: 'No tenés permiso para editar esta propiedad.',
+  InvalidInput: 'Elegí el largo y el estilo del texto.',
+  PropertyNotFound: 'No encontramos esa propiedad. Puede que la hayan borrado.',
+  DescriptionWriterFailed:
+    'No pudimos armar el texto con IA. Probá de nuevo en un rato o escribilo a mano.',
+  DescriptionWriterUnavailable: 'La IA no está configurada en este panel.',
+} satisfies ErrorMessages<DraftPropertyDescriptionError>;
 
 export const DETAIL_READ_ERROR_MESSAGES = {
   Forbidden: 'No tenés permiso para ver esta propiedad.',

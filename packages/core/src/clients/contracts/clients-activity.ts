@@ -15,6 +15,7 @@ import type { OpportunityActions } from './opportunity-pipeline';
 export const OPPORTUNITY_STATUS_VALUES = [
   'new',
   'contacted',
+  'interested',
   'visiting',
   'negotiating',
   'won',
@@ -23,13 +24,24 @@ export const OPPORTUNITY_STATUS_VALUES = [
 ] as const;
 export type OpportunityStatusValue = (typeof OPPORTUNITY_STATUS_VALUES)[number];
 
+/** Replica `CIRCUIT_STATUSES` del dominio: las del circuito de Norde (#272). */
+export const CIRCUIT_STATUS_VALUES: readonly OpportunityStatusValue[] = [
+  'new',
+  'contacted',
+  'interested',
+  'visiting',
+  'lost',
+];
+
+/** El nombre de cada categoría (el de los estados lo edita Norde). */
 export const OPPORTUNITY_STATUS_LABELS: Readonly<Record<OpportunityStatusValue, string>> = {
-  new: 'Nueva',
+  new: 'Pendiente contactar',
   contacted: 'Contactado',
-  visiting: 'Visitando',
+  interested: 'Interesado',
+  visiting: 'Visita agendada',
   negotiating: 'Negociando',
   won: 'Ganada',
-  lost: 'Perdida',
+  lost: 'No interesado',
   referred_to_partner: 'Aplica a otra inmobiliaria',
 };
 

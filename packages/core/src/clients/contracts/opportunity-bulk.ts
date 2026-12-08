@@ -24,6 +24,8 @@ export const OpportunityBulkActionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('close'), closeReasonId: z.uuid({ error: 'Elegí un motivo.' }) }),
   /** `null`: quedan sin agente. */
   z.object({ kind: z.literal('reassign'), agentId: z.uuid().nullable() }),
+  /** Del mapeador de estados (#272): no lo ofrece la acción masiva del pipeline. */
+  z.object({ kind: z.literal('remap'), stageId: z.uuid() }),
 ]);
 export type OpportunityBulkActionInput = z.input<typeof OpportunityBulkActionSchema>;
 

@@ -85,7 +85,7 @@ export class BulkUpdateOpportunities {
 
     const criteria = bulkCriteria(selection.filter, actor);
     const total = await this.deps.pipeline.count(criteria);
-    const size = checkBulkSize(total);
+    const size = checkBulkSize(total, action.kind);
     if (size.isErr()) return err(size.error);
 
     if (runsAsJob(total)) {

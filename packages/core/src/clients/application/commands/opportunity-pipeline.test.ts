@@ -463,7 +463,7 @@ describe('ListOpportunities', () => {
       can: {
         update: true,
         reassign: true,
-        moveTo: [stageFixtureId(1), stageFixtureId(2), stageFixtureId(6)],
+        moveTo: [stageFixtureId(1), stageFixtureId(2), stageFixtureId(6), stageFixtureId(7)],
         closeWith: [NEGATIVE],
       },
     });

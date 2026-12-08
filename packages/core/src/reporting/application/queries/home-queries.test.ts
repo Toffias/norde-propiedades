@@ -284,7 +284,7 @@ describe('GetPortfolioSummary', () => {
     expect(summary.availableDevelopments).toBe(3);
     const open = home.calls.find((call) => call.method === 'clientsWithOpportunitiesIn');
     expect(open?.args).toEqual([
-      ['new', 'contacted', 'visiting', 'negotiating', 'referred_to_partner'],
+      ['new', 'contacted', 'interested', 'visiting', 'negotiating', 'referred_to_partner'],
     ]);
   });
 

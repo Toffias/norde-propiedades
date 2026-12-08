@@ -55,6 +55,8 @@ export interface OpportunityPipelineItem {
   readonly agentId: string | undefined;
   readonly branchId: string | undefined;
   readonly statusChangedAt: Date;
+  /** Cuándo pasó el plazo de su estado (#272), si pasó. */
+  readonly overdueAt: Date | undefined;
   /** La última nota del contacto. */
   readonly lastNote: string | undefined;
   readonly referral: {

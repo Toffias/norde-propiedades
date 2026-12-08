@@ -94,6 +94,7 @@ export const IMPORT_PROBLEM_CODE_VALUES = [
   'invalid_value',
   'already_imported',
   'erased',
+  'unmapped_state',
 ] as const;
 export type ImportProblemCodeValue = (typeof IMPORT_PROBLEM_CODE_VALUES)[number];
 
@@ -106,6 +107,8 @@ export const IMPORT_PROBLEM_LABELS: Readonly<Record<ImportProblemCodeValue, stri
   invalid_value: 'Valor inválido',
   already_imported: 'Ya se importó antes con el mismo ID',
   erased: 'Se suprimieron sus datos a pedido del cliente',
+  unmapped_state:
+    'El estado de Tokko no tiene equivalencia: sumalo en Mi empresa → Oportunidades → Mapeador de estados',
 };
 
 export const MAX_CLIENT_IMPORT_ROWS = 10_000;

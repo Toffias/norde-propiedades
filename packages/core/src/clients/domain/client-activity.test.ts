@@ -37,6 +37,8 @@ function anOpportunity(overrides: Partial<OpportunitySnapshot> = {}): Opportunit
     agentId: undefined,
     branchId: undefined,
     statusChangedAt: NOW,
+    assignedAt: undefined,
+    overdueAt: undefined,
     closedAt: undefined,
     closeReasonId: undefined,
     referral: NO_REFERRAL,

@@ -21,10 +21,21 @@ export class GetOpportunityConfiguration {
       const stages = await tx.stages.findAll();
       const reasons = await tx.closeReasons.findAll();
       const rules = await tx.opportunitySettings.get();
+      const tokkoStates = await tx.opportunitySettings.getTokkoStates();
       return ok({
         stages: stages.map((stage) => {
-          const { id, name, color, position, category, isActive } = stage.toSnapshot();
-          return { id, name, color, position, category, isActive };
+          const { id, name, color, position, category, isActive, responseHours, replacedById } =
+            stage.toSnapshot();
+          return {
+            id,
+            name,
+            color,
+            position,
+            category,
+            isActive,
+            responseHours: responseHours ?? null,
+            replacedById: replacedById ?? null,
+          };
         }),
         closeReasons: reasons.map((reason) => {
           const { id, name, rating, position, isActive } = reason.toSnapshot();
@@ -39,6 +50,10 @@ export class GetOpportunityConfiguration {
           afterLike: rules.afterLike ?? null,
           afterDislike: rules.afterDislike ?? null,
         },
+        tokkoStates: tokkoStates.map((state) => ({
+          name: state.name,
+          stageId: state.stageId ?? null,
+        })),
       });
     });
   }

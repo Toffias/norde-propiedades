@@ -423,10 +423,13 @@ export {
 
 export {
   MAX_OPPORTUNITY_STAGES,
+  MAX_RESPONSE_HOURS,
   OpportunityStage,
   type OpportunityStageId,
   type OpportunityStageSnapshot,
 } from './domain/opportunity-stage';
+export { CIRCUIT_STATUSES } from './domain/opportunity-status';
+export { MAX_TOKKO_STATES, type TokkoStateMapping } from './domain/tokko-opportunity';
 export {
   CLOSE_REASON_RATINGS,
   MAX_CLOSE_REASONS,
@@ -486,6 +489,16 @@ export {
   UpdateOpportunitySettings,
   type UpdateOpportunitySettingsError,
 } from './application/commands/update-opportunity-settings';
+export {
+  RetireOpportunityStage,
+  type RetireOpportunityStageError,
+} from './application/commands/retire-opportunity-stage';
+export {
+  UpdateOpportunityTokkoStates,
+  type UpdateOpportunityTokkoStatesError,
+} from './application/commands/update-opportunity-tokko-states';
+export { FlagOverdueOpportunities } from './application/handlers/flag-overdue-opportunities';
+export type { OpportunityDeadlineQuery } from './application/ports/opportunity-deadline-query';
 export { GetOpportunityConfiguration } from './application/queries/get-opportunity-configuration';
 export type {
   OpportunityFilterCriteria,

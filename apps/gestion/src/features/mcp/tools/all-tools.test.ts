@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { inputJsonSchema } from '../tool-schema';
-import { MCP_TOOLS } from './all-tools';
+import { enabledMcpTools, MCP_TOOLS } from './all-tools';
 
 describe('MCP_TOOLS', () => {
   it('has unique snake_case names', () => {
@@ -26,6 +26,15 @@ describe('MCP_TOOLS', () => {
     for (const tool of MCP_TOOLS.filter((candidate) => candidate.readOnly)) {
       expect(tool.destructive).toBe(false);
     }
+  });
+
+  it('hides the development chances tool while the chances are turned off', () => {
+    const names = (developmentChances: boolean) =>
+      enabledMcpTools({ developmentChances }).map((tool) => tool.name);
+
+    expect(names(false)).not.toContain('update_development_chances');
+    expect(names(true)).toContain('update_development_chances');
+    expect(names(true)).toHaveLength(MCP_TOOLS.length);
   });
 
   it('marks trash and replace-the-list tools as destructive', () => {

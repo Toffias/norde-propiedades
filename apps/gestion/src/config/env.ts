@@ -97,6 +97,11 @@ const EnvSchema = z.object({
   WEB_REVALIDATE_SECRET: z.string().min(32).optional(),
   /** Reglas de asignación de consultas (#48): en pausa hasta que Norde las use. */
   INQUIRY_RULES_ENABLED: z.stringbool().default(false),
+  /**
+   * Derivación por chances de los emprendimientos (#7): Norde no la usa en Tokko. Apagada, no hay
+   * pestaña Derivación y la consulta por un emprendimiento se trata como la de una propiedad.
+   */
+  DEVELOPMENT_CHANCES_ENABLED: z.stringbool().default(false),
   /** Mi empresa → Marca de agua y "Agregar marca de agua" al subir fotos: Norde la usa (#268). */
   WATERMARK_ENABLED: z.stringbool().default(true),
   /** Funciones de Tokko que Norde no usa hoy (#50): construidas, pero ocultas hasta que las pidan. */
@@ -247,6 +252,11 @@ export function getLogLevel(): Env['LOG_LEVEL'] {
 /** Si se muestran las reglas de asignación de consultas (#48). */
 export function inquiryRulesEnabled(): boolean {
   return getEnv().INQUIRY_RULES_ENABLED;
+}
+
+/** Si se muestra y se usa la derivación por chances de los emprendimientos (#7). */
+export function developmentChancesEnabled(): boolean {
+  return getEnv().DEVELOPMENT_CHANCES_ENABLED;
 }
 
 /** Funciones de "Mi empresa" que se prenden por entorno (#50). */

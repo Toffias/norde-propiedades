@@ -1753,6 +1753,13 @@ export class StubPropertyDetailLookups implements PropertyDetailLookups {
     return Promise.resolve(undefined);
   }
 
+  /** Portadas de emprendimientos, por ID. */
+  developmentCovers_ = new Map<string, { mediaId: string; hasThumbnail: boolean }>();
+
+  developmentCover(developmentId: string) {
+    return Promise.resolve(this.developmentCovers_.get(developmentId));
+  }
+
   counts() {
     return Promise.resolve({ media: 0, attachments: 0 });
   }

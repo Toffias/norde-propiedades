@@ -11,3 +11,13 @@ export const MCP_TOOLS: readonly McpTool[] = [
   ...CLIENT_TOOLS,
   ...PORTAL_TOOLS,
 ];
+
+/** Las tools de funciones que van detrás de un flag. */
+const DEVELOPMENT_CHANCES_TOOLS = new Set(['update_development_chances']);
+
+/** Las tools que expone el MCP: sin las de las funciones apagadas. */
+export function enabledMcpTools(features: { readonly developmentChances: boolean }) {
+  return MCP_TOOLS.filter(
+    (tool) => features.developmentChances || !DEVELOPMENT_CHANCES_TOOLS.has(tool.name),
+  );
+}

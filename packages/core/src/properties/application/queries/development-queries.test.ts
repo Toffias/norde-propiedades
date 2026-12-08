@@ -209,6 +209,7 @@ describe('GetDevelopmentDetail', () => {
     uow.properties.rows.set(active.id, active).set(reserved.id, reserved).set(trashed.id, trashed);
     const lookups = new StubPropertyDetailLookups();
     lookups.clients_.set(CLIENT, 'Ana Pérez');
+    lookups.developmentCovers_.set(DEVELOPMENT_ID, { mediaId: 'm1', hasThumbnail: true });
 
     const detail = unwrap(
       await new GetDevelopmentDetail({ uow, lookups, users }).execute(
@@ -226,6 +227,7 @@ describe('GetDevelopmentDetail', () => {
       producer: { id: PRODUCER_ID, name: 'Camila Ruiz' },
       unitCount: 2,
       availableUnitCount: 1,
+      cover: { mediaId: 'm1', hasThumbnail: true },
     });
   });
 

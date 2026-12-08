@@ -363,6 +363,8 @@ export interface DevelopmentDetail {
   readonly unitCount: number;
   /** Unidades activas en estado "Disponible": las que se pueden ofrecer. */
   readonly availableUnitCount: number;
+  /** Portada o primera foto, la misma del listado. */
+  readonly cover: PropertyCover | undefined;
   readonly createdAt: Date;
   readonly updatedAt: Date;
   readonly deletedAt: Date | undefined;

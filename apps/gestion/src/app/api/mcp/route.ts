@@ -4,7 +4,7 @@ import { getEnv } from '../../../config/env';
 import { getLogger } from '../../../config/logger';
 import { getContainer } from '../../../container';
 import { createMcpEndpoint } from '../../../features/mcp/mcp-endpoint';
-import { MCP_TOOLS } from '../../../features/mcp/tools/all-tools';
+import { enabledMcpTools } from '../../../features/mcp/tools/all-tools';
 
 // Servidor MCP del panel (ADR 0057): Claude (u otro cliente MCP) lee y edita propiedades,
 // emprendimientos y contactos como el usuario de MCP_ACTOR_USER_ID.
@@ -15,11 +15,16 @@ const MCP_AUTH_ACTOR = Actor.system('auth', ['sessions:resolve']);
 let endpoint: ((request: Request) => Promise<Response>) | undefined;
 
 /** Se arma al primer pedido (no en build) y se reutiliza: el cupo de rechazos vive en el proceso. */
-function mcpEndpoint(token: string, userId: string, rejectedPerMinute: number) {
+function mcpEndpoint(
+  token: string,
+  userId: string,
+  rejectedPerMinute: number,
+  developmentChances: boolean,
+) {
   endpoint ??= createMcpEndpoint({
     token,
     rejectedPerMinute,
-    tools: MCP_TOOLS,
+    tools: enabledMcpTools({ developmentChances }),
     async resolveActor() {
       const container = getContainer();
       const result = await container.resolveSessionActor.execute(
@@ -53,6 +58,7 @@ async function handle(request: Request): Promise<Response> {
     env.MCP_API_TOKEN,
     env.MCP_ACTOR_USER_ID,
     env.MCP_REJECTED_PER_MINUTE,
+    env.DEVELOPMENT_CHANCES_ENABLED,
   )(request);
 }
 

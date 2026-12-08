@@ -5,7 +5,7 @@ import {
   type PropertyDetailLookups,
   type PropertyLocationLevel,
 } from '@norde/core/properties';
-import { and, asc, count, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import type { DbExecutor } from '../db/executor';
@@ -125,6 +125,20 @@ export class DrizzlePropertyDetailLookups implements PropertyDetailLookups {
       })
       .from(mediaItems)
       .where(and(eq(mediaItems.propertyId, propertyId), eq(mediaItems.isCover, true)))
+      .limit(1);
+    return row;
+  }
+
+  /** Portada o primera foto, como el listado (índice `media_items_development_position_idx`). */
+  async developmentCover(developmentId: string) {
+    const [row] = await this.db
+      .select({
+        mediaId: mediaItems.id,
+        hasThumbnail: sql<boolean>`${mediaItems.variants} ? 'thumbnail'`,
+      })
+      .from(mediaItems)
+      .where(and(eq(mediaItems.developmentId, developmentId), eq(mediaItems.kind, 'photo')))
+      .orderBy(desc(mediaItems.isCover), asc(mediaItems.position))
       .limit(1);
     return row;
   }

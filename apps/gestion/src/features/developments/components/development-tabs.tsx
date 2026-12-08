@@ -11,6 +11,7 @@ export function DevelopmentTabs({
   unitCount,
   showHistory,
   showDiffusion,
+  showChances,
 }: {
   readonly developmentId: string;
   readonly active: DevelopmentTab;
@@ -18,9 +19,14 @@ export function DevelopmentTabs({
   readonly showHistory: boolean;
   /** Difusión en portales: solo con la difusión activa y permiso para publicar o administrar. */
   readonly showDiffusion: boolean;
+  /** Derivación por chances: solo con `DEVELOPMENT_CHANCES_ENABLED`. */
+  readonly showChances: boolean;
 }) {
   const tabs = DEVELOPMENT_TABS.filter(
-    (tab) => (tab !== 'historial' || showHistory) && (tab !== 'difusion' || showDiffusion),
+    (tab) =>
+      (tab !== 'historial' || showHistory) &&
+      (tab !== 'difusion' || showDiffusion) &&
+      (tab !== 'derivacion' || showChances),
   );
   return (
     <nav

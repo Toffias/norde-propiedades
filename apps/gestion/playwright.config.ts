@@ -68,6 +68,7 @@ export default defineConfig({
       INQUIRY_WEBHOOK_SECRET: E2E_INQUIRY_WEBHOOK_SECRET,
       // Las funciones que Norde no usa quedan apagadas, como en producción (#50).
       INQUIRY_RULES_ENABLED: 'false',
+      DEVELOPMENT_CHANCES_ENABLED: 'false',
       WATERMARK_ENABLED: 'false',
       REFERENCE_CODES_ENABLED: 'false',
       TEAMS_ENABLED: 'false',

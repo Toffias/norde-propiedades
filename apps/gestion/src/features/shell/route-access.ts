@@ -38,6 +38,8 @@ const PANEL_ROUTES: Readonly<Record<string, AccessRule>> = {
   ),
   '/contactos': anyOf('clients:read', 'clients:read-branch', 'clients:read-all'),
   '/consultas': anyOf('inquiries:read'),
+  '/alquileres': anyOf('rentals:read'),
+  '/caja': anyOf('cash:read'),
   '/propiedades': PROPERTIES_READ,
   '/emprendimientos': anyOf('developments:read'),
   '/tasaciones': anyOf('appraisals:read'),

@@ -1,6 +1,7 @@
 import {
   FOLLOW_UP_FREQUENCIES,
   OPPORTUNITY_STATUSES,
+  PROPERTY_SEND_CHANNEL_VALUES,
   type ClientActiveOpportunityItem,
   type ClientActivityItem,
   type ClientFeaturedItem,
@@ -22,6 +23,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  max,
   sql,
   type SQL,
 } from 'drizzle-orm';
@@ -36,6 +38,8 @@ import {
   opportunities,
   opportunityStages,
   savedSearches,
+  sharedListingItems,
+  sharedListings,
 } from '../db/schema';
 
 import { storedActivityBody } from './drizzle-client-activity-repositories';
@@ -214,6 +218,10 @@ export class DrizzleClientRecordQuery implements ClientRecordQuery {
         .offset(criteria.offset),
       total(this.db.select({ total: count() }).from(featuredListings).where(where)),
     ]);
+    const sends = await this.featuredSends(
+      criteria.clientId,
+      rows.map((row) => row.propertyId),
+    );
     return {
       items: rows.map((row) => ({
         id: row.id,
@@ -222,11 +230,53 @@ export class DrizzleClientRecordQuery implements ClientRecordQuery {
         matchScore: row.matchScore ?? undefined,
         autoSendUpdates: row.autoSendUpdates,
         reaction: Reaction.parse(row.reaction) ?? undefined,
+        sentChannels: PROPERTY_SEND_CHANNEL_VALUES.filter((channel) =>
+          sends.get(row.propertyId)?.channels.has(channel),
+        ),
+        lastSentAt: sends.get(row.propertyId)?.lastSentAt,
         featuredBy: row.featuredBy,
         featuredAt: row.featuredAt,
       })),
       total: count_,
     };
+  }
+
+  /**
+   * Por dónde se le envió cada propiedad de la página al contacto y cuándo fue la última vez.
+   * Usa `shared_listings_client_sent_idx` y la clave de `shared_listing_items`.
+   */
+  private async featuredSends(
+    clientId: string,
+    propertyIds: readonly string[],
+  ): Promise<ReadonlyMap<string, { channels: Set<string>; lastSentAt: Date }>> {
+    if (propertyIds.length === 0) return new Map();
+    const rows = await this.db
+      .select({
+        propertyId: sharedListingItems.propertyId,
+        channel: sharedListings.channel,
+        lastSentAt: max(sharedListings.sentAt),
+      })
+      .from(sharedListingItems)
+      .innerJoin(sharedListings, eq(sharedListings.id, sharedListingItems.sharedListingId))
+      .where(
+        and(
+          eq(sharedListings.clientId, clientId),
+          inArray(sharedListingItems.propertyId, [...propertyIds]),
+        ),
+      )
+      .groupBy(sharedListingItems.propertyId, sharedListings.channel);
+    const sends = new Map<string, { channels: Set<string>; lastSentAt: Date }>();
+    for (const row of rows) {
+      if (row.lastSentAt === null) continue;
+      const current = sends.get(row.propertyId);
+      if (current === undefined) {
+        sends.set(row.propertyId, { channels: new Set([row.channel]), lastSentAt: row.lastSentAt });
+        continue;
+      }
+      current.channels.add(row.channel);
+      if (row.lastSentAt > current.lastSentAt) current.lastSentAt = row.lastSentAt;
+    }
+    return sends;
   }
 
   async featuredPropertyIds(

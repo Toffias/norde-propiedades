@@ -8,6 +8,7 @@ import { idempotencyKeySchema, pageQuerySchema } from '../../shared/contracts';
 import type { PropertyCover } from '../../properties/contracts';
 import type { ClientUserRef } from './clients-panel';
 import type { OpportunityActions } from './opportunity-pipeline';
+import type { PropertySendChannelValue } from './property-interest';
 
 // ---------- Oportunidades ----------
 
@@ -290,6 +291,10 @@ export interface ClientFeaturedRow {
   /** Si recibe por email los cambios de la propiedad (#11, etapa 4). */
   readonly autoSendUpdates: boolean;
   readonly reaction: 'liked' | 'disliked' | undefined;
+  /** Por dónde se le envió alguna vez (#104), sin repetir; vacío si nunca se le envió. */
+  readonly sentChannels: readonly PropertySendChannelValue[];
+  /** El último envío que la incluyó. */
+  readonly lastSentAt: Date | undefined;
   readonly featuredBy: ClientUserRef | undefined;
   readonly featuredAt: Date;
 }

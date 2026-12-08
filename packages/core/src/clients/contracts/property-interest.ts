@@ -50,6 +50,7 @@ export interface InterestedClientRow {
 }
 
 export const PROPERTY_SEND_CHANNEL_VALUES = ['email', 'whatsapp'] as const;
+export type PropertySendChannelValue = (typeof PROPERTY_SEND_CHANNEL_VALUES)[number];
 export const PROPERTY_REACTION_VALUES = ['liked', 'disliked'] as const;
 
 export const PropertySendsQuerySchema = pageQuerySchema({

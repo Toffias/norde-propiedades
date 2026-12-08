@@ -79,14 +79,17 @@ interface SeededOpportunity {
   readonly updatedAt: Date;
 }
 
+/** La vuelta de estados: canal, sucursal y contacto varían dentro de cada estado. */
+const round = (i: number) => Math.floor(i / STAGES.length);
+
 const seeded: SeededOpportunity[] = Array.from({ length: TOTAL }, (_, i) => ({
   id: opportunityId(i),
-  client: i % CLIENTS,
+  client: (i + round(i)) % CLIENTS,
   stage: pick(STAGES, i),
   category: pick(CATEGORIES, i),
   agentId: i % 3 === 0 ? AGENT : OTHER,
-  branchId: i % 4 === 0 ? BRANCH : i % 4 === 1 ? OTHER_BRANCH : null,
-  channel: pick(CHANNELS, i),
+  branchId: round(i) % 4 === 0 ? BRANCH : round(i) % 4 === 1 ? OTHER_BRANCH : null,
+  channel: pick(CHANNELS, round(i)),
   createdAt: new Date(Date.UTC(2025, 0, 1) + i * 3_600_000),
   updatedAt: new Date(Date.UTC(2026, 0, 1) + ((i * 7919) % TOTAL) * 60_000),
 }));

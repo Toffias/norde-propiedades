@@ -271,6 +271,10 @@ export const opportunityStages = coreSchema.table(
     /** Un `OpportunityStatus` (`new`, `contacted`, …). Las reglas y los reportes usan esto. */
     category: text('category').notNull(),
     isActive: boolean('is_active').notNull().default(true),
+    /** Horas antes de avisarle al asesor (#272). Sin plazo, no se avisa. */
+    responseHours: integer('response_hours'),
+    /** El estado al que se pasaron sus oportunidades al retirarlo con el mapeador (#272). */
+    replacedById: uuid('replaced_by_id'),
     ...timestamps(),
     ...authorship(),
   },
@@ -320,6 +324,10 @@ export const opportunities = coreSchema.table(
       .notNull()
       .default(sql`'[]'::jsonb`),
     statusChangedAt: timestamp('status_changed_at', { withTimezone: true }),
+    /** Cuándo la recibió su agente actual: con `status_changed_at` arma el plazo (#272). */
+    assignedAt: timestamp('assigned_at', { withTimezone: true }),
+    /** Cuándo pasó el plazo de su estado actual (#272); se limpia al moverla o reasignarla. */
+    overdueAt: timestamp('overdue_at', { withTimezone: true }),
     lastActivityAt: timestamp('last_activity_at', { withTimezone: true }),
     closedAt: timestamp('closed_at', { withTimezone: true }),
     closeReasonId: uuid('close_reason_id').references(() => opportunityCloseReasons.id, {
@@ -363,6 +371,10 @@ export const opportunities = coreSchema.table(
     index('opportunities_origin_channel_stage_idx').on(t.originChannel, t.stageId),
     // Filtro por categoría.
     index('opportunities_status_updated_idx').on(t.status, t.updatedAt),
+    // Las que pueden vencer (#272): con agente y sin marcar, por estado.
+    index('opportunities_deadline_idx')
+      .on(t.stageId, t.statusChangedAt)
+      .where(sql`${t.agentId} is not null and ${t.overdueAt} is null`),
   ],
 );
 
@@ -438,6 +450,10 @@ export const opportunitySettings = coreSchema.table(
     stageAfterMessageId: uuid('stage_after_message_id').references(() => opportunityStages.id),
     stageAfterLikeId: uuid('stage_after_like_id').references(() => opportunityStages.id),
     stageAfterDislikeId: uuid('stage_after_dislike_id').references(() => opportunityStages.id),
+    /** El mapeador de estados de Tokko (#272): `[{ name, stageId | null }]`. */
+    tokkoStates: jsonb('tokko_states')
+      .notNull()
+      .default(sql`'[]'::jsonb`),
     ...timestamps(),
     ...authorship(),
   },

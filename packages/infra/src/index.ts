@@ -88,6 +88,7 @@ export { UploadedSpreadsheetReader } from './adapters/imports/uploaded-spreadshe
 export { XlsxSpreadsheetReader } from './adapters/imports/xlsx-spreadsheet-reader';
 export { DrizzleClientListQuery } from './clients/drizzle-client-list-query';
 export { DrizzleOpportunityPipelineQuery } from './clients/drizzle-opportunity-pipeline-query';
+export { DrizzleOpportunityDeadlineQuery } from './clients/drizzle-opportunity-deadline-query';
 export { DrizzleInquiryInboxQuery } from './clients/drizzle-inquiry-inbox-query';
 export { DrizzleInquiryMatchQuery } from './clients/drizzle-inquiry-match-query';
 export { DrizzleInquiryRepository } from './clients/drizzle-inquiry-repository';

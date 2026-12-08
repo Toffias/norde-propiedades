@@ -36,6 +36,10 @@ export interface PropertyDetailLookups {
       }
     | undefined
   >;
+  /** Portada o primera foto del emprendimiento, como en el listado. */
+  developmentCover(
+    developmentId: string,
+  ): Promise<{ readonly mediaId: string; readonly hasThumbnail: boolean } | undefined>;
   counts(propertyId: string): Promise<{ readonly media: number; readonly attachments: number }>;
   /** Quién dio el alta (`created_by`). */
   createdBy(propertyId: string): Promise<string | undefined>;

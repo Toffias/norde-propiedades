@@ -22,9 +22,9 @@ import { useId, useMemo, useState } from 'react';
 import { MoreFiltersButton } from '../../shared/components/more-filters-button';
 import type { ActionResult } from '../../../lib/action-result';
 import { EMPTY_VALUE, formatDate, formatDateTime } from '../../../lib/format';
-import { DateRange } from '../../clients/components/clients-toolbar';
 import { loadBranchOptions, loadUserOptions } from '../../identity/actions';
 import { EntityPicker } from '../../identity/components/entity-picker';
+import { UserFilter } from '../../identity/components/user-filter';
 import { FallbackImage } from '../../properties/components/property-photo';
 import { PROPERTY_TYPE_LABELS } from '../../properties/labels';
 import {
@@ -32,7 +32,7 @@ import {
   type ConfirmActionCopy,
 } from '../../shared/components/confirm-action-dialog';
 import { usePanel } from '../../shared/components/entity-sheet';
-import { FilterMultiSelect, options } from '../../shared/components/list-filters';
+import { FilterDateRange, FilterMultiSelect, options } from '../../shared/components/list-filters';
 import {
   ListNavigationProvider,
   ServerDataTable,
@@ -90,7 +90,7 @@ function detailHref(row: AppraisalListRow): Route {
   return `/tasaciones/${row.id}` as Route;
 }
 
-/** Productor, tasador, sucursal y fechas: los filtros menos usados, en un popover. */
+/** Productor y sucursal: los filtros menos usados, en un popover. */
 function MoreFilters({
   filters,
   permissions,
@@ -102,15 +102,8 @@ function MoreFilters({
 }) {
   const id = useId();
   const { setParams } = useListNavigation();
-  const active = [
-    filters.producerId,
-    filters.appraiserId,
-    filters.branchId,
-    filters.createdFrom,
-    filters.createdTo,
-    filters.visitFrom,
-    filters.visitTo,
-  ].filter((value) => value !== '').length;
+  const active = [filters.producerId, filters.branchId].filter((value) => value !== '').length;
+  if (!permissions.pickUsers && !permissions.pickBranches) return null;
 
   return (
     <Popover>
@@ -119,50 +112,27 @@ function MoreFilters({
       </PopoverTrigger>
       <PopoverContent align="end" className="flex w-[min(92vw,340px)] flex-col gap-4">
         {permissions.pickUsers && (
-          <>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${id}-producer`} className="text-xs">
-                Productor
-              </Label>
-              <EntityPicker
-                id={`${id}-producer`}
-                value={filters.producerId === '' ? undefined : filters.producerId}
-                initial={
-                  filters.producerId === ''
-                    ? undefined
-                    : { value: filters.producerId, label: labels.producer ?? 'Productor elegido' }
-                }
-                onChange={(producerId) => {
-                  setParams({ producerId });
-                }}
-                loadPage={loadUserOptions}
-                placeholder="Todos los productores"
-                searchPlaceholder="Buscar productor"
-                clearLabel="Quitar el productor"
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${id}-appraiser`} className="text-xs">
-                Tasador
-              </Label>
-              <EntityPicker
-                id={`${id}-appraiser`}
-                value={filters.appraiserId === '' ? undefined : filters.appraiserId}
-                initial={
-                  filters.appraiserId === ''
-                    ? undefined
-                    : { value: filters.appraiserId, label: labels.appraiser ?? 'Tasador elegido' }
-                }
-                onChange={(appraiserId) => {
-                  setParams({ appraiserId });
-                }}
-                loadPage={loadUserOptions}
-                placeholder="Todos los tasadores"
-                searchPlaceholder="Buscar tasador"
-                clearLabel="Quitar el tasador"
-              />
-            </div>
-          </>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`${id}-producer`} className="text-xs">
+              Productor
+            </Label>
+            <EntityPicker
+              id={`${id}-producer`}
+              value={filters.producerId === '' ? undefined : filters.producerId}
+              initial={
+                filters.producerId === ''
+                  ? undefined
+                  : { value: filters.producerId, label: labels.producer ?? 'Productor elegido' }
+              }
+              onChange={(producerId) => {
+                setParams({ producerId });
+              }}
+              loadPage={loadUserOptions}
+              placeholder="Todos los productores"
+              searchPlaceholder="Buscar productor"
+              clearLabel="Quitar el productor"
+            />
+          </div>
         )}
         {permissions.pickBranches && (
           <div className="flex flex-col gap-1.5">
@@ -187,22 +157,12 @@ function MoreFilters({
             />
           </div>
         )}
-        <DateRange
-          label="Fecha de alta"
-          from={{ param: 'createdFrom', value: filters.createdFrom }}
-          to={{ param: 'createdTo', value: filters.createdTo }}
-        />
-        <DateRange
-          label="Fecha de visita"
-          from={{ param: 'visitFrom', value: filters.visitFrom }}
-          to={{ param: 'visitTo', value: filters.visitTo }}
-        />
       </PopoverContent>
     </Popover>
   );
 }
 
-/** Estado, tipo de propiedad y más filtros. */
+/** Estado, tipo de propiedad, tasador, fechas de alta y de visita, y más filtros. */
 function Toolbar({
   filters,
   permissions,
@@ -230,6 +190,27 @@ function Toolbar({
         label="Tipo de propiedad"
         anyLabel="Todos los tipos"
         options={options(PROPERTY_TYPES, PROPERTY_TYPE_LABELS)}
+      />
+      {permissions.pickUsers && (
+        <UserFilter
+          param="appraiserId"
+          value={filters.appraiserId}
+          selectedLabel={labels.appraiser ?? 'Tasador elegido'}
+          label="Tasador"
+          placeholder="Todos los tasadores"
+          searchPlaceholder="Buscar tasador"
+          clearLabel="Quitar el tasador"
+        />
+      )}
+      <FilterDateRange
+        label="Fecha de alta"
+        from={{ param: 'createdFrom', value: filters.createdFrom }}
+        to={{ param: 'createdTo', value: filters.createdTo }}
+      />
+      <FilterDateRange
+        label="Fecha de visita"
+        from={{ param: 'visitFrom', value: filters.visitFrom }}
+        to={{ param: 'visitTo', value: filters.visitTo }}
       />
       <MoreFilters filters={filters} permissions={permissions} labels={labels} />
     </div>

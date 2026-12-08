@@ -2526,6 +2526,7 @@ function createJobsRuntime(env: Env, logger: Logger): JobsRuntime {
       uow: createClientsUnitOfWork(db, deps),
       agents: activeAgents(db),
       rulesEnabled: env.INQUIRY_RULES_ENABLED,
+      chancesEnabled: env.DEVELOPMENT_CHANCES_ENABLED,
       ...deps,
     }),
     ...(portalJobs ? { portals: portalJobs } : {}),

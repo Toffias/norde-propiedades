@@ -1184,8 +1184,8 @@ export function eventSubscriptions(deps: {
   /** Avisarle a la web que una propiedad o un emprendimiento cambió (ADR 0023). */
   readonly revalidateSite: SiteRevalidation;
   /**
-   * El reparto automático de las consultas que entran: por las chances del emprendimiento (#7) y,
-   * con el flag, por las reglas (#10). Sin él, quedan pendientes.
+   * El reparto automático de las consultas que entran: con sus flags, por las chances del
+   * emprendimiento (#7) y por las reglas (#10). Sin ellos, quedan pendientes.
    */
   readonly routeInquiry?: Pick<RouteInquiry, 'execute'>;
   /** La difusión en portales (#14), solo con `PORTALS_ENABLED`. */

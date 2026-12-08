@@ -27,6 +27,12 @@ describe('allowedPaths', () => {
     expect(allowedPaths(context(['clients:read-branch']))).toContain('/contactos');
   });
 
+  it('lets in to the sections still in development with their read permission', () => {
+    expect(allowedPaths(context(['rentals:read']))).toEqual(['/', '/alquileres']);
+    expect(allowedPaths(context(['cash:read']))).toEqual(['/', '/caja']);
+    expect(allowedPaths(context(['cash:create']))).not.toContain('/caja');
+  });
+
   it('needs both permissions the reservations list checks', () => {
     expect(allowedPaths(context(['reservations:read']))).not.toContain('/reservas');
     expect(allowedPaths(context(['reservations:read', 'properties:read']))).toContain('/reservas');

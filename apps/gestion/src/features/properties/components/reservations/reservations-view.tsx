@@ -25,7 +25,12 @@ import { EMPTY_VALUE, formatDate, formatDateOnly } from '../../../../lib/format'
 import { DateRange } from '../../../clients/components/clients-toolbar';
 import { loadBranchOptions, loadUserOptions } from '../../../identity/actions';
 import { EntityPicker } from '../../../identity/components/entity-picker';
-import { FilterMultiSelect, options } from '../../../shared/components/list-filters';
+import { UserFilter } from '../../../identity/components/user-filter';
+import {
+  FilterDateRange,
+  FilterMultiSelect,
+  options,
+} from '../../../shared/components/list-filters';
 import { ServerDataTable, useListNavigation } from '../../../shared/components/server-data-table';
 import { OPERATION_LABELS, PROPERTY_TYPE_LABELS, RESERVATION_STATUS_DISPLAY } from '../../labels';
 import { ReservationClientLink } from './reservation-client-link';
@@ -139,7 +144,7 @@ function printLight() {
   window.print();
 }
 
-/** Agente, gerente, sucursal y fechas: los filtros menos usados, en un popover. */
+/** Gerente, sucursal y fecha estimada de firma: los filtros menos usados, en un popover. */
 function MoreFilters({
   filters,
   permissions,
@@ -152,11 +157,8 @@ function MoreFilters({
   const id = useId();
   const { setParams } = useListNavigation();
   const active = [
-    filters.agentId,
     filters.managerId,
     filters.branchId,
-    filters.reservedFrom,
-    filters.reservedTo,
     filters.signingFrom,
     filters.signingTo,
   ].filter((value) => value !== '').length;
@@ -168,50 +170,27 @@ function MoreFilters({
       </PopoverTrigger>
       <PopoverContent align="end" className="flex w-[min(92vw,340px)] flex-col gap-4">
         {permissions.pickUsers && (
-          <>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${id}-agent`} className="text-xs">
-                Agente
-              </Label>
-              <EntityPicker
-                id={`${id}-agent`}
-                value={filters.agentId === '' ? undefined : filters.agentId}
-                initial={
-                  filters.agentId === ''
-                    ? undefined
-                    : { value: filters.agentId, label: labels.agent ?? 'Agente elegido' }
-                }
-                onChange={(agentId) => {
-                  setParams({ agentId });
-                }}
-                loadPage={loadUserOptions}
-                placeholder="Todos los agentes"
-                searchPlaceholder="Buscar agente"
-                clearLabel="Quitar el agente"
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${id}-manager`} className="text-xs">
-                Gerente
-              </Label>
-              <EntityPicker
-                id={`${id}-manager`}
-                value={filters.managerId === '' ? undefined : filters.managerId}
-                initial={
-                  filters.managerId === ''
-                    ? undefined
-                    : { value: filters.managerId, label: labels.manager ?? 'Gerente elegido' }
-                }
-                onChange={(managerId) => {
-                  setParams({ managerId });
-                }}
-                loadPage={loadUserOptions}
-                placeholder="Todos los gerentes"
-                searchPlaceholder="Buscar gerente"
-                clearLabel="Quitar el gerente"
-              />
-            </div>
-          </>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`${id}-manager`} className="text-xs">
+              Gerente
+            </Label>
+            <EntityPicker
+              id={`${id}-manager`}
+              value={filters.managerId === '' ? undefined : filters.managerId}
+              initial={
+                filters.managerId === ''
+                  ? undefined
+                  : { value: filters.managerId, label: labels.manager ?? 'Gerente elegido' }
+              }
+              onChange={(managerId) => {
+                setParams({ managerId });
+              }}
+              loadPage={loadUserOptions}
+              placeholder="Todos los gerentes"
+              searchPlaceholder="Buscar gerente"
+              clearLabel="Quitar el gerente"
+            />
+          </div>
         )}
         {permissions.pickBranches && (
           <div className="flex flex-col gap-1.5">
@@ -237,11 +216,6 @@ function MoreFilters({
           </div>
         )}
         <DateRange
-          label="Fecha de reserva"
-          from={{ param: 'reservedFrom', value: filters.reservedFrom }}
-          to={{ param: 'reservedTo', value: filters.reservedTo }}
-        />
-        <DateRange
           label="Fecha estimada de firma"
           from={{ param: 'signingFrom', value: filters.signingFrom }}
           to={{ param: 'signingTo', value: filters.signingTo }}
@@ -251,7 +225,7 @@ function MoreFilters({
   );
 }
 
-/** Estado, operación, tipo de propiedad y más filtros. */
+/** Estado, operación, tipo de propiedad, agente, fecha de reserva y más filtros. */
 function Toolbar({
   filters,
   permissions,
@@ -289,6 +263,22 @@ function Toolbar({
         label="Tipo de propiedad"
         anyLabel="Todos los tipos"
         options={options(PROPERTY_TYPES, PROPERTY_TYPE_LABELS)}
+      />
+      {permissions.pickUsers && (
+        <UserFilter
+          param="agentId"
+          value={filters.agentId}
+          selectedLabel={labels.agent ?? 'Agente elegido'}
+          label="Agente"
+          placeholder="Todos los agentes"
+          searchPlaceholder="Buscar agente"
+          clearLabel="Quitar el agente"
+        />
+      )}
+      <FilterDateRange
+        label="Fecha de reserva"
+        from={{ param: 'reservedFrom', value: filters.reservedFrom }}
+        to={{ param: 'reservedTo', value: filters.reservedTo }}
       />
       <MoreFilters filters={filters} permissions={permissions} labels={labels} />
     </div>

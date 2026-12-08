@@ -32,6 +32,7 @@ import {
 } from '../../shared/components/confirm-action-dialog';
 import { TagList, TagsDialog } from '../../shared/components/tags-dialog';
 import { loadTagOptions } from '../../properties/actions';
+import { PropertyPhoto } from '../../properties/components/property-photo';
 import {
   changeDevelopmentStatusAction,
   changeDevelopmentTagsAction,
@@ -55,7 +56,7 @@ export interface DevelopmentDetailPermissions {
 }
 
 /**
- * Cabecera de la ficha: estado (con su cambio), tipo, código, ubicación, etiquetas y el menú de
+ * Cabecera de la ficha: la foto del listado, estado (con su cambio), tipo, código, ubicación, etiquetas y el menú de
  * acciones (etiquetas y papelera).
  */
 export function DevelopmentDetailHeader({
@@ -92,8 +93,18 @@ export function DevelopmentDetailHeader({
         data-tour="development-header"
         className="flex flex-col gap-4 rounded-2xl bg-linear-to-br from-entity-header-from to-entity-header-to p-4 text-white sm:flex-row sm:items-center sm:p-5"
       >
-        <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-primary-500">
-          <LandmarkIcon className="h-8 w-8" aria-hidden />
+        <div className="h-24 w-full shrink-0 overflow-hidden rounded-xl bg-primary-500 sm:h-20 sm:w-28">
+          <PropertyPhoto
+            propertyId={detail.id}
+            owner="development"
+            cover={detail.cover}
+            className="h-full w-full object-cover"
+            fallback={
+              <div className="flex h-full items-center justify-center">
+                <LandmarkIcon className="h-8 w-8" aria-hidden />
+              </div>
+            }
+          />
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">

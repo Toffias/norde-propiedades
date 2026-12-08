@@ -393,7 +393,7 @@ const developmentDetail: Tour = {
       target: 'development-tabs',
       title: 'Secciones',
       description:
-        'En "Unidades" cargás e importás las unidades; también tenés fotos, archivos, derivación de interesados, difusión e historial.',
+        'En "Unidades" cargás e importás las unidades; también tenés fotos, archivos, difusión e historial.',
     },
   ],
 };

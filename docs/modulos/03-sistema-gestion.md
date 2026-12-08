@@ -58,7 +58,8 @@ Roles propuestos (a validar con Norde):
 - Se auditan el ingreso, el ingreso fallido (contra el usuario, sin guardar el email) y la salida.
 - Sin alta pública: los usuarios los da de alta un administrador desde Mi empresa (#3). El primero se crea con `pnpm user:create-admin` (producción) o `pnpm db:seed` (desarrollo, un usuario por rol).
 - Sin recupero de contraseña por mail por ahora: la blanquea un administrador.
-- El menú lateral se contrae a íconos (la preferencia queda guardada) y en mobile se abre como panel. Los módulos que todavía no tienen pantalla figuran deshabilitados ("Próximamente").
+- El menú lateral se contrae a íconos (la preferencia queda guardada) y en mobile se abre como panel.
+- **Alquileres** (`/alquileres`, `rentals:read`) y **Caja** (`/caja`, `cash:read`) ya están en el grupo Comercial, sin contenido: muestran "Sección en desarrollo" a quien tiene el permiso y "No podés ver esta sección" al resto. Así los roles ya definen quién va a verlas; cuando se construyan, el permiso lo chequea su caso de uso.
 - El menú (y las secciones de Mi empresa) muestra solo las pantallas que el usuario puede abrir, según el mismo permiso que chequea el caso de uso de cada una (`features/shell/route-access.ts`, #245). Es solo presentación: la autorización la sigue decidiendo el caso de uso. Si igual se entra por URL a una pantalla sin permiso, se ve el encabezado y el aviso "No podés ver esta sección", igual en todas.
 - El gerente ve el historial de cambios de todo (`audit:read-others`, migración `0068`), no solo el de lo suyo.
 
@@ -525,7 +526,7 @@ Las **consultas** son los mensajes que llegan de los portales y del formulario d
 
 **Reglas de asignación automática** (`/consultas/reglas`, con "Administrar consultas"):
 
-> **En pausa (#48).** Se prenden con `INQUIRY_RULES_ENABLED=true` en `apps/gestion`: muestra la pantalla y su link, y `RouteInquiry` usa las reglas. Apagadas, `/consultas/reglas` responde 404 y una consulta queda pendiente hasta que se asigna a mano, salvo que su emprendimiento derive por chances (§4.1, Emprendimientos).
+> **En pausa (#48).** Se prenden con `INQUIRY_RULES_ENABLED=true` en `apps/gestion`: muestra la pantalla y su link, y `RouteInquiry` usa las reglas. Apagadas, `/consultas/reglas` responde 404 y una consulta queda pendiente hasta que se asigna a mano, salvo que su emprendimiento derive por chances (§4.1, Emprendimientos; también oculta).
 
 - **Regla**: nombre, condiciones y agentes con su peso (de 1 a 10). Hasta 100 reglas y 20 agentes por regla.
 - **Condiciones**: canal, operación de la propiedad, tipo de propiedad, zona (barrios), propiedad y emprendimiento.
@@ -541,7 +542,7 @@ Las **consultas** son los mensajes que llegan de los portales y del formulario d
   - La regla guarda cuántas repartió (`cursor`), y la fila se bloquea al tomar el turno: dos consultas a la vez no reciben el mismo.
   - Los agentes inactivos se saltean. Si cambian los agentes o sus pesos, el reparto arranca de cero.
 - **Al entrar una consulta** (`RouteInquiry`, reacción a `clients.inquiry_received` en `apps/gestion`, como `system:scheduler`):
-  - Primero, la **derivación por chances** de su emprendimiento (o el de la unidad consultada), si tiene agentes; funciona con las reglas apagadas. Si ninguno de sus agentes está activo, sigue con las reglas.
+  - Primero, con `DEVELOPMENT_CHANCES_ENABLED`, la **derivación por chances** de su emprendimiento (o el de la unidad consultada), si tiene agentes; funciona con las reglas apagadas. Si ninguno de sus agentes está activo, sigue con las reglas. Apagada (como hoy), la consulta por un emprendimiento sigue como la de una propiedad.
   - Se asigna como con "Asignar", sin una persona: al contacto que coincide por teléfono o email o, si no hay ninguno, a uno nuevo.
   - **Si el contacto ya tiene un agente activo**, la oportunidad sigue con él y la regla no avanza su reparto. Si no (o si su agente está suspendido), va al agente que toca.
   - **Queda pendiente** si no cumple ninguna regla, si coinciden varios contactos distintos (decide una persona) o si la regla no tiene ningún agente activo.
@@ -720,7 +721,7 @@ Campos comunes:
   - **Mapa** (`?layout=map`): los emprendimientos activos con coordenadas del área visible, con los mismos filtros, una capa por estado y como mucho 500 pines (los actualizados más recientemente). El globo enlaza a la ficha.
 - **Estados**: "Cargando información" (al crear) y "Comercializando". Se pasa de uno a otro a mano. Solo los que están en "Comercializando" se publican en el sitio (`/emprendimientos`), con sus unidades disponibles y publicadas en la web; ver el módulo 2, sección 7.
 - **Alta** en panel lateral (`developments:create`): nombre público, tipo de desarrollo, dirección privada, ubicación del catálogo (obligatoria: las unidades la heredan), coordenadas, dirección para publicar y título para portales (si quedan vacíos, se arman solos), desarrollista y contacto comercial (privados). El código sale de la numeración de Mi empresa. Sin coordenadas, se buscan con la dirección.
-- **Ficha** (`/emprendimientos/[id]`), con pestañas:
+- **Ficha** (`/emprendimientos/[id]`): la cabecera muestra la misma foto que el listado (la portada o, si no hay, la primera foto; sin fotos, el ícono), con pestañas:
   - **Detalles**: datos generales, ubicación (con mapa), obra, entrega y financiación (financiado, acepta permuta, escritura inmediata, formas de pago, descripción), servicios y adicionales del catálogo, y etiquetas. Cada sección se edita en el lugar.
   - **Unidades**: el buscador de propiedades filtrado por el emprendimiento, paginado. "Nueva unidad" crea una propiedad en borrador que hereda la dirección privada y la de publicar, la ubicación, las coordenadas, los servicios y adicionales, el captador y la sucursal del emprendimiento; se cargan tipo, ambientes, piso, unidad, superficies, operación y precio. La ficha de la unidad enlaza a su emprendimiento.
   - **Multimedia**: fotos y planos (con orden y portada), videos y recorridos 360, igual que en la ficha de propiedad (§4.8), con las mismas variantes generadas por un job.
@@ -735,11 +736,14 @@ Campos comunes:
   - **Filas con problemas** (no frenan la importación): sin unidad, dos unidades con el mismo piso y unidad, unidad en la papelera, unidad nueva sin tipo o sin operación, operación nueva sin moneda, valor inválido, estado no permitido o sin código de referencia. El reporte muestra la fila, el dato y enlaza a la unidad si existe.
   - **Historial**: la importación queda en el del emprendimiento (`development.units_import_requested`, `development.units_imported` o `development.units_import_failed`, con los totales), y cada unidad creada o actualizada en el suyo como `system:import`, agrupada por la importación. El archivo se borra al terminar.
 - **Derivación por chances** (pestaña Derivación; la edita quien puede editar el emprendimiento):
+
+  > **Oculta.** Norde no la usa en Tokko (decisión del 2026-12-08). Se prende con `DEVELOPMENT_CHANCES_ENABLED=true` en `apps/gestion`: muestra la pestaña, la tool `update_development_chances` del MCP y `RouteInquiry` reparte por chances. Apagada, `?tab=derivacion` abre los detalles, los agentes y pesos cargados quedan guardados sin usarse y la consulta por un emprendimiento o una unidad se trata como la de una propiedad: la toman las reglas (si están prendidas) o queda pendiente para asignarla a mano.
   - Hasta 20 agentes activos, cada uno con un peso de 1 a 10 y el % de consultas que le toca. Sin agentes, no deriva.
   - Toma las consultas por el emprendimiento y por cualquiera de sus unidades, antes que las reglas de asignación y aunque estén apagadas (`INQUIRY_RULES_ENABLED`).
   - El reparto es el mismo round robin ponderado de las reglas: con A en 2 y B en 1, A, B, A, A, B, A… El emprendimiento guarda cuántas derivó (`inquiry_route_cursor`) y se bloquea al tomar el turno.
   - Si quien consulta ya tiene agente, la consulta va a él y el reparto no avanza. Los agentes inactivos se saltean; si ninguno está activo, la consulta sigue con las reglas o queda pendiente.
   - Cambiar los agentes, sus pesos o su orden reinicia el reparto y queda en el historial (`development.chances_updated`, con los agentes y pesos antes y después). Un emprendimiento en la papelera no deriva.
+
 - **Fotos en las unidades**: el PDF de una unidad suma, después de las suyas, las fotos del emprendimiento marcadas para el PDF, si "Fotos del emprendimiento en las unidades" está activo en Mi empresa. Se leen del emprendimiento; no se copian.
 - **Favoritos**: la estrella de la ficha y de la vista rápida marca el emprendimiento como favorito de quien usa el panel.
 - **Permisos**: editar los propios (`developments:update`), los de su sucursal (`developments:update-branch`) o todos (`developments:update-all`), según el captador y su sucursal. Sumar unidades pide además `properties:create`.
@@ -1087,7 +1091,7 @@ Al editar, el contacto se carga (si se reservó sin él) o se cambia; quien edit
 **Listado `/reservas`** (menú Cartera → Reservas, con `reservations:read`): todas las reservas, activas, caídas y firmadas, incluidas las de propiedades en la papelera. Lo ve todo el que ve reservas, de cualquier agente o sucursal.
 
 - Columnas: propiedad (código, tipo y dirección), cliente y operación, estado (el motivo de la caída al pasar el mouse), agente y gerente, valor, comisión, fecha de reserva y fecha estimada de firma. Cada fila abre la pestaña Reservas de la propiedad.
-- Filtros: estado, operación, tipo de propiedad y, en "Más filtros", agente, gerente, sucursal (la de la reserva), fecha de reserva y fecha estimada de firma (desde/hasta, días de Buenos Aires, inclusive). Paginado en la base, ordenable por fecha de reserva (de fábrica, la más nueva primero) o de firma (las que no tienen fecha, al final).
+- Filtros: estado, operación, tipo de propiedad, agente y fecha de reserva, siempre visibles, y, en "Más filtros", gerente, sucursal (la de la reserva) y fecha estimada de firma (desde/hasta, días de Buenos Aires, inclusive). Paginado en la base, ordenable por fecha de reserva (de fábrica, la más nueva primero) o de firma (las que no tienen fecha, al final).
 - **Exportar a Excel** (`reservations:export`; de fábrica, gerente y administrador): todas las que cumplen los filtros, hasta 10.000, con todas las columnas más las fechas de firma y caída, el motivo y las notas. Se arma por lotes y queda en la auditoría (`reservation.exported`, con los filtros y la cantidad).
 - **Imprimir**: la página que se está viendo, sin el menú, los filtros ni la paginación, siempre en tema claro. Para imprimir más filas, se agranda el tamaño de página.
 
@@ -1167,7 +1171,7 @@ La issue #12 se parte en tres etapas: (1) listado, alta, edición, estados y pap
 ### 6.1 Listado (`/tasaciones`)
 
 - Grilla paginada en el servidor: código (`TAS0001`, numeración propia de las tasaciones), tipo y dirección, solicitante, estado, productor y tasador, sucursal, visita y alta. Ordena por código, visita o alta.
-- Filtros: estado agrupado como en Tokko (**Pendientes** = solicitada o con visita agendada, **Tasadas**, **Descartadas**, **Ingresadas** = convertidas en propiedad), tipo de propiedad y, en "Más filtros", productor, tasador, sucursal, fecha de alta y fecha de visita.
+- Filtros: estado agrupado como en Tokko (**Pendientes** = solicitada o con visita agendada, **Tasadas**, **Descartadas**, **Ingresadas** = convertidas en propiedad), tipo de propiedad, tasador, fecha de alta y fecha de visita, siempre visibles, y, en "Más filtros", productor y sucursal.
 - **Quién ve qué**: cada uno ve las tasaciones que produce o que tiene asignadas como tasador. Con "Ver tasaciones de otros" (`appraisals:read-others`, gerencia) ve todas. Una tasación que no ve no existe para él, tampoco en la ficha.
 - Papelera con restaurar, con `appraisals:delete`.
 - **Exportar a Excel** (#175), con "Exportar tasaciones" (`appraisals:export`): las que cumplen los filtros aplicados y el usuario puede ver, por lotes y hasta 10.000. Lleva las columnas de Tokko (código, estado, tipo, dirección, solicitante, productor, tasador, sucursal, alta y última modificación) más ambientes, superficies, visita y los valores tasados de venta y alquiler (moneda, desde y hasta), que Tokko no exporta. Queda en la auditoría con el filtro y la cantidad.
@@ -1561,7 +1565,7 @@ claude mcp add --transport http norde-gestion https://<panel>/api/mcp --header "
 ### 16.2 Qué se puede hacer (primera etapa)
 
 - **Propiedades**: buscar (filtros y código), ficha, historial, alta, ubicación, código, operaciones y precios, estado, características, condiciones comerciales, servicios, descripción, atributos personalizados, etiquetas, captador, propietarios, información interna, publicación, papelera y restaurar. Catálogos: ubicaciones, servicios, etiquetas y atributos.
-- **Emprendimientos**: buscar, ficha, historial, alta, datos generales, ubicación, detalles, estado, amenities, agentes y chances, etiquetas, alta de unidades, papelera y restaurar.
+- **Emprendimientos**: buscar, ficha, historial, alta, datos generales, ubicación, detalles, estado, amenities, agentes y chances (con `DEVELOPMENT_CHANCES_ENABLED`), etiquetas, alta de unidades, papelera y restaurar.
 - **Contactos**: buscador global (también encuentra agentes), buscar, ficha, historial, actividad, duplicados, alta, edición, reasignación, etiquetas, notas, papelera y restaurar.
 
 ### 16.3 Reglas

@@ -14,7 +14,11 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
-import { companyFeatures, tours360Enabled } from '../../../../config/env';
+import {
+  companyFeatures,
+  developmentChancesEnabled,
+  tours360Enabled,
+} from '../../../../config/env';
 import { getContainer } from '../../../../container';
 import {
   DevelopmentDetailHeader,
@@ -50,7 +54,9 @@ function first(params: SearchParams, key: string): string | undefined {
 
 function tabFrom(params: SearchParams): DevelopmentTab {
   const value = first(params, 'tab');
-  return DEVELOPMENT_TABS.find((tab) => tab === value) ?? 'detalles';
+  const tab = DEVELOPMENT_TABS.find((candidate) => candidate === value) ?? 'detalles';
+  // Con la derivación por chances apagada, un link viejo a la pestaña abre los detalles.
+  return tab === 'derivacion' && !developmentChancesEnabled() ? 'detalles' : tab;
 }
 
 function permissionsFor(
@@ -138,6 +144,7 @@ export default async function DevelopmentDetailPage({
         unitCount={detail.unitCount}
         showHistory={permissions.history}
         showDiffusion={showsPortals(actor)}
+        showChances={developmentChancesEnabled()}
       />
 
       {await renderTab(tab, detail, permissions, actor, query)}

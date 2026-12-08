@@ -42,6 +42,8 @@ const PANEL_ROUTES: Readonly<Record<string, AccessRule>> = {
   '/busquedas': (context) =>
     anyOf('clients:read', 'clients:read-branch', 'clients:read-all')(context) &&
     PROPERTIES_READ(context),
+  '/alquileres': anyOf('rentals:read'),
+  '/caja': anyOf('cash:read'),
   '/propiedades': PROPERTIES_READ,
   '/emprendimientos': anyOf('developments:read'),
   '/tasaciones': anyOf('appraisals:read'),

@@ -164,7 +164,8 @@ describe('DrizzlePublicationOverviewQuery', () => {
     await seed();
     expect(await query.availability(PUBLISHABLE)).toEqual({
       properties: { available: 6, onWeb: 4 },
-      developments: { available: 2, onWeb: 1 },
+      // La web muestra todo emprendimiento que se comercializa, tenga o no la marca de la web.
+      developments: { available: 2, onWeb: 2 },
     });
   });
 

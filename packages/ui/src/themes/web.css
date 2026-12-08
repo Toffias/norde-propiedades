@@ -40,6 +40,9 @@
   --ink: #2a2522;
   /* WhatsApp: el verde de la marca de Meta, solo en sus botones. */
   --whatsapp: #1f8f4e;
+  /* Banda oscura (llamados a la acción): oscura en los dos temas, con texto claro. */
+  --band: #211d1a;
+  --band-foreground: #f3eee8;
 }
 
 [data-theme='dark'] {
@@ -63,6 +66,8 @@
   --ring: #ec5a52;
   --ink: #e9e2da;
   --whatsapp: #3fbf72;
+  --band: #0f0d0c;
+  --band-foreground: #f3eee8;
 }
 
 @theme {
@@ -120,6 +125,8 @@
   --color-ring: var(--ring);
   --color-ink: var(--ink);
   --color-whatsapp: var(--whatsapp);
+  --color-band: var(--band);
+  --color-band-foreground: var(--band-foreground);
 }
 
 @layer base {

@@ -10,7 +10,7 @@ import type { SearchParamsRecord } from '../properties/listing-filters';
 import { routes } from '../seo/routes';
 import { CONSTRUCTION_STATUS_LABELS, DEVELOPMENT_TYPE_LABELS } from './labels';
 
-// Los filtros del listado de emprendimientos viven en la URL (`/emprendimientos?obra=en-pozo`): se
+// Los filtros del listado de emprendimientos viven en la URL (`/emprendimientos/listado?obra=en-pozo`): se
 // comparten, se indexan y funcionan sin JavaScript. Un valor inválido se ignora, no da error.
 
 /** Tarjetas por página del listado. */
@@ -19,6 +19,8 @@ export const DEVELOPMENTS_PAGE_SIZE = 12;
 export const DEVELOPMENT_PARAM_NAMES = {
   developmentType: 'tipo',
   constructionStatus: 'obra',
+  /** ID de una ubicación del catálogo (barrio o localidad). */
+  locationId: 'ubicacion',
   sort: 'orden',
   page: 'pagina',
 } as const;
@@ -68,6 +70,7 @@ export const DEVELOPMENT_SORT_OPTIONS: readonly {
 export interface DevelopmentFilters {
   readonly developmentType?: DevelopmentType;
   readonly constructionStatus?: ConstructionStatusValue;
+  readonly locationId?: string;
   readonly sort: PublicDevelopmentSort;
   readonly page: number;
 }
@@ -77,6 +80,12 @@ function single(params: SearchParamsRecord, name: string): string | undefined {
   const first = Array.isArray(value) ? value[0] : value;
   const trimmed = first?.trim();
   return trimmed === '' ? undefined : trimmed;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function uuidOf(value: string | undefined): string | undefined {
+  return value !== undefined && UUID.test(value) ? value.toLowerCase() : undefined;
 }
 
 function pageOf(value: string | undefined): number {
@@ -92,9 +101,11 @@ export function parseDevelopmentFilters(params: SearchParamsRecord): Development
   const constructionStatus = CONSTRUCTION_STATUS_OPTIONS.find(
     (o) => o.param === single(params, n.constructionStatus),
   )?.value;
+  const locationId = uuidOf(single(params, n.locationId));
   return {
     ...(developmentType && { developmentType }),
     ...(constructionStatus && { constructionStatus }),
+    ...(locationId && { locationId }),
     sort:
       DEVELOPMENT_SORT_OPTIONS.find((o) => o.param === single(params, n.sort))?.value ?? 'newest',
     page: pageOf(single(params, n.page)),
@@ -108,6 +119,7 @@ export function toDevelopmentSearchInput(
   return {
     ...(filters.developmentType && { developmentType: filters.developmentType }),
     ...(filters.constructionStatus && { constructionStatus: filters.constructionStatus }),
+    ...(filters.locationId && { locationId: filters.locationId }),
     sort: filters.sort,
     page: filters.page,
     pageSize,
@@ -138,26 +150,32 @@ export function developmentsHref(
     n.constructionStatus,
     CONSTRUCTION_STATUS_OPTIONS.find((o) => o.value === next.constructionStatus)?.param,
   );
+  set(n.locationId, next.locationId);
   if (next.sort !== undefined && next.sort !== 'newest') {
     set(n.sort, DEVELOPMENT_SORT_OPTIONS.find((o) => o.value === next.sort)?.param);
   }
   if (next.page !== undefined && next.page > 1) set(n.page, next.page);
   const search = query.toString();
-  return search === '' ? routes.developments() : `${routes.developments()}?${search}`;
+  const list = routes.developmentsList();
+  return search === '' ? list : `${list}?${search}`;
 }
 
-/** Título del listado: "Emprendimientos en pozo", "Barrio cerrado: emprendimientos". */
-export function developmentsTitle(filters: DevelopmentFilters): string {
+/**
+ * Título del listado: "Emprendimientos en pozo · Loteo", "Emprendimientos en Mataderos".
+ * `locationName`: el nombre de la ubicación elegida, si existe.
+ */
+export function developmentsTitle(filters: DevelopmentFilters, locationName?: string): string {
   const status = filters.constructionStatus
     ? ` ${CONSTRUCTION_STATUS_LABELS[filters.constructionStatus].toLowerCase()}`
     : '';
   const type = filters.developmentType
     ? ` · ${DEVELOPMENT_TYPE_LABELS[filters.developmentType]}`
     : '';
-  return `Emprendimientos${status}${type}`;
+  const place = locationName === undefined ? '' : ` en ${locationName}`;
+  return `Emprendimientos${status}${place}${type}`;
 }
 
-/** El orden no se indexa (mismo contenido, otra URL); tipo, estado de obra y página sí. */
+/** El orden no se indexa (mismo contenido, otra URL); tipo, estado de obra, ubicación y página sí. */
 export function isDevelopmentListIndexable(filters: DevelopmentFilters): boolean {
   return filters.sort === 'newest';
 }

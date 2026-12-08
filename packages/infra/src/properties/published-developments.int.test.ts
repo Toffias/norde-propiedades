@@ -1,4 +1,5 @@
 import type { PublishedDevelopmentCriteria } from '@norde/core/properties';
+import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import { describe, expect, inject, it } from 'vitest';
@@ -40,16 +41,20 @@ function nextId(block: string): string {
 
 const stamps = { createdAt: NOW, updatedAt: NOW, createdBy: AUTHOR, updatedBy: AUTHOR };
 
-/** Argentina → CABA → Palermo → Palermo Soho, con la ruta materializada. */
-async function insertLocationTree(): Promise<string> {
-  let path = '/';
-  let parentId: string | undefined;
-  const levels = [
+type LocationKind = typeof locations.$inferInsert.kind;
+
+/** Argentina → Buenos Aires → CABA → Palermo, con la ruta materializada. */
+async function insertLocationTree(
+  levels: readonly (readonly [LocationKind, string])[] = [
     ['country', 'Argentina'],
     ['province', 'Buenos Aires'],
     ['city', 'CABA'],
     ['neighborhood', 'Palermo'],
-  ] as const;
+  ],
+  parent?: { readonly id: string; readonly path: string },
+): Promise<string> {
+  let path = parent?.path ?? '/';
+  let parentId: string | undefined = parent?.id;
   for (const [kind, name] of levels) {
     const id = nextId('8005');
     path = `${path}${id}/`;
@@ -194,6 +199,57 @@ describe('DrizzlePublishedDevelopmentQuery', () => {
     expect(page.total).toBe(1);
   });
 
+  it('filters by location, including the sub-neighborhoods', async () => {
+    const palermo = await insertLocationTree();
+    const [palermoRow] = await db
+      .select({ path: locations.path })
+      .from(locations)
+      .where(eq(locations.id, palermo));
+    if (!palermoRow) throw new Error('No location');
+    const soho = await insertLocationTree([['neighborhood', 'Palermo Soho']], {
+      id: palermo,
+      path: palermoRow.path,
+    });
+    const other = await insertLocationTree([['neighborhood', 'Mataderos']]);
+    const inPalermo = await insertDevelopment({ locationId: palermo });
+    const inSoho = await insertDevelopment({ locationId: soho });
+    await insertDevelopment({ locationId: other });
+    await insertDevelopment();
+
+    const page = await query.search({ ...BASE, locationId: palermo });
+
+    expect(page.total).toBe(2);
+    expect(page.items.map((d) => d.id).sort()).toEqual([inPalermo.id, inSoho.id].sort());
+    expect((await query.search({ ...BASE, locationId: soho })).items.map((d) => d.id)).toEqual([
+      inSoho.id,
+    ]);
+  });
+
+  it('lists the locations of the public developments, the one with more first', async () => {
+    const palermo = await insertLocationTree();
+    const mataderos = await insertLocationTree([['neighborhood', 'Mataderos']]);
+    const liniers = await insertLocationTree([['neighborhood', 'Liniers']]);
+    await insertDevelopment({ locationId: mataderos });
+    await insertDevelopment({ locationId: mataderos });
+    await insertDevelopment({ locationId: palermo });
+    await insertDevelopment({ locationId: liniers });
+    // No cuentan: sin ubicación, cargando o en la papelera.
+    await insertDevelopment();
+    await insertDevelopment({ locationId: liniers, status: 'loading' });
+    await insertDevelopment({ locationId: liniers, deletedAt: NOW, deletedBy: AUTHOR });
+
+    const all = await query.locations({ statuses: ['marketing'], offset: 0, limit: 10 });
+    expect(all.total).toBe(3);
+    expect(all.items).toEqual([
+      { locationId: mataderos, name: 'Mataderos', developmentCount: 2 },
+      { locationId: liniers, name: 'Liniers', developmentCount: 1 },
+      { locationId: palermo, name: 'Palermo', developmentCount: 1 },
+    ]);
+
+    const second = await query.locations({ statuses: ['marketing'], offset: 1, limit: 1 });
+    expect(second.items.map((l) => l.name)).toEqual(['Liniers']);
+  });
+
   it('counts the listed units and takes the lowest visible sale price per currency', async () => {
     const development = await insertDevelopment();
     await insertUnit(development.id, {}, { priceCents: 15_000_000n });
@@ -323,6 +379,7 @@ describe('DrizzlePublishedDevelopmentQuery', () => {
       { ...BASE, sort: 'delivery_asc' },
       { ...BASE, developmentType: 'lots' },
       { ...BASE, constructionStatus: 'finished' },
+      { ...BASE, locationId: nextId('8005') },
     ];
     for (const criteria of cases) {
       expect(scansWithIndex(await pagePlan(criteria)), JSON.stringify(criteria)).toBe(true);

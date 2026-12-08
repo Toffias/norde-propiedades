@@ -28,6 +28,7 @@ import {
   SearchProperties,
   SearchPublicLocations,
   SearchPublishedDevelopments,
+  ListPublishedDevelopmentLocations,
 } from '@norde/core/properties';
 import { GetCompanyLogo } from '@norde/core/settings';
 import { Actor } from '@norde/core/shared';
@@ -113,6 +114,9 @@ export interface DevelopmentsUseCases {
   detail(
     input: Parameters<GetPublishedDevelopment['execute']>[0],
   ): ReturnType<GetPublishedDevelopment['execute']>;
+  locations(
+    input: Parameters<ListPublishedDevelopmentLocations['execute']>[0],
+  ): ReturnType<ListPublishedDevelopmentLocations['execute']>;
 }
 
 /** La página de un envío de propiedades, ya con el actor de la web. */
@@ -212,6 +216,7 @@ function createContainer(): Container {
   const companyLogo = new GetCompanyLogo({ settings, storage });
   const searchDevelopments = new SearchPublishedDevelopments({ developments });
   const developmentDetail = new GetPublishedDevelopment({ developments });
+  const developmentLocations = new ListPublishedDevelopmentLocations({ developments });
   const sharedListings = createSharedListings(database);
   return {
     database,
@@ -228,6 +233,7 @@ function createContainer(): Container {
     developments: {
       search: (input) => searchDevelopments.execute(input, WEB_ACTOR),
       detail: (input) => developmentDetail.execute(input, WEB_ACTOR),
+      locations: (input) => developmentLocations.execute(input, WEB_ACTOR),
     },
     sharedListings,
     inquiries:

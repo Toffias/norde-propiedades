@@ -21,6 +21,7 @@ describe('buildSitemap', () => {
       'https://norde.com.ar/propiedades',
       'https://norde.com.ar/propiedades/ph-4-ambientes-liniers-dep0002',
       'https://norde.com.ar/emprendimientos',
+      'https://norde.com.ar/emprendimientos/listado',
       'https://norde.com.ar/emprendimientos/torre-gurruchaga-emp0001',
       'https://norde.com.ar/tasar-mi-propiedad',
       'https://norde.com.ar/contacto',
@@ -42,7 +43,7 @@ describe('buildSitemap', () => {
       properties: [],
       developments: [],
     });
-    expect(sitemap[5]?.lastModified).toBe('2026-09-20T00:00:00.000Z');
+    expect(sitemap[6]?.lastModified).toBe('2026-09-20T00:00:00.000Z');
   });
 
   it('works without posts', () => {
@@ -52,7 +53,7 @@ describe('buildSitemap', () => {
       properties: [],
       developments: [],
     });
-    expect(sitemap).toHaveLength(7);
-    expect(sitemap[5]).not.toHaveProperty('lastModified');
+    expect(sitemap).toHaveLength(8);
+    expect(sitemap[6]).not.toHaveProperty('lastModified');
   });
 });

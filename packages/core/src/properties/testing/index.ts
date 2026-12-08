@@ -73,6 +73,8 @@ import type {
 import type { PropertyCatalogQuery } from '../application/ports/property-catalog-query';
 import type {
   PublishedDevelopmentCriteria,
+  PublishedDevelopmentLocationCriteria,
+  PublishedDevelopmentLocationRecord,
   PublishedDevelopmentQuery,
   PublishedDevelopmentRecord,
 } from '../application/ports/published-development-query';
@@ -544,8 +546,21 @@ export function aPublishedDevelopmentRecord(
 /** En memoria: filtra por estado, tipo y estado de obra; el orden lo prueba el test de integración. */
 export class InMemoryPublishedDevelopmentQuery implements PublishedDevelopmentQuery {
   readonly criteria: PublishedDevelopmentCriteria[] = [];
+  readonly locationCriteria: PublishedDevelopmentLocationCriteria[] = [];
+  /** Lo que devuelve `locations`, ya ordenado (el agrupado lo resuelve SQL). */
+  locationRecords: PublishedDevelopmentLocationRecord[] = [];
 
   constructor(readonly records: PublishedDevelopmentRecord[] = []) {}
+
+  locations(
+    criteria: PublishedDevelopmentLocationCriteria,
+  ): Promise<PageSlice<PublishedDevelopmentLocationRecord>> {
+    this.locationCriteria.push(criteria);
+    return Promise.resolve({
+      items: this.locationRecords.slice(criteria.offset, criteria.offset + criteria.limit),
+      total: this.locationRecords.length,
+    });
+  }
 
   search(criteria: PublishedDevelopmentCriteria): Promise<PageSlice<PublishedDevelopmentRecord>> {
     this.criteria.push(criteria);

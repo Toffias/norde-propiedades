@@ -6,6 +6,7 @@ import * as migration_20261102_014740_site_appearance from './20261102_014740_si
 import * as migration_20261104_180209_google_reviews from './20261104_180209_google_reviews';
 import * as migration_20261115_013758_users_admin_role from './20261115_013758_users_admin_role';
 import * as migration_20261127_164724_team_member_show_whatsapp from './20261127_164724_team_member_show_whatsapp';
+import * as migration_20261208_205820_neighborhood_covers from './20261208_205820_neighborhood_covers';
 
 export const migrations = [
   {
@@ -46,6 +47,11 @@ export const migrations = [
   {
     up: migration_20261127_164724_team_member_show_whatsapp.up,
     down: migration_20261127_164724_team_member_show_whatsapp.down,
-    name: '20261127_164724_team_member_show_whatsapp'
+    name: '20261127_164724_team_member_show_whatsapp',
+  },
+  {
+    up: migration_20261208_205820_neighborhood_covers.up,
+    down: migration_20261208_205820_neighborhood_covers.down,
+    name: '20261208_205820_neighborhood_covers'
   },
 ];

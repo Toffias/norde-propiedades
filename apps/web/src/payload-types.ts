@@ -71,6 +71,7 @@ export interface Config {
     categories: Category;
     'team-members': TeamMember;
     'google-reviews': GoogleReview;
+    'neighborhood-covers': NeighborhoodCover;
     media: Media;
     users: User;
     redirects: Redirect;
@@ -86,6 +87,7 @@ export interface Config {
     categories: CategoriesSelect<false> | CategoriesSelect<true>;
     'team-members': TeamMembersSelect<false> | TeamMembersSelect<true>;
     'google-reviews': GoogleReviewsSelect<false> | GoogleReviewsSelect<true>;
+    'neighborhood-covers': NeighborhoodCoversSelect<false> | NeighborhoodCoversSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
     users: UsersSelect<false> | UsersSelect<true>;
     redirects: RedirectsSelect<false> | RedirectsSelect<true>;
@@ -402,6 +404,25 @@ export interface GoogleReview {
   createdAt: string;
 }
 /**
+ * La foto de cada barrio en "Elegí tu barrio". Sin portada, se usa la foto del emprendimiento más reciente del barrio.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "neighborhood-covers".
+ */
+export interface NeighborhoodCover {
+  id: number;
+  /**
+   * Escrito como en el panel de gestión (ej.: "Villa Luro", "Ramos Mejía"). No importan las tildes ni las mayúsculas.
+   */
+  name: string;
+  /**
+   * Vertical o cuadrada, de al menos 1200 px de alto.
+   */
+  cover: number | Media;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * Redirecciones 301 para URLs que cambiaron (ej. un slug editado o URLs del sitio anterior).
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -554,6 +575,10 @@ export interface PayloadLockedDocument {
         value: number | GoogleReview;
       } | null)
     | ({
+        relationTo: 'neighborhood-covers';
+        value: number | NeighborhoodCover;
+      } | null)
+    | ({
         relationTo: 'media';
         value: number | Media;
       } | null)
@@ -682,6 +707,16 @@ export interface GoogleReviewsSelect<T extends boolean = true> {
   reviewUrl?: T;
   order?: T;
   active?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "neighborhood-covers_select".
+ */
+export interface NeighborhoodCoversSelect<T extends boolean = true> {
+  name?: T;
+  cover?: T;
   updatedAt?: T;
   createdAt?: T;
 }

@@ -11,11 +11,14 @@ import {
 } from '../../testing';
 
 import { GetPublishedDevelopment } from './get-published-development';
+import { ListPublishedDevelopmentLocations } from './list-published-development-locations';
 import { SearchProperties } from './search-properties';
 import { SearchPublishedDevelopments } from './search-published-developments';
 
 const web = Actor.system('web', ['properties:read']);
 const nobody = Actor.system('web', []);
+
+const LOCATION_ID = '01900000-0000-7000-8000-000000000042';
 
 describe('SearchPublishedDevelopments', () => {
   it('returns a page of the developments being marketed', async () => {
@@ -47,6 +50,7 @@ describe('SearchPublishedDevelopments', () => {
         pageSize: 6,
         developmentType: 'gated_community',
         constructionStatus: 'pre_sale',
+        locationId: LOCATION_ID,
         sort: 'delivery_asc',
       },
       web,
@@ -57,6 +61,7 @@ describe('SearchPublishedDevelopments', () => {
       limit: 6,
       developmentType: 'gated_community',
       constructionStatus: 'pre_sale',
+      locationId: LOCATION_ID,
       sort: 'delivery_asc',
     });
   });
@@ -87,6 +92,18 @@ describe('SearchPublishedDevelopments', () => {
     expect(card?.cover?.src).toMatch(/^\/fotos\//);
   });
 
+  it('rejects a location that is not a catalog id', async () => {
+    const developments = new InMemoryPublishedDevelopmentQuery();
+    const error = unwrapErr(
+      await new SearchPublishedDevelopments({ developments }).execute(
+        { locationId: 'mataderos' },
+        web,
+      ),
+    );
+    expect(error.type).toBe('InvalidSearch');
+    expect(developments.criteria).toHaveLength(0);
+  });
+
   it('rejects a page size over the public maximum', async () => {
     const developments = new InMemoryPublishedDevelopmentQuery();
     const error = unwrapErr(
@@ -100,6 +117,47 @@ describe('SearchPublishedDevelopments', () => {
     const developments = new InMemoryPublishedDevelopmentQuery();
     expect(
       unwrapErr(await new SearchPublishedDevelopments({ developments }).execute({}, nobody)),
+    ).toEqual({ type: 'Forbidden' });
+  });
+});
+
+describe('ListPublishedDevelopmentLocations', () => {
+  it('lists the locations of the developments being marketed, with their count', async () => {
+    const developments = new InMemoryPublishedDevelopmentQuery();
+    developments.locationRecords = [
+      { locationId: LOCATION_ID, name: 'Mataderos', developmentCount: 3 },
+      { locationId: '01900000-0000-7000-8000-000000000043', name: 'Liniers', developmentCount: 1 },
+    ];
+
+    const page = unwrap(
+      await new ListPublishedDevelopmentLocations({ developments }).execute(
+        { page: 1, pageSize: 1 },
+        web,
+      ),
+    );
+
+    expect(page.items).toEqual([{ id: LOCATION_ID, name: 'Mataderos', developmentCount: 3 }]);
+    expect(page.total).toBe(2);
+    expect(developments.locationCriteria[0]).toEqual({
+      statuses: ['marketing'],
+      offset: 0,
+      limit: 1,
+    });
+  });
+
+  it('rejects a page size over the public maximum', async () => {
+    const developments = new InMemoryPublishedDevelopmentQuery();
+    const error = unwrapErr(
+      await new ListPublishedDevelopmentLocations({ developments }).execute({ pageSize: 100 }, web),
+    );
+    expect(error.type).toBe('InvalidSearch');
+    expect(developments.locationCriteria).toHaveLength(0);
+  });
+
+  it('needs properties:read', async () => {
+    const developments = new InMemoryPublishedDevelopmentQuery();
+    expect(
+      unwrapErr(await new ListPublishedDevelopmentLocations({ developments }).execute({}, nobody)),
     ).toEqual({ type: 'Forbidden' });
   });
 });

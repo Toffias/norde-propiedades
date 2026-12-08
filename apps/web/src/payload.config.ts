@@ -11,6 +11,7 @@ import { getEnv } from './config/env';
 import { Categories } from './payload/collections/categories';
 import { GoogleReviews } from './payload/collections/google-reviews';
 import { Media } from './payload/collections/media';
+import { NeighborhoodCovers } from './payload/collections/neighborhood-covers';
 import { Posts } from './payload/collections/posts';
 import { TeamMembers } from './payload/collections/team-members';
 import { Users } from './payload/collections/users';
@@ -39,7 +40,7 @@ export default buildConfig({
     },
   },
   i18n: { supportedLanguages: { es }, fallbackLanguage: 'es' },
-  collections: [Posts, Categories, TeamMembers, GoogleReviews, Media, Users],
+  collections: [Posts, Categories, TeamMembers, GoogleReviews, NeighborhoodCovers, Media, Users],
   globals: [AboutPage, SiteAppearance],
   plugins,
   // El sitio lee Payload por la Local API: GraphQL no se usa y no se expone.

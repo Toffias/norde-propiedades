@@ -54,9 +54,25 @@ export interface PublishedDevelopmentCriteria {
   readonly unitStatuses: readonly PropertyStatus[];
   readonly developmentType?: DevelopmentType | undefined;
   readonly constructionStatus?: ConstructionStatusValue | undefined;
+  /** Ubicación del catálogo: incluye las que cuelgan de ella. */
+  readonly locationId?: string | undefined;
   readonly sort: PublicDevelopmentSort;
   readonly offset: number;
   readonly limit: number;
+}
+
+export interface PublishedDevelopmentLocationCriteria {
+  /** Qué estados del emprendimiento son públicos: lo decide el dominio. */
+  readonly statuses: readonly DevelopmentStatus[];
+  readonly offset: number;
+  readonly limit: number;
+}
+
+/** La ubicación elegida en los emprendimientos (no sus ancestros), con la cantidad. */
+export interface PublishedDevelopmentLocationRecord {
+  readonly locationId: string;
+  readonly name: string;
+  readonly developmentCount: number;
 }
 
 /**
@@ -65,6 +81,10 @@ export interface PublishedDevelopmentCriteria {
  */
 export interface PublishedDevelopmentQuery {
   search(criteria: PublishedDevelopmentCriteria): Promise<PageSlice<PublishedDevelopmentRecord>>;
+  /** Las ubicaciones de los emprendimientos públicos, de la que más tiene a la que menos. */
+  locations(
+    criteria: PublishedDevelopmentLocationCriteria,
+  ): Promise<PageSlice<PublishedDevelopmentLocationRecord>>;
   /** También los ocultos y los de la papelera: la ficha distingue "no existe" de "ya no se ofrece". */
   findBySlug(
     slug: string,

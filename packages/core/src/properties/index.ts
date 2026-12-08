@@ -82,8 +82,14 @@ export {
   GetPublishedDevelopment,
   type GetPublishedDevelopmentError,
 } from './application/queries/get-published-development';
+export {
+  ListPublishedDevelopmentLocations,
+  type ListPublishedDevelopmentLocationsError,
+} from './application/queries/list-published-development-locations';
 export type {
   PublishedDevelopmentCriteria,
+  PublishedDevelopmentLocationCriteria,
+  PublishedDevelopmentLocationRecord,
   PublishedDevelopmentQuery,
   PublishedDevelopmentRecord,
 } from './application/ports/published-development-query';

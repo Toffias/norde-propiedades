@@ -20,6 +20,8 @@ export type PublicDevelopmentSort = (typeof PUBLIC_DEVELOPMENT_SORT_VALUES)[numb
 export const SearchPublishedDevelopmentsInputSchema = z.object({
   developmentType: z.enum(DEVELOPMENT_TYPES).optional(),
   constructionStatus: z.enum(CONSTRUCTION_STATUS_VALUES).optional(),
+  /** Ubicación del catálogo: los emprendimientos de ese barrio o localidad, con sus sub-barrios. */
+  locationId: z.uuid().optional(),
   sort: z.enum(PUBLIC_DEVELOPMENT_SORT_VALUES).default('newest'),
   page: z.int().min(1).max(1000).default(1),
   pageSize: z.int().min(1).max(PUBLIC_DEVELOPMENTS_MAX_PAGE_SIZE).default(12),
@@ -27,6 +29,25 @@ export const SearchPublishedDevelopmentsInputSchema = z.object({
 export type SearchPublishedDevelopmentsInput = z.input<
   typeof SearchPublishedDevelopmentsInputSchema
 >;
+
+/** Tope de ubicaciones por página en la portada de emprendimientos. */
+export const PUBLIC_DEVELOPMENT_LOCATIONS_MAX_PAGE_SIZE = 24;
+
+/** Las ubicaciones con emprendimientos publicados (la portada "Elegí tu barrio"). */
+export const ListPublishedDevelopmentLocationsInputSchema = z.object({
+  page: z.int().min(1).max(100).default(1),
+  pageSize: z.int().min(1).max(PUBLIC_DEVELOPMENT_LOCATIONS_MAX_PAGE_SIZE).default(12),
+});
+export type ListPublishedDevelopmentLocationsInput = z.input<
+  typeof ListPublishedDevelopmentLocationsInputSchema
+>;
+
+/** Una ubicación del catálogo con cuántos emprendimientos publicados tiene. */
+export interface DevelopmentLocationSummary {
+  readonly id: string;
+  readonly name: string;
+  readonly developmentCount: number;
+}
 
 /** La ficha se busca por el slug de la URL. */
 export const GetPublishedDevelopmentInputSchema = z.object({

@@ -334,7 +334,7 @@ async function NotListed() {
           proyectos.
         </p>
         <Link
-          href={routes.developments()}
+          href={routes.developmentsList()}
           className="bg-primary text-primary-foreground hover:bg-primary-700 inline-flex h-11 items-center rounded-xl px-6 text-sm font-bold transition-colors"
         >
           Ver todos los emprendimientos

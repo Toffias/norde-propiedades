@@ -12,7 +12,10 @@ export const routes = {
       : `/blog/categoria/${encodeURIComponent(slug)}/pagina/${page}`,
   properties: () => '/propiedades',
   property: (slug: string) => `/propiedades/${encodeURIComponent(slug)}`,
+  /** La portada "Elegí tu barrio". */
   developments: () => '/emprendimientos',
+  /** El listado con tarjetas y filtros (`ubicacion`, `obra`, `tipo`, `orden`, `pagina`). */
+  developmentsList: () => '/emprendimientos/listado',
   development: (slug: string) => `/emprendimientos/${encodeURIComponent(slug)}`,
   /** Las unidades de la ficha, de a una página: la 1 es la ficha. */
   developmentPage: (slug: string, page: number) =>

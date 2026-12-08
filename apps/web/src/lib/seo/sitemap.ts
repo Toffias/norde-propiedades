@@ -32,6 +32,11 @@ export function buildSitemap(siteUrl: string, source: SitemapSource): MetadataRo
       priority: 0.8,
     })),
     { url: absoluteUrl(siteUrl, routes.developments()), changeFrequency: 'weekly', priority: 0.8 },
+    {
+      url: absoluteUrl(siteUrl, routes.developmentsList()),
+      changeFrequency: 'weekly',
+      priority: 0.7,
+    },
     ...source.developments.map((slug) => ({
       url: absoluteUrl(siteUrl, routes.development(slug)),
       changeFrequency: 'weekly' as const,

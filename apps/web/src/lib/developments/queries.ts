@@ -9,7 +9,7 @@ import {
   PROPERTIES_REVALIDATE_SECONDS,
 } from '../properties/cache';
 import type { ListingPage } from '../properties/queries';
-import { toListingCard } from '../properties/view';
+import { toListingCard, type ListingImage } from '../properties/view';
 import { toDevelopmentSearchInput, type DevelopmentFilters } from './listing-filters';
 import {
   toDevelopmentCard,
@@ -121,3 +121,48 @@ export const developmentSlugs = unstable_cache(
   ['developments:slugs'],
   CACHE_OPTIONS,
 );
+
+/** Barrios en la portada "Elegí tu barrio": los que más emprendimientos tienen. */
+const SHOWCASE_MAX_NEIGHBORHOODS = 8;
+
+export interface NeighborhoodShowcaseItem {
+  readonly locationId: string;
+  readonly name: string;
+  readonly developmentCount: number;
+  /** La portada del emprendimiento más reciente del barrio (la de Payload la reemplaza). */
+  readonly cover: ListingImage | null;
+}
+
+/**
+ * Los barrios con emprendimientos publicados, del que más tiene al que menos, con la foto del
+ * emprendimiento más reciente de cada uno.
+ */
+export const developmentNeighborhoods = unstable_cache(
+  async (): Promise<readonly NeighborhoodShowcaseItem[]> => {
+    const result = await getContainer().developments.locations({
+      page: 1,
+      pageSize: SHOWCASE_MAX_NEIGHBORHOODS,
+    });
+    if (result.isErr()) throw new Error(`Development locations failed: ${result.error.type}`);
+    return Promise.all(
+      result.value.items.map(async (location): Promise<NeighborhoodShowcaseItem> => {
+        const latest = await search({ locationId: location.id, sort: 'newest', page: 1 }, 1);
+        return {
+          locationId: location.id,
+          name: location.name,
+          developmentCount: location.developmentCount,
+          cover: latest.items[0]?.cover ?? null,
+        };
+      }),
+    );
+  },
+  ['developments:neighborhoods'],
+  CACHE_OPTIONS,
+);
+
+/** El nombre de la ubicación elegida en el listado, o `undefined` si ya no está en el catálogo. */
+export async function developmentLocationName(locationId: string): Promise<string | undefined> {
+  const result = await getContainer().properties.locations({ ids: [locationId], pageSize: 1 });
+  if (result.isErr()) throw new Error(`Public locations failed: ${result.error.type}`);
+  return result.value.items[0]?.name;
+}

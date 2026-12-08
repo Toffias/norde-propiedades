@@ -7,12 +7,26 @@ import {
   type LocationLevel,
   type PropertyStatus,
   type PublishedDevelopmentCriteria,
+  type PublishedDevelopmentLocationCriteria,
+  type PublishedDevelopmentLocationRecord,
   type PublishedDevelopmentQuery,
   type PublishedDevelopmentRecord,
   type UnitPriceFrom,
 } from '@norde/core/properties';
 import type { PageSlice } from '@norde/core/shared';
-import { and, asc, count, eq, inArray, isNotNull, isNull, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  countDistinct,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { z } from 'zod';
 
 import type { DbExecutor } from '../db/executor';
@@ -71,7 +85,7 @@ type PublicRow = Pick<typeof developments.$inferSelect, keyof typeof publicColum
 
 /**
  * Emprendimientos de la web. Los filtros y órdenes del listado tienen índice: `status` + orden
- * (migración 0037), y tipo y estado de obra (0023). Las unidades salen por
+ * (migración 0037), tipo y estado de obra (0023) y ubicación (`developments_location_idx`). Las unidades salen por
  * `properties_development_idx`. El test de integración lo cubre.
  */
 export class DrizzlePublishedDevelopmentQuery implements PublishedDevelopmentQuery {
@@ -90,6 +104,7 @@ export class DrizzlePublishedDevelopmentQuery implements PublishedDevelopmentQue
       criteria.constructionStatus === undefined
         ? undefined
         : eq(developments.constructionStatus, criteria.constructionStatus),
+      criteria.locationId === undefined ? undefined : withinLocation(criteria.locationId),
     );
     const [rows, total] = await Promise.all([
       this.db
@@ -106,6 +121,38 @@ export class DrizzlePublishedDevelopmentQuery implements PublishedDevelopmentQue
         .then(([row]) => row?.total ?? 0),
     ]);
     return { items: await this.load(rows, criteria.unitStatuses), total };
+  }
+
+  /**
+   * Agrupa por la ubicación elegida en cada emprendimiento. Filtra por `status` (índice de la
+   * migración 0037) y junta con `locations` por su clave; son pocas filas.
+   */
+  async locations(
+    criteria: PublishedDevelopmentLocationCriteria,
+  ): Promise<PageSlice<PublishedDevelopmentLocationRecord>> {
+    const where = and(
+      isNull(developments.deletedAt),
+      inArray(developments.status, [...criteria.statuses]),
+      isNotNull(developments.locationId),
+    );
+    const developmentCount = count(developments.id);
+    const [rows, total] = await Promise.all([
+      this.db
+        .select({ locationId: locations.id, name: locations.name, developmentCount })
+        .from(developments)
+        .innerJoin(locations, eq(locations.id, developments.locationId))
+        .where(where)
+        .groupBy(locations.id, locations.name)
+        .orderBy(desc(developmentCount), asc(locations.name), asc(locations.id))
+        .limit(criteria.limit)
+        .offset(criteria.offset),
+      this.db
+        .select({ total: countDistinct(developments.locationId) })
+        .from(developments)
+        .where(where)
+        .then(([row]) => row?.total ?? 0),
+    ]);
+    return { items: rows, total };
   }
 
   findBySlug(slug: string, unitStatuses: readonly PropertyStatus[]) {
@@ -270,6 +317,18 @@ export class DrizzlePublishedDevelopmentQuery implements PublishedDevelopmentQue
       ]),
     );
   }
+}
+
+/**
+ * En esa ubicación o en una que cuelga de ella, por la ruta materializada. Sale por
+ * `developments_location_idx`. `locationId` ya validado como UUID por el caso de uso.
+ */
+function withinLocation(locationId: string): SQL {
+  const root = sql`(select root.path from ${locations} as root where root.id = ${locationId})`;
+  return inArray(
+    developments.locationId,
+    sql`(select ${locations.id} from ${locations} where ${locations.path} like ${root} || '%')`,
+  );
 }
 
 /** Las unidades que se muestran al público: activas, publicadas en la web y en esos estados. */

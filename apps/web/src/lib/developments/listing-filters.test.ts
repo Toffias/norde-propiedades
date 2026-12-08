@@ -8,6 +8,8 @@ import {
   toDevelopmentSearchInput,
 } from './listing-filters';
 
+const LOCATION_ID = '01900000-0000-7000-8000-0000000000ab';
+
 describe('parseDevelopmentFilters', () => {
   it('reads the type, construction status, sort and page from the URL', () => {
     expect(
@@ -27,19 +29,40 @@ describe('parseDevelopmentFilters', () => {
 
   it('ignores invalid values instead of failing', () => {
     expect(
-      parseDevelopmentFilters({ tipo: 'castillo', obra: ['x'], orden: 'precio', pagina: '-1' }),
+      parseDevelopmentFilters({
+        tipo: 'castillo',
+        obra: ['x'],
+        ubicacion: 'mataderos',
+        orden: 'precio',
+        pagina: '-1',
+      }),
     ).toEqual({ sort: 'newest', page: 1 });
+  });
+
+  it('reads the catalog location', () => {
+    expect(parseDevelopmentFilters({ ubicacion: LOCATION_ID.toUpperCase() })).toEqual({
+      locationId: LOCATION_ID,
+      sort: 'newest',
+      page: 1,
+    });
   });
 });
 
 describe('developmentsHref', () => {
   it('writes only the non-default values, back on page 1 when a filter changes', () => {
     const filters = parseDevelopmentFilters({ obra: 'terminado', pagina: '2' });
-    expect(developmentsHref(filters)).toBe('/emprendimientos?obra=terminado');
-    expect(developmentsHref(filters, { page: 2 })).toBe('/emprendimientos?obra=terminado&pagina=2');
-    expect(developmentsHref(filters, { constructionStatus: undefined })).toBe('/emprendimientos');
+    expect(developmentsHref(filters)).toBe('/emprendimientos/listado?obra=terminado');
+    expect(developmentsHref(filters, { page: 2 })).toBe(
+      '/emprendimientos/listado?obra=terminado&pagina=2',
+    );
+    expect(developmentsHref(filters, { constructionStatus: undefined })).toBe(
+      '/emprendimientos/listado',
+    );
     expect(developmentsHref(filters, { developmentType: 'lots', sort: 'delivery_asc' })).toBe(
-      '/emprendimientos?tipo=loteo&obra=terminado&orden=entrega',
+      '/emprendimientos/listado?tipo=loteo&obra=terminado&orden=entrega',
+    );
+    expect(developmentsHref(parseDevelopmentFilters({}), { locationId: LOCATION_ID })).toBe(
+      `/emprendimientos/listado?ubicacion=${LOCATION_ID}`,
     );
   });
 });
@@ -49,6 +72,9 @@ describe('toDevelopmentSearchInput', () => {
     expect(
       toDevelopmentSearchInput(parseDevelopmentFilters({ tipo: 'edificio', pagina: '2' }), 12),
     ).toEqual({ developmentType: 'building', sort: 'newest', page: 2, pageSize: 12 });
+    expect(
+      toDevelopmentSearchInput(parseDevelopmentFilters({ ubicacion: LOCATION_ID }), 12),
+    ).toEqual({ locationId: LOCATION_ID, sort: 'newest', page: 1, pageSize: 12 });
   });
 });
 
@@ -58,6 +84,9 @@ describe('developmentsTitle', () => {
     expect(developmentsTitle(parseDevelopmentFilters({ obra: 'en-pozo', tipo: 'loteo' }))).toBe(
       'Emprendimientos en pozo · Loteo',
     );
+    expect(
+      developmentsTitle(parseDevelopmentFilters({ ubicacion: LOCATION_ID }), 'Mataderos'),
+    ).toBe('Emprendimientos en Mataderos');
   });
 });
 

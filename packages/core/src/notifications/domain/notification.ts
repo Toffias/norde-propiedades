@@ -12,6 +12,8 @@ export const NOTIFICATION_TYPES = [
   'inquiry.assigned',
   /** Un contacto suyo se suscribió a una búsqueda desde la web (#208): avisa a su asesor. */
   'search.subscribed',
+  /** Una oportunidad suya pasó el plazo de su estado (#272). */
+  'opportunity.overdue',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

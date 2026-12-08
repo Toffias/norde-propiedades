@@ -41,6 +41,9 @@ const EnvSchema = z.object({
   GEOCODER_USER_AGENT: z.string().min(3).default('NordePropiedades/1.0 (panel de gestion)'),
   /** Otra instancia de Nominatim. Sin valor, la pública de OpenStreetMap. */
   GEOCODER_URL: z.url({ protocol: /^https?$/ }).optional(),
+  /** "Completar con IA" en la descripción de la ficha (#268). Sin clave, el botón no aparece. */
+  OPENAI_API_KEY: z.string().min(1).optional(),
+  OPENAI_DESCRIPTION_MODEL: z.string().min(1).default('gpt-5-mini'),
   /**
    * Teselas del mapa de los PDF (#175), con `{z}`, `{x}` e `{y}`. Sin valor, las públicas de
    * OpenStreetMap (las del mapa del panel); se piden con `GEOCODER_USER_AGENT`.
@@ -94,11 +97,17 @@ const EnvSchema = z.object({
   WEB_REVALIDATE_SECRET: z.string().min(32).optional(),
   /** Reglas de asignación de consultas (#48): en pausa hasta que Norde las use. */
   INQUIRY_RULES_ENABLED: z.stringbool().default(false),
+  /** Mi empresa → Marca de agua y "Agregar marca de agua" al subir fotos: Norde la usa (#268). */
+  WATERMARK_ENABLED: z.stringbool().default(true),
   /** Funciones de Tokko que Norde no usa hoy (#50): construidas, pero ocultas hasta que las pidan. */
-  WATERMARK_ENABLED: z.stringbool().default(false),
   REFERENCE_CODES_ENABLED: z.stringbool().default(false),
   TEAMS_ENABLED: z.stringbool().default(false),
   CUSTOM_ATTRIBUTES_ENABLED: z.stringbool().default(false),
+  /**
+   * Comisión, tasadores, usuario de mantenimiento y ubicación de las llaves en la ficha (#268):
+   * Norde no los usa. Los datos que ya estén cargados se conservan.
+   */
+  PROPERTY_INTERNAL_EXTRAS_ENABLED: z.stringbool().default(false),
   /** Recorridos 360 por link en la Multimedia de las fichas: Norde hoy solo carga videos. */
   TOURS_360_ENABLED: z.stringbool().default(false),
 
@@ -256,6 +265,16 @@ export function companyFeatures(): CompanyFeatures {
     teams: env.TEAMS_ENABLED,
     customAttributes: env.CUSTOM_ATTRIBUTES_ENABLED,
   };
+}
+
+/** Si la descripción de la ficha ofrece "Completar con IA" (#268): hace falta la clave de OpenAI. */
+export function aiDescriptionEnabled(): boolean {
+  return getEnv().OPENAI_API_KEY !== undefined;
+}
+
+/** Si la ficha muestra la comisión, los tasadores, el mantenimiento y las llaves (#268). */
+export function propertyInternalExtrasEnabled(): boolean {
+  return getEnv().PROPERTY_INTERNAL_EXTRAS_ENABLED;
 }
 
 /** Si se pueden cargar recorridos 360 en la Multimedia de las fichas. */

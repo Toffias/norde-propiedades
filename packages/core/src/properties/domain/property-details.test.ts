@@ -12,6 +12,7 @@ import {
   EMPTY_DEAL_ATTRIBUTES,
   EMPTY_INTERNAL_INFO,
   ORIENTATIONS,
+  sumSurfaces,
   validateCharacteristics,
   validateCustomAttributes,
   type CustomAttributeDefinition,
@@ -73,11 +74,57 @@ describe('validateCharacteristics', () => {
     expect(unwrapErr(validateCharacteristics(value))).toEqual({ type: 'CoveredExceedsTotal' });
   });
 
+  it('fills the total surface with covered, semi-covered and uncovered when it is empty', () => {
+    const value = {
+      ...EMPTY_CHARACTERISTICS,
+      surfaceCoveredM2: 50.1,
+      surfaceSemiCoveredM2: 5.2,
+      surfaceUncoveredM2: 20.3,
+    };
+    expect(unwrap(validateCharacteristics(value)).surfaceTotalM2).toBe(75.6);
+  });
+
+  it('keeps a total surface that was loaded, and rejects one smaller than the built parts', () => {
+    const land = { ...EMPTY_CHARACTERISTICS, surfaceTotalM2: 300, surfaceCoveredM2: 150 };
+    expect(unwrap(validateCharacteristics(land)).surfaceTotalM2).toBe(300);
+    const small = { ...land, surfaceTotalM2: 160, surfaceUncoveredM2: 20 };
+    expect(unwrapErr(validateCharacteristics(small))).toEqual({ type: 'CoveredExceedsTotal' });
+  });
+
+  it('derives the parking spaces from the kind of parking', () => {
+    const none = { ...EMPTY_CHARACTERISTICS, parkingKind: 'none' as const, parkingSpaces: 2 };
+    expect(unwrap(validateCharacteristics(none)).parkingSpaces).toBe(0);
+    const covered = { ...EMPTY_CHARACTERISTICS, parkingKind: 'covered' as const };
+    expect(unwrap(validateCharacteristics(covered)).parkingSpaces).toBe(1);
+    const two = { ...covered, parkingKind: 'uncovered' as const, parkingSpaces: 2 };
+    expect(unwrap(validateCharacteristics(two)).parkingSpaces).toBe(2);
+    expect(unwrap(validateCharacteristics(EMPTY_CHARACTERISTICS)).parkingSpaces).toBeUndefined();
+  });
+
   it('rejects negative values', () => {
     expect(unwrapErr(validateCharacteristics({ ...EMPTY_CHARACTERISTICS, rooms: -1 }))).toEqual({
       type: 'NegativeCharacteristic',
       field: 'rooms',
     });
+  });
+});
+
+describe('sumSurfaces', () => {
+  it('adds the parts in hundredths and is empty without any', () => {
+    expect(
+      sumSurfaces({
+        surfaceCoveredM2: 0.1,
+        surfaceSemiCoveredM2: 0.2,
+        surfaceUncoveredM2: undefined,
+      }),
+    ).toBe(0.3);
+    expect(
+      sumSurfaces({
+        surfaceCoveredM2: undefined,
+        surfaceSemiCoveredM2: undefined,
+        surfaceUncoveredM2: undefined,
+      }),
+    ).toBeUndefined();
   });
 });
 

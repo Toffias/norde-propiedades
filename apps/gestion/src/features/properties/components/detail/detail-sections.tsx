@@ -2,6 +2,7 @@ import type { SourceAppraisal } from '@norde/core/appraisals/contracts';
 import type {
   FeatureRow,
   PanelPropertyDetail,
+  PortalRequiredFieldValue,
   PropertyAttributeValue,
 } from '@norde/core/properties/contracts';
 
@@ -29,6 +30,9 @@ export function DetailSections({
   catalog,
   catalogTruncated,
   showCustomAttributes,
+  showInternalExtras,
+  portalRequired,
+  aiDescription,
 }: {
   readonly detail: PanelPropertyDetail;
   readonly sourceAppraisal: SourceAppraisal | undefined;
@@ -38,22 +42,39 @@ export function DetailSections({
   readonly catalogTruncated: boolean;
   /** Los atributos personalizados están ocultos mientras Norde no los use (#50). */
   readonly showCustomAttributes: boolean;
+  /** Comisión, tasadores, mantenimiento y llaves: ocultos mientras Norde no los use (#268). */
+  readonly showInternalExtras: boolean;
+  /** Lo que los portales exigen para este tipo (#268): "(obligatorio)" y aviso al guardar. */
+  readonly portalRequired: readonly PortalRequiredFieldValue[];
+  /** "Completar con IA" en la descripción (#268). */
+  readonly aiDescription: boolean;
 }) {
   const canEdit = permissions.edit;
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <OperationsSection detail={detail} canEdit={canEdit} />
+      <OperationsSection
+        detail={detail}
+        canEdit={canEdit}
+        showCommission={showInternalExtras}
+        portalRequired={portalRequired}
+      />
       <DealSection detail={detail} canEdit={canEdit} visible={visibleAttributes} />
       <div className="lg:col-span-2">
-        <CharacteristicsSection detail={detail} canEdit={canEdit} visible={visibleAttributes} />
+        <CharacteristicsSection
+          detail={detail}
+          canEdit={canEdit}
+          visible={visibleAttributes}
+          portalRequired={portalRequired}
+        />
       </div>
-      <LocationSection detail={detail} canEdit={canEdit} />
+      <LocationSection detail={detail} canEdit={canEdit} portalRequired={portalRequired} />
       <MapSection detail={detail} />
       <InternalSection
         detail={detail}
         sourceAppraisal={sourceAppraisal}
         canEdit={canEdit}
         canChangeProducer={permissions.changeProducer}
+        showExtras={showInternalExtras}
       />
       <FeaturesSection
         detail={detail}
@@ -63,7 +84,12 @@ export function DetailSections({
         truncated={catalogTruncated}
       />
       <div className="lg:col-span-2">
-        <DescriptionSection detail={detail} canEdit={canEdit} />
+        <DescriptionSection
+          detail={detail}
+          canEdit={canEdit}
+          portalRequired={portalRequired}
+          aiDescription={aiDescription}
+        />
       </div>
       {showCustomAttributes && <CustomAttributesSection detail={detail} canEdit={canEdit} />}
     </div>

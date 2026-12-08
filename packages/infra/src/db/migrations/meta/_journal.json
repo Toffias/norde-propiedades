@@ -505,6 +505,27 @@
       "when": 1796705902948,
       "tag": "0071_opportunity_circuit",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1796743310503,
+      "tag": "0072_properties_parking_kind_uncovered",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1796744851477,
+      "tag": "0073_features_catalog_268",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1796747341098,
+      "tag": "0074_media_items_watermark",
+      "breakpoints": true
     }
   ]
 }

@@ -11,7 +11,9 @@ import {
 describe('tokkoTag', () => {
   it.each([
     ['Agua Corriente', 'service-agua-corriente'],
-    ['Agua Potable', 'service-agua-corriente'],
+    ['Agua Potable', 'service-agua-potable'],
+    ['Pileta cubierta', 'amenity-pileta-cubierta'],
+    ['Lavavajillas', 'amenity-lavavajillas'],
     ['Cloaca', 'service-cloacas'],
     ['Balcón', 'room-balcon'],
     ['Living comedor', 'room-living-comedor'],
@@ -22,7 +24,7 @@ describe('tokkoTag', () => {
     ['  PILETA ', 'amenity-pileta'],
     ['Pileta Comunitaria', 'amenity-pileta'],
     ['Balcón terraza', 'room-balcon'],
-    ['calefacción por aire', 'amenity-calefaccion'],
+    ['calefacción por aire', 'amenity-calefaccion-por-aire'],
   ])('maps the tag "%s" to the catalog item %s', (name, featureKey) => {
     expect(tokkoTag(name)).toEqual({ kind: 'feature', featureKey });
   });
@@ -38,7 +40,6 @@ describe('tokkoTag', () => {
   });
 
   it('does not guess tags without an equivalent', () => {
-    expect(tokkoTag('Luminoso')).toBeUndefined();
     expect(tokkoTag('Comedor diario')).toBeUndefined();
     expect(tokkoTag('Categoría')).toBeUndefined();
   });

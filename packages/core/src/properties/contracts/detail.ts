@@ -33,6 +33,22 @@ export type ConditionValue = (typeof CONDITION_VALUES)[number];
 
 export const DISPOSITION_VALUES = ['front', 'back', 'internal', 'lateral'] as const;
 export type DispositionValue = (typeof DISPOSITION_VALUES)[number];
+/** Los datos que algún portal exige para publicar (#268): el panel los marca "(obligatorio)". */
+export const PORTAL_REQUIRED_FIELD_VALUES = [
+  'price',
+  'location',
+  'coordinates',
+  'description',
+  'surfaceTotalM2',
+  'surfaceCoveredM2',
+  'rooms',
+  'bedrooms',
+  'bathrooms',
+] as const;
+export type PortalRequiredFieldValue = (typeof PORTAL_REQUIRED_FIELD_VALUES)[number];
+/** Cochera cubierta, descubierta o sin cochera (#268). */
+export const PARKING_KIND_VALUES = ['covered', 'uncovered', 'none'] as const;
+export type ParkingKindValue = (typeof PARKING_KIND_VALUES)[number];
 
 export const CUSTOM_ATTRIBUTE_KIND_VALUES = ['text', 'number', 'boolean', 'select'] as const;
 export type CustomAttributeKindValue = (typeof CUSTOM_ATTRIBUTE_KIND_VALUES)[number];
@@ -145,6 +161,7 @@ export const UpdatePropertyCharacteristicsInputSchema = z.object({
   bathrooms: OptionalCount,
   toilets: OptionalCount,
   parkingSpaces: OptionalCount,
+  parkingKind: z.enum(PARKING_KIND_VALUES).optional(),
   ageYears: OptionalCount,
   orientation: z.enum(ORIENTATION_VALUES).optional(),
   condition: z.enum(CONDITION_VALUES).optional(),
@@ -154,6 +171,7 @@ export const UpdatePropertyCharacteristicsInputSchema = z.object({
   surfaceTotalM2: OptionalMeters,
   surfaceCoveredM2: OptionalMeters,
   surfaceSemiCoveredM2: OptionalMeters,
+  surfaceUncoveredM2: OptionalMeters,
   surfaceLandM2: OptionalMeters,
   frontM: OptionalMeters,
   depthM: OptionalMeters,
@@ -391,6 +409,7 @@ export interface PanelPropertyDetail {
     readonly bathrooms: number | undefined;
     readonly toilets: number | undefined;
     readonly parkingSpaces: number | undefined;
+    readonly parkingKind: ParkingKindValue | undefined;
     readonly ageYears: number | undefined;
     readonly orientation: OrientationValue | undefined;
     readonly condition: ConditionValue | undefined;
@@ -400,6 +419,7 @@ export interface PanelPropertyDetail {
     readonly surfaceTotalM2: number | undefined;
     readonly surfaceCoveredM2: number | undefined;
     readonly surfaceSemiCoveredM2: number | undefined;
+    readonly surfaceUncoveredM2: number | undefined;
     readonly surfaceLandM2: number | undefined;
     readonly frontM: number | undefined;
     readonly depthM: number | undefined;

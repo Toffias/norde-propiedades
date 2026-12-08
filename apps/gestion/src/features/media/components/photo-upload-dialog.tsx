@@ -1,6 +1,7 @@
 'use client';
 
 import { Button } from '@norde/ui/components/button';
+import { Checkbox } from '@norde/ui/components/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -44,6 +45,7 @@ export function PhotoUploadDialog({
   title = 'Agregar fotos',
   hint,
   progress,
+  watermark,
   onFiles,
 }: {
   readonly open: boolean;
@@ -53,6 +55,8 @@ export function PhotoUploadDialog({
   readonly hint: string;
   /** Las fotos elegidas desde que se abrió el modal. */
   readonly progress: readonly PhotoUploadProgress[];
+  /** "Agregar marca de agua" (#268): vale para las fotos que se elijan a partir de ahí. */
+  readonly watermark?: { readonly checked: boolean; readonly onChange: (checked: boolean) => void };
   readonly onFiles: (files: readonly File[]) => void;
 }) {
   const uploading = progress.some((item) => item.state === 'pending');
@@ -82,6 +86,24 @@ export function PhotoUploadDialog({
           hint={hint}
           onFiles={onFiles}
         />
+        {watermark !== undefined && (
+          <label className="flex items-start gap-2 text-sm">
+            <Checkbox
+              checked={watermark.checked}
+              onCheckedChange={(checked) => {
+                watermark.onChange(checked === true);
+              }}
+              className="mt-0.5"
+            />
+            <span>
+              Agregar marca de agua
+              <span className="block text-xs text-muted-foreground">
+                El logo de Mi empresa → Marca de agua, en las fotos de la web, los portales y los
+                PDF. La original se guarda sin el logo.
+              </span>
+            </span>
+          </label>
+        )}
         {progress.length > 0 && (
           <ul className="flex max-h-56 flex-col gap-1.5 overflow-y-auto text-sm" aria-live="polite">
             {progress.map((item) => (

@@ -36,8 +36,8 @@ export type UploadMediaError =
 
 /**
  * Sube una foto a la galería de una propiedad o un emprendimiento: la original va al storage tal
- * cual y queda "procesando" hasta que el job genera la miniatura, la versión web y la copia con
- * marca de agua. La primera foto es la portada. Si el registro falla, se borra lo subido.
+ * cual y queda "procesando" hasta que el job genera la miniatura, la versión web y, si se eligió
+ * "Agregar marca de agua", la copia con el logo. La primera foto es la portada. Si el registro falla, se borra lo subido.
  */
 export class UploadMedia {
   constructor(
@@ -56,7 +56,7 @@ export class UploadMedia {
     if (!canEditMedia(actor)) return err({ type: 'Forbidden' });
     const parsed = UploadMediaInputSchema.safeParse(input);
     if (!parsed.success) return err(invalidInput(parsed.error));
-    const { contentType, bytes } = parsed.data;
+    const { contentType, bytes, watermark } = parsed.data;
     const valid = MediaItem.validateUpload({ contentType, sizeBytes: bytes.byteLength });
     if (valid.isErr()) return err(valid.error);
     const owner = toMediaOwner(parsed.data.owner);
@@ -97,6 +97,7 @@ export class UploadMedia {
             position: await tx.media.nextPosition(active.value),
             isCover: !gallery.some((item) => item.isCover),
             uploadedBy: actor.id,
+            watermark,
             now: this.deps.clock.now(),
           });
           if (uploaded.isErr()) return err(uploaded.error);

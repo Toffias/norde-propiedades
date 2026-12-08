@@ -105,6 +105,19 @@ describe('UploadMedia', () => {
     });
   });
 
+  it('keeps whether the photo takes the watermark, and records it in the history', async () => {
+    const { upload, uow } = setup();
+    const marked = unwrap(await upload.execute({ owner: OWNER, ...PHOTO }, EDITOR));
+    const plain = unwrap(
+      await upload.execute({ owner: OWNER, ...PHOTO, watermark: false }, EDITOR),
+    );
+    expect(uow.media.rows.get(marked.mediaId)?.watermark).toBe(true);
+    expect(uow.media.rows.get(plain.mediaId)?.watermark).toBe(false);
+    expect(uow.audit.entries[1]?.changes).toMatchObject({
+      [`media.${plain.mediaId}.watermark`]: { before: null, after: false },
+    });
+  });
+
   it('makes only the first photo the cover', async () => {
     const { upload, uow } = setup();
     unwrap(await upload.execute({ owner: OWNER, ...PHOTO }, EDITOR));
@@ -169,6 +182,24 @@ describe('GenerateMediaVariants', () => {
     expect(key).toBeDefined();
     expect(storage.objects.get(key ?? '')?.bytes).toEqual(new Uint8Array([2, 0xff]));
     expect(storage.immutable.has(key ?? '')).toBe(true);
+  });
+
+  it('skips the watermarked copy of a photo uploaded without the watermark', async () => {
+    const { upload, variants, uow, storage } = setup();
+    await storage.put({
+      key: 'settings/watermark',
+      contentType: 'image/png',
+      bytes: new Uint8Array([7]),
+    });
+    const watermark = unwrap(
+      Watermark.create({ ...Watermark.DEFAULTS, enabled: true, logoKey: 'settings/watermark' }),
+    );
+    const { mediaId } = unwrap(
+      await upload.execute({ owner: OWNER, ...PHOTO, watermark: false }, EDITOR),
+    );
+    expect(unwrap(await variants(watermark).execute({ mediaId }, JOBS))).toBe('ready');
+    expect(uow.media.rows.get(mediaId)?.variants.web).toBeDefined();
+    expect(uow.media.rows.get(mediaId)?.variants.watermarked).toBeUndefined();
   });
 
   it('marks the photo as failed and rethrows when the watermark logo cannot be read', async () => {

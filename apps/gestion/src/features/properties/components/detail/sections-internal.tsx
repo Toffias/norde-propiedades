@@ -92,12 +92,15 @@ export function InternalSection({
   sourceAppraisal,
   canEdit,
   canChangeProducer,
+  showExtras,
 }: {
   readonly detail: PanelPropertyDetail;
   /** La tasación que se convirtió en esta propiedad, si el usuario la puede ver. */
   readonly sourceAppraisal: SourceAppraisal | undefined;
   readonly canEdit: boolean;
   readonly canChangeProducer: boolean;
+  /** Tasadores, mantenimiento y llaves: ocultos mientras Norde no los use (#268). */
+  readonly showExtras: boolean;
 }) {
   const { internal } = detail;
   return (
@@ -111,13 +114,17 @@ export function InternalSection({
             items={[
               { label: 'Código de referencia', value: detail.code },
               { label: 'Captador (productor)', value: name(detail.producer) },
-              {
-                label: 'Tasadores',
-                value:
-                  internal.appraisers.length === 0
-                    ? EMPTY_VALUE
-                    : internal.appraisers.map((user) => name(user)).join(', '),
-              },
+              ...(showExtras
+                ? [
+                    {
+                      label: 'Tasadores',
+                      value:
+                        internal.appraisers.length === 0
+                          ? EMPTY_VALUE
+                          : internal.appraisers.map((user) => name(user)).join(', '),
+                    },
+                  ]
+                : []),
               ...(sourceAppraisal === undefined
                 ? []
                 : [
@@ -126,8 +133,12 @@ export function InternalSection({
                       value: <SourceAppraisalFact appraisal={sourceAppraisal} />,
                     },
                   ]),
-              { label: 'Mantenimiento', value: name(internal.maintenance) },
-              { label: 'Ubicación de las llaves', value: text(internal.keysLocation) },
+              ...(showExtras
+                ? [
+                    { label: 'Mantenimiento', value: name(internal.maintenance) },
+                    { label: 'Ubicación de las llaves', value: text(internal.keysLocation) },
+                  ]
+                : []),
               { label: 'Propietarios', value: <OwnerLinks owners={detail.owners} /> },
               {
                 label: 'Creada por',
@@ -144,7 +155,12 @@ export function InternalSection({
         </div>
       }
       form={(controls) => (
-        <InternalForms detail={detail} controls={controls} canChangeProducer={canChangeProducer} />
+        <InternalForms
+          detail={detail}
+          controls={controls}
+          canChangeProducer={canChangeProducer}
+          showExtras={showExtras}
+        />
       )}
     />
   );
@@ -154,10 +170,12 @@ function InternalForms({
   detail,
   controls,
   canChangeProducer,
+  showExtras,
 }: {
   readonly detail: PanelPropertyDetail;
   readonly controls: InlineFormControls;
   readonly canChangeProducer: boolean;
+  readonly showExtras: boolean;
 }) {
   // Los formularios comparten el guardado: esto marca cuál lo disparó, para su spinner.
   const [saving, setSaving] = useState<string | undefined>();
@@ -174,7 +192,7 @@ function InternalForms({
       <CodeForm detail={detail} controls={keyed('code')} />
       {canChangeProducer && <ProducerForm detail={detail} controls={keyed('producer')} />}
       {canChangeProducer && <OwnersForm detail={detail} controls={controls} keyed={keyed} />}
-      <InternalInfoForm detail={detail} controls={controls} />
+      <InternalInfoForm detail={detail} controls={controls} showExtras={showExtras} />
     </div>
   );
 }
@@ -372,9 +390,12 @@ function OwnersForm({
 function InternalInfoForm({
   detail,
   controls,
+  showExtras,
 }: {
   readonly detail: PanelPropertyDetail;
   readonly controls: InlineFormControls;
+  /** Ocultos, los tasadores, el mantenimiento y las llaves se guardan como estaban. */
+  readonly showExtras: boolean;
 }) {
   const { internal } = detail;
   const form = useForm<UpdatePropertyInternalInfoInput>({
@@ -407,44 +428,50 @@ function InternalInfoForm({
           );
         })}
       >
-        <div className="flex flex-col gap-1.5">
-          <Label>Tasadores</Label>
-          <PagedMultiSelect
-            value={appraisers}
-            onChange={(next) => {
-              setAppraisers([...next]);
-            }}
-            loadPage={loadUserOptions}
-            placeholder="Elegí los tasadores"
-            searchPlaceholder="Buscar usuario"
+        {showExtras && (
+          <div className="flex flex-col gap-1.5">
+            <Label>Tasadores</Label>
+            <PagedMultiSelect
+              value={appraisers}
+              onChange={(next) => {
+                setAppraisers([...next]);
+              }}
+              loadPage={loadUserOptions}
+              placeholder="Elegí los tasadores"
+              searchPlaceholder="Buscar usuario"
+            />
+          </div>
+        )}
+        {showExtras && (
+          <FormField
+            control={form.control}
+            name="maintenanceUserId"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Usuario de mantenimiento</FormLabel>
+                <FormControl>
+                  <EntityPicker
+                    value={field.value}
+                    initial={
+                      internal.maintenance === undefined
+                        ? undefined
+                        : { value: internal.maintenance.id, label: name(internal.maintenance) }
+                    }
+                    onChange={field.onChange}
+                    loadPage={loadUserOptions}
+                    placeholder="Sin usuario de mantenimiento"
+                    searchPlaceholder="Buscar usuario"
+                    clearLabel="Quitar el usuario de mantenimiento"
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
           />
-        </div>
-        <FormField
-          control={form.control}
-          name="maintenanceUserId"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Usuario de mantenimiento</FormLabel>
-              <FormControl>
-                <EntityPicker
-                  value={field.value}
-                  initial={
-                    internal.maintenance === undefined
-                      ? undefined
-                      : { value: internal.maintenance.id, label: name(internal.maintenance) }
-                  }
-                  onChange={field.onChange}
-                  loadPage={loadUserOptions}
-                  placeholder="Sin usuario de mantenimiento"
-                  searchPlaceholder="Buscar usuario"
-                  clearLabel="Quitar el usuario de mantenimiento"
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <TextField control={form.control} name="keysLocation" label="Ubicación de las llaves" />
+        )}
+        {showExtras && (
+          <TextField control={form.control} name="keysLocation" label="Ubicación de las llaves" />
+        )}
         <TextareaField control={form.control} name="legalInfo" label="Información legal" rows={3} />
         <TextareaField
           control={form.control}

@@ -168,7 +168,7 @@ export function readTokkoValues(
   const warnings: RowProblem[] = [];
   let valid = validateCharacteristics({ ...EMPTY_CHARACTERISTICS, ...characteristics });
   // Tokko redondea: la total puede quedar unos centímetros debajo de la cubierta más la
-  // semicubierta. Se importa sin la total, con un aviso.
+  // semicubierta. Se descarta la de Tokko (queda la suma de las partes), con un aviso.
   if (valid.isErr() && valid.error.type === 'CoveredExceedsTotal') {
     valid = validateCharacteristics({
       ...EMPTY_CHARACTERISTICS,

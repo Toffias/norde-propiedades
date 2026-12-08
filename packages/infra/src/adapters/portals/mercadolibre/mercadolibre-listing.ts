@@ -50,7 +50,7 @@ type NumericField =
   'surfaceTotal' | 'surfaceCovered' | 'rooms' | 'bedrooms' | 'bathrooms' | 'parkingSpaces';
 
 /** Lo que MercadoLibre exige por tipo. Las cocheras vacías se mandan como 0 (decisión de Norde). */
-const REQUIRED: Readonly<Record<ListingPropertyKind, readonly NumericField[]>> = {
+export const REQUIRED: Readonly<Record<ListingPropertyKind, readonly NumericField[]>> = {
   apartment: ['surfaceTotal', 'surfaceCovered', 'rooms', 'bedrooms', 'bathrooms', 'parkingSpaces'],
   ph: ['surfaceTotal', 'surfaceCovered', 'rooms', 'bedrooms', 'bathrooms', 'parkingSpaces'],
   house: ['surfaceTotal', 'surfaceCovered', 'bedrooms', 'bathrooms', 'parkingSpaces'],

@@ -1,7 +1,9 @@
 import { listingSource } from '@norde/core/portals/testing';
+import { PROPERTY_KINDS, portalRequiredFields } from '@norde/core/properties';
 import { describe, expect, it } from 'vitest';
 
 import {
+  REQUIRED,
   categoryOf,
   listingAttributes,
   listingPrice,
@@ -199,5 +201,28 @@ describe('seller contact', () => {
       country_code2: '54',
       phone2: '91166000000',
     });
+  });
+});
+
+describe('REQUIRED', () => {
+  // El panel marca "(obligatorio)" lo que exigen los portales (#268): tiene que coincidir.
+  const PANEL_FIELD = {
+    surfaceTotal: 'surfaceTotalM2',
+    surfaceCovered: 'surfaceCoveredM2',
+    rooms: 'rooms',
+    bedrooms: 'bedrooms',
+    bathrooms: 'bathrooms',
+  } as const;
+
+  it('is what the panel marks as required for each type (parking spaces go as 0)', () => {
+    for (const kind of PROPERTY_KINDS) {
+      const panel = portalRequiredFields(kind);
+      const expected = REQUIRED[kind].flatMap((field) =>
+        field === 'parkingSpaces' ? [] : [PANEL_FIELD[field]],
+      );
+      expect(
+        panel.filter((field) => field.startsWith('surface') || field.endsWith('rooms')),
+      ).toEqual(expected);
+    }
   });
 });

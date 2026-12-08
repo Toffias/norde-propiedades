@@ -20,7 +20,7 @@ import {
 } from '@norde/ui/components/select';
 import { Switch } from '@norde/ui/components/switch';
 import { Textarea } from '@norde/ui/components/textarea';
-import type { ComponentProps, SyntheticEvent } from 'react';
+import type { ComponentProps, ReactNode, SyntheticEvent } from 'react';
 import type { Control, FieldPath, FieldValues } from 'react-hook-form';
 
 // Campos de los formularios del panel, ligados a react-hook-form. Los valores vacíos viajan como
@@ -29,7 +29,8 @@ import type { Control, FieldPath, FieldValues } from 'react-hook-form';
 interface FieldProps<T extends FieldValues> {
   readonly control: Control<T>;
   readonly name: FieldPath<T>;
-  readonly label: string;
+  /** Texto, o texto con una marca como "(obligatorio)". */
+  readonly label: ReactNode;
   readonly description?: string;
 }
 

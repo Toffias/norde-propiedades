@@ -34,12 +34,16 @@ const flag = (name: TokkoFlag): TokkoTagMatch => ({ kind: 'flag', flag: name });
 /**
  * El nombre del tag en Tokko (normalizado) → lo que es en Norde. Se busca por nombre y no por el
  * ID de Tokko: los tags propios de cada inmobiliaria tienen IDs distintos. Las claves de Norde son
- * las del catálogo inicial (migración 0009).
+ * las del catálogo inicial (migración 0009) y las que sumó el feedback de #268 (migración 0073).
  */
 const TAGS: Readonly<Record<string, TokkoTagMatch>> = {
   // Servicios
   'agua corriente': feature('service-agua-corriente'),
-  'agua potable': feature('service-agua-corriente'),
+  'agua potable': feature('service-agua-potable'),
+  'energia trifasica': feature('service-energia-trifasica'),
+  trifasica: feature('service-energia-trifasica'),
+  'losa radiante': feature('service-losa-radiante'),
+  'calefaccion por losa radiante': feature('service-losa-radiante'),
   cloaca: feature('service-cloacas'),
   cloacas: feature('service-cloacas'),
   'gas natural': feature('service-gas-natural'),
@@ -77,8 +81,8 @@ const TAGS: Readonly<Record<string, TokkoTagMatch>> = {
   // Adicionales
   pileta: feature('amenity-pileta'),
   piscina: feature('amenity-pileta'),
-  'pileta descubierta': feature('amenity-pileta'),
-  'pileta cubierta': feature('amenity-pileta'),
+  'pileta descubierta': feature('amenity-pileta-descubierta'),
+  'pileta cubierta': feature('amenity-pileta-cubierta'),
   'pileta comunitaria': feature('amenity-pileta'),
   parrilla: feature('amenity-parrilla'),
   sum: feature('amenity-sum'),
@@ -100,8 +104,32 @@ const TAGS: Readonly<Record<string, TokkoTagMatch>> = {
   'aire acondicionado individual': feature('amenity-aire-acondicionado'),
   'aire acondicionado central': feature('amenity-aire-acondicionado'),
   calefaccion: feature('amenity-calefaccion'),
-  'calefaccion por gas': feature('amenity-calefaccion'),
-  'calefaccion por aire': feature('amenity-calefaccion'),
+  'calefaccion por gas': feature('amenity-calefaccion-por-gas'),
+  'calefaccion por aire': feature('amenity-calefaccion-por-aire'),
+  'calefaccion frio/calor': feature('amenity-calefaccion-frio-calor'),
+  'frio/calor': feature('amenity-calefaccion-frio-calor'),
+  caldera: feature('amenity-caldera'),
+  'caldera central': feature('amenity-caldera-central'),
+  alarma: feature('amenity-alarma'),
+  chimenea: feature('amenity-chimenea'),
+  hogar: feature('amenity-chimenea'),
+  lavarropas: feature('amenity-lavarropas'),
+  lavavajillas: feature('amenity-lavavajillas'),
+  secarropas: feature('amenity-secarropas'),
+  heladera: feature('amenity-heladera'),
+  'termotanque individual': feature('amenity-termotanque-individual'),
+  'riego automatico': feature('amenity-riego-automatico'),
+  'barrio privado': feature('amenity-barrio-privado'),
+  'barrio cerrado': feature('amenity-barrio-privado'),
+  'parrilla techada': feature('amenity-parrilla-techada'),
+  'zona de parrillas': feature('amenity-zona-de-parrillas'),
+  'portones electricos': feature('amenity-portones-electricos'),
+  luminoso: feature('amenity-luminoso'),
+  'una planta': feature('amenity-una-planta'),
+  'al rio': feature('amenity-al-rio'),
+  'armarios empotrados': feature('amenity-armarios-empotrados'),
+  'apto discapacitados': feature('amenity-accesibilidad-para-movilidad-reducida'),
+  'cochera fija': feature('amenity-cochera-fija'),
   'apto mascotas': feature('amenity-apto-mascotas'),
   'permite mascotas': feature('amenity-apto-mascotas'),
   // Atributos de sí o no de la ficha

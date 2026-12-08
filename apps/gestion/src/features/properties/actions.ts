@@ -10,6 +10,7 @@ import {
   PropertyMapQuerySchema,
   RequestPropertyListDocumentInputSchema,
   SaveFavoriteSearchInputSchema,
+  SuggestPropertyAddressInputSchema,
   type BulkEditPropertiesInput,
   type BulkEditResult,
   type CreatePropertyInput,
@@ -23,6 +24,8 @@ import {
   type PropertyMapResult,
   type RequestPropertyListDocumentInput,
   type SaveFavoriteSearchInput,
+  type PropertyAddressSuggestion,
+  type SuggestPropertyAddressInput,
 } from '@norde/core/properties/contracts';
 import type { ComboboxPage } from '@norde/ui/components/paged-combobox';
 import { revalidatePath } from 'next/cache';
@@ -74,6 +77,21 @@ export async function createPropertyAction(input: CreatePropertyInput): Promise<
     code: result.value.code,
     geocoding: result.value.geocoding,
   };
+}
+
+/**
+ * Mientras se carga el alta: sugiere la dirección para publicar, las coordenadas y la ubicación a
+ * partir de la calle y la altura.
+ */
+export async function suggestPropertyAddressAction(
+  input: SuggestPropertyAddressInput,
+): Promise<ActionResult & { readonly suggestion?: PropertyAddressSuggestion }> {
+  const { actor } = await requireSession();
+  const parsed = SuggestPropertyAddressInputSchema.safeParse(input);
+  if (!parsed.success) return actionFailed(INVALID);
+  const result = await getContainer().properties.suggestPropertyAddress.execute(parsed.data, actor);
+  if (result.isErr()) return actionFailed(messageForError(result.error, PROPERTY_ERROR_MESSAGES));
+  return { ...ACTION_OK, suggestion: result.value };
 }
 
 export async function deletePropertyAction(input: PropertyIdInput): Promise<ActionResult> {

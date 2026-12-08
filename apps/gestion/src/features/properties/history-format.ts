@@ -7,6 +7,7 @@ import {
   DISPOSITION_LABELS,
   HISTORY_FIELD_LABELS,
   ORIENTATION_LABELS,
+  PARKING_KIND_LABELS,
 } from './detail-labels';
 import { MEDIA_KIND_LABELS } from '../media/labels';
 import { LISTING_STATUS_LABELS } from '../portals/labels';
@@ -43,6 +44,7 @@ const VALUE_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> =
   orientation: ORIENTATION_LABELS,
   condition: CONDITION_LABELS,
   disposition: DISPOSITION_LABELS,
+  parkingKind: PARKING_KIND_LABELS,
   kind: MEDIA_KIND_LABELS,
   reservationStatus: RESERVATION_STATUS_LABELS,
   reservationOperation: OPERATION_NAMES,

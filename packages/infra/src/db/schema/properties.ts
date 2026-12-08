@@ -176,6 +176,8 @@ export const properties = coreSchema.table(
     bathrooms: integer('bathrooms'),
     toilets: integer('toilets'),
     parkingSpaces: integer('parking_spaces'),
+    /** `covered` / `uncovered` / `none` (#268). */
+    parkingKind: text('parking_kind'),
     ageYears: integer('age_years'),
     orientation: text('orientation'),
     condition: text('condition'),
@@ -183,6 +185,11 @@ export const properties = coreSchema.table(
     surfaceTotalM2: numeric('surface_total_m2', { precision: 10, scale: 2, mode: 'number' }),
     surfaceCoveredM2: numeric('surface_covered_m2', { precision: 10, scale: 2, mode: 'number' }),
     surfaceSemiCoveredM2: numeric('surface_semi_covered_m2', {
+      precision: 10,
+      scale: 2,
+      mode: 'number',
+    }),
+    surfaceUncoveredM2: numeric('surface_uncovered_m2', {
       precision: 10,
       scale: 2,
       mode: 'number',
@@ -604,6 +611,8 @@ export const mediaItems = coreSchema.table(
     isCover: boolean('is_cover').notNull().default(false),
     showOnWeb: boolean('show_on_web').notNull().default(true),
     includeInPdf: boolean('include_in_pdf').notNull().default(true),
+    /** Lleva la marca de agua de Mi empresa en sus variantes (#268). Las anteriores, sí. */
+    watermark: boolean('watermark').notNull().default(true),
     /** Grados: 0, 90, 180, 270. */
     rotation: smallint('rotation').notNull().default(0),
     description: text('description'),

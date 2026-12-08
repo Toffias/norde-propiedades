@@ -4,12 +4,14 @@ import {
   CONDITION_VALUES,
   DISPOSITION_VALUES,
   ORIENTATION_VALUES,
+  PARKING_KIND_VALUES,
   UpdatePropertyCharacteristicsInputSchema,
   UpdatePropertyDealInputSchema,
   UpdatePropertyFeaturesInputSchema,
   type FeatureKindValue,
   type FeatureRow,
   type PanelPropertyDetail,
+  type PortalRequiredFieldValue,
   type PropertyAttributeValue,
   type UpdatePropertyCharacteristicsInput,
   type UpdatePropertyDealInput,
@@ -27,9 +29,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@norde/ui/components/select';
-import { HandshakeIcon, ListChecksIcon, RulerIcon, SlidersHorizontalIcon } from 'lucide-react';
-import { useId, useState, type SyntheticEvent } from 'react';
-import { useForm, type FieldPath } from 'react-hook-form';
+import {
+  HandshakeIcon,
+  ListChecksIcon,
+  Loader2Icon,
+  RulerIcon,
+  SearchIcon,
+  SlidersHorizontalIcon,
+} from 'lucide-react';
+import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react';
+import { useForm, useWatch, type FieldPath } from 'react-hook-form';
 
 import { EMPTY_VALUE, formatMoney } from '../../../../lib/format';
 import { contractResolver } from '../../../../lib/form';
@@ -39,7 +48,13 @@ import {
   updatePropertyDealAction,
   updatePropertyFeaturesAction,
 } from '../../detail-actions';
-import { CONDITION_LABELS, DISPOSITION_LABELS, ORIENTATION_LABELS } from '../../detail-labels';
+import { searchFeatureIdsAction } from '../../catalog-actions';
+import {
+  CONDITION_LABELS,
+  DISPOSITION_LABELS,
+  ORIENTATION_LABELS,
+  PARKING_KIND_LABELS,
+} from '../../detail-labels';
 import { ATTRIBUTE_LABELS, FEATURE_KIND_LABELS } from '../../labels';
 import {
   AmountField,
@@ -55,6 +70,7 @@ import {
   InlineSection,
   type InlineFormControls,
 } from '../../../shared/components/inline-section';
+import { RequiredLabel, usePortalRequiredConfirm } from '../portal-required';
 import { centsToAmount } from './sections-listing';
 
 const numberFormat = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
@@ -88,22 +104,47 @@ const COUNT_FIELDS = [
   'ageYears',
 ] as const satisfies readonly CharacteristicsKey[];
 const SURFACE_FIELDS = [
-  'surfaceTotalM2',
   'surfaceCoveredM2',
   'surfaceSemiCoveredM2',
+  'surfaceUncoveredM2',
+  'surfaceTotalM2',
   'surfaceLandM2',
   'frontM',
   'depthM',
 ] as const satisfies readonly CharacteristicsKey[];
 
+/** La superficie descubierta (#268) no es un atributo configurable: va con la cubierta. */
+type SurfaceField = (typeof SURFACE_FIELDS)[number];
+type VisibleSurface = Exclude<SurfaceField, 'surfaceUncoveredM2'>;
+const visibilityOf = (key: SurfaceField): VisibleSurface =>
+  key === 'surfaceUncoveredM2' ? 'surfaceCoveredM2' : key;
+
+const SURFACE_LABELS: Readonly<Record<SurfaceField, string>> = {
+  ...ATTRIBUTE_LABELS,
+  surfaceUncoveredM2: 'Superficie descubierta',
+};
+
+/** El valor de un campo numérico del formulario: un número o nada. */
+function meters(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+/** "Cubierta + semicubierta + descubierta", en centésimos (los metros van con dos decimales). */
+function surfaceSum(parts: readonly (number | undefined)[]): number | undefined {
+  if (parts.every((part) => part === undefined)) return undefined;
+  return parts.reduce<number>((sum, part) => sum + Math.round((part ?? 0) * 100), 0) / 100;
+}
+
 export function CharacteristicsSection({
   detail,
   canEdit,
   visible,
+  portalRequired,
 }: {
   readonly detail: PanelPropertyDetail;
   readonly canEdit: boolean;
   readonly visible: readonly PropertyAttributeValue[];
+  readonly portalRequired: readonly PortalRequiredFieldValue[];
 }) {
   const c = detail.characteristics;
   const facts = [
@@ -111,8 +152,16 @@ export function CharacteristicsSection({
       label: ATTRIBUTE_LABELS[key],
       value: count(c[key], key === 'ageYears' ? ' años' : ''),
     })),
-    ...SURFACE_FIELDS.filter((key) => shown(visible, key)).map((key) => ({
-      label: ATTRIBUTE_LABELS[key],
+    ...(shown(visible, 'parkingSpaces')
+      ? [
+          {
+            label: 'Cochera',
+            value: c.parkingKind ? PARKING_KIND_LABELS[c.parkingKind] : EMPTY_VALUE,
+          },
+        ]
+      : []),
+    ...SURFACE_FIELDS.filter((key) => shown(visible, visibilityOf(key))).map((key) => ({
+      label: SURFACE_LABELS[key],
       value: count(c[key], key === 'frontM' || key === 'depthM' ? ' m' : ' m²'),
     })),
     ...(shown(visible, 'orientation')
@@ -146,49 +195,126 @@ export function CharacteristicsSection({
       canEdit={canEdit}
       view={<Facts items={facts} columns={3} />}
       form={(controls) => (
-        <CharacteristicsForm detail={detail} visible={visible} controls={controls} />
+        <CharacteristicsForm
+          detail={detail}
+          visible={visible}
+          controls={controls}
+          portalRequired={portalRequired}
+        />
       )}
     />
   );
 }
 
+/** Los campos de características que algún portal exige (#268). */
+const REQUIRED_CHARACTERISTICS = [
+  'surfaceTotalM2',
+  'surfaceCoveredM2',
+  'rooms',
+  'bedrooms',
+  'bathrooms',
+] as const satisfies readonly (PortalRequiredFieldValue & CharacteristicsKey)[];
+
 function CharacteristicsForm({
   detail,
   visible,
   controls,
+  portalRequired,
 }: {
   readonly detail: PanelPropertyDetail;
   readonly visible: readonly PropertyAttributeValue[];
   readonly controls: InlineFormControls;
+  readonly portalRequired: readonly PortalRequiredFieldValue[];
 }) {
+  const required = usePortalRequiredConfirm();
+  const isRequired = (field: string) => portalRequired.some((wanted) => wanted === field);
   const c = detail.characteristics;
   const form = useForm<UpdatePropertyCharacteristicsInput>({
     resolver: contractResolver(UpdatePropertyCharacteristicsInputSchema),
     defaultValues: { propertyId: detail.id, ...c },
   });
-  const field = (key: (typeof COUNT_FIELDS)[number] | (typeof SURFACE_FIELDS)[number]) =>
-    shown(visible, key) && (
+  const [covered, semiCovered, uncovered, parkingKind] = useWatch({
+    control: form.control,
+    name: ['surfaceCoveredM2', 'surfaceSemiCoveredM2', 'surfaceUncoveredM2', 'parkingKind'],
+  });
+  // La total se calcula sola al cambiar cubierta, semicubierta o descubierta (#268); se puede
+  // corregir a mano después. Al abrir el formulario se respeta la que estaba cargada.
+  const sum = surfaceSum([meters(covered), meters(semiCovered), meters(uncovered)]);
+  const opened = useRef(true);
+  useEffect(() => {
+    if (opened.current) {
+      opened.current = false;
+      return;
+    }
+    if (sum !== undefined) form.setValue('surfaceTotalM2', sum, { shouldDirty: true });
+  }, [sum, form]);
+  // Sin cochera, no hay cantidad que cargar.
+  useEffect(() => {
+    if (parkingKind === 'none') form.setValue('parkingSpaces', 0, { shouldDirty: true });
+  }, [parkingKind, form]);
+
+  const numberField = (
+    field: (typeof COUNT_FIELDS)[number] | SurfaceField,
+    attribute: PropertyAttributeValue,
+    label: string,
+  ) =>
+    shown(visible, attribute) && (
       <NumberField
-        key={key}
+        key={field}
         control={form.control}
-        name={key satisfies FieldPath<UpdatePropertyCharacteristicsInput>}
-        label={ATTRIBUTE_LABELS[key]}
-        step={COUNT_FIELDS.some((count) => count === key) ? '1' : '0.01'}
+        name={field satisfies FieldPath<UpdatePropertyCharacteristicsInput>}
+        label={<RequiredLabel required={isRequired(field)}>{label}</RequiredLabel>}
+        step={COUNT_FIELDS.some((count) => count === field) ? '1' : '0.01'}
+        {...(field === 'surfaceTotalM2'
+          ? { description: 'Se calcula sola: cubierta + semicubierta + descubierta.' }
+          : {})}
       />
     );
+  const countField = (field: (typeof COUNT_FIELDS)[number]) =>
+    field === 'parkingSpaces'
+      ? parkingKind !== 'none' && numberField(field, field, 'Cantidad de cocheras')
+      : numberField(field, field, ATTRIBUTE_LABELS[field]);
+  const surfaceField = (field: SurfaceField) =>
+    numberField(field, visibilityOf(field), SURFACE_LABELS[field]);
+
   return (
     <Form {...form}>
       <form
         className="flex flex-col gap-4"
         onSubmit={submitWith(form, (values) => {
-          controls.save(
-            () => updatePropertyCharacteristicsAction(values),
-            'Características guardadas.',
+          // Lo exigido que no se muestra para este tipo no se reclama.
+          const missing = REQUIRED_CHARACTERISTICS.filter(
+            (field) =>
+              isRequired(field) &&
+              shown(visible, field) &&
+              meters(values[field]) === undefined &&
+              // La total se completa sola con las partes.
+              !(field === 'surfaceTotalM2' && sum !== undefined),
           );
+          required.guard(missing, () => {
+            controls.save(
+              () => updatePropertyCharacteristicsAction(values),
+              'Características guardadas.',
+            );
+          });
         })}
       >
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">{COUNT_FIELDS.map(field)}</div>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">{SURFACE_FIELDS.map(field)}</div>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+          {shown(visible, 'parkingSpaces') && (
+            <SelectField
+              control={form.control}
+              name="parkingKind"
+              label="Cochera"
+              options={PARKING_KIND_VALUES}
+              labels={PARKING_KIND_LABELS}
+              empty="Sin dato"
+            />
+          )}
+          {COUNT_FIELDS.map(countField)}
+        </div>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+          {SURFACE_FIELDS.map(surfaceField)}
+        </div>
         <div className="grid gap-4 sm:grid-cols-3">
           {shown(visible, 'orientation') && (
             <SelectField
@@ -231,6 +357,7 @@ function CharacteristicsForm({
         </div>
         <InlineFormActions controls={controls} />
       </form>
+      {required.dialog}
     </Form>
   );
 }
@@ -425,6 +552,17 @@ function FeaturesForm({
     defaultValues: { propertyId: detail.id, featureIds: detail.features.map((f) => f.id) },
   });
   const hidden = detail.features.filter((feature) => !catalog.some((row) => row.id === feature.id));
+  const search = useFeatureSearch();
+  const groups = kinds.map((kind) => ({
+    kind,
+    options: [
+      ...catalog.filter((row) => row.kind === kind),
+      ...hidden.filter((feature) => feature.kind === kind),
+    ]
+      // Lo que busca la base: lo que no coincide se oculta, pero queda marcado si lo estaba.
+      .filter((row) => search.matches === undefined || search.matches.has(row.id))
+      .map((row) => ({ value: row.id, label: row.name })),
+  }));
   return (
     <Form {...form}>
       <form
@@ -433,18 +571,41 @@ function FeaturesForm({
           controls.save(() => updatePropertyFeaturesAction(values), 'Catálogo guardado.');
         })}
       >
-        {kinds.map((kind) => (
-          <ChecklistField
-            key={kind}
-            control={form.control}
-            name="featureIds"
-            label={FEATURE_KIND_LABELS[kind]}
-            options={[
-              ...catalog.filter((row) => row.kind === kind),
-              ...hidden.filter((feature) => feature.kind === kind),
-            ].map((row) => ({ value: row.id, label: row.name }))}
+        <div className="relative">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            type="search"
+            aria-label="Buscar servicios, ambientes y adicionales"
+            placeholder="Buscar, por ejemplo pileta"
+            className="pl-8"
+            value={search.text}
+            onChange={(event) => {
+              search.setText(event.target.value);
+            }}
+            onKeyDown={(event) => {
+              // Enter busca; no guarda el formulario.
+              if (event.key === 'Enter') event.preventDefault();
+            }}
           />
-        ))}
+          {search.loading && (
+            <Loader2Icon className="absolute top-1/2 right-2.5 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />
+          )}
+        </div>
+        {groups.every((group) => group.options.length === 0) && (
+          <p className="text-sm text-muted-foreground">Nada coincide con la búsqueda.</p>
+        )}
+        {groups.map(
+          ({ kind, options }) =>
+            options.length > 0 && (
+              <ChecklistField
+                key={kind}
+                control={form.control}
+                name="featureIds"
+                label={FEATURE_KIND_LABELS[kind]}
+                options={options}
+              />
+            ),
+        )}
         {truncated && (
           <p className="text-xs text-muted-foreground">
             Se muestran los primeros 100 ítems de cada tipo del catálogo de Mi empresa.
@@ -454,6 +615,45 @@ function FeaturesForm({
       </form>
     </Form>
   );
+}
+
+/** Cuánto se espera después de la última tecla para buscar en el catálogo. */
+const FEATURE_SEARCH_DELAY_MS = 300;
+
+/**
+ * El buscador de la tarjeta de servicios, ambientes y adicionales: el texto y los IDs que coinciden
+ * (`undefined` sin búsqueda). La búsqueda la hace la base, como en todo selector con buscador.
+ */
+function useFeatureSearch() {
+  const [text, setText] = useState('');
+  // La última respuesta, con el texto que la pidió: lo demás se deriva de ella.
+  const [answer, setAnswer] = useState<{
+    readonly query: string;
+    readonly ids: ReadonlySet<string> | undefined;
+  }>({ query: '', ids: undefined });
+  const query = text.trim();
+  useEffect(() => {
+    if (query === '') return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      searchFeatureIdsAction(query)
+        .then((result) => {
+          // Si la búsqueda falla, se muestra todo: el formulario sigue sirviendo.
+          const ids = result.ok && result.ids !== undefined ? new Set(result.ids) : undefined;
+          if (!cancelled) setAnswer({ query, ids });
+        })
+        .catch(() => {
+          if (!cancelled) setAnswer({ query, ids: undefined });
+        });
+    }, FEATURE_SEARCH_DELAY_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [query]);
+  const matches = query === '' ? undefined : answer.ids;
+  const loading = query !== '' && answer.query !== query;
+  return { text, setText, matches, loading };
 }
 
 // ---------- Atributos personalizados ----------

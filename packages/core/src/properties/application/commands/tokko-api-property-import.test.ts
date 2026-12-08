@@ -557,7 +557,7 @@ describe('Tokko API properties import', () => {
           { name: 'Sauna' },
           { name: 'Apto profesional' },
           { name: 'Escritura inmediata' },
-          { name: 'Luminoso' },
+          { name: 'Comedor diario' },
           { name: 'Termo eléctrico' },
         ],
       }),
@@ -587,7 +587,7 @@ describe('Tokko API properties import', () => {
       acceptsSwap: false,
     });
     expect(created?.internal.internalComments).toContain(
-      'Otros atributos de Tokko: Luminoso, Termo eléctrico',
+      'Otros atributos de Tokko: Comedor diario, Termo eléctrico',
     );
     expect(
       ctx.uow.audit.entries.find((e) => e.action === 'property.imported')?.changes,
@@ -661,7 +661,7 @@ describe('Tokko API properties import', () => {
     const ctx = setup([
       apiProperty({
         orientation: 'Norte',
-        tags: [{ name: 'Balcón' }, { name: 'Luminoso' }],
+        tags: [{ name: 'Balcón' }, { name: 'Comedor diario' }],
       }),
     ]);
     await runImport(ctx);

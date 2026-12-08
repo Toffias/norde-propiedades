@@ -106,6 +106,13 @@ export {
 export { Coordinates, type InvalidCoordinatesError } from './domain/coordinates';
 export { propertySlug, suggestPortalTitle, suggestPublishAddress } from './domain/listing-text';
 export {
+  PORTAL_REQUIRED_FIELDS,
+  portalRequiredFields,
+  portalRequiredFieldsByKind,
+  portalRequiredFieldsForType,
+  type PortalRequiredField,
+} from './domain/portal-requirements';
+export {
   Location,
   LOCATION_KINDS,
   LOCATION_KIND_LABELS,
@@ -202,10 +209,25 @@ export type {
 } from './application/ports/panel-property-list-query';
 export type { PropertyCatalogQuery } from './application/ports/property-catalog-query';
 export type {
+  GeocodedAddress,
   Geocoder,
   GeocodingFailedError,
   GeocodingRequest,
 } from './application/ports/geocoder';
+export type { GeocodedPlace } from './domain/geocoded-place';
+export type {
+  DescriptionWriterFailedError,
+  DescriptionWriterUnavailableError,
+  PropertyDescriptionWriter,
+} from './application/ports/description-writer';
+export {
+  DESCRIPTION_LENGTHS,
+  DESCRIPTION_STYLES,
+  DESCRIPTION_WORDS,
+  type DescriptionLength,
+  type DescriptionPrompt,
+  type DescriptionStyle,
+} from './domain/description-draft';
 export type { ExportFile, PropertyExportWriter } from './application/ports/property-export-writer';
 export type { PropertyExportDetailsQuery } from './application/ports/property-export-details-query';
 export type * from './application/catalog-support';
@@ -241,6 +263,14 @@ export {
   type ComparePropertiesError,
 } from './application/queries/compare-properties';
 export { SearchLocations, type SearchLocationsError } from './application/queries/search-locations';
+export {
+  SuggestPropertyAddress,
+  type SuggestPropertyAddressError,
+} from './application/queries/suggest-property-address';
+export {
+  DraftPropertyDescription,
+  type DraftPropertyDescriptionError,
+} from './application/queries/draft-property-description';
 export { ListFeatures, type ListFeaturesError } from './application/queries/list-features';
 export { ListTagGroups, type ListTagGroupsError } from './application/queries/list-tag-groups';
 export { SearchTags, type SearchTagsError } from './application/queries/search-tags';
@@ -295,6 +325,8 @@ export {
   CONDITIONS,
   CUSTOM_ATTRIBUTE_KINDS,
   DISPOSITIONS,
+  PARKING_KINDS,
+  sumSurfaces,
   ORIENTATIONS,
   type Condition,
   type CoveredExceedsTotalError,

@@ -9,6 +9,7 @@ import {
   UpdatePropertyOperationsInputSchema,
   type Operation,
   type PanelPropertyDetail,
+  type PortalRequiredFieldValue,
   type PanelPropertyDetailOperation,
   type UpdatePropertyDescriptionInput,
   type UpdatePropertyLocationInput,
@@ -63,6 +64,8 @@ import {
 import { Facts, InlineFormActions, InlineSection } from '../../../shared/components/inline-section';
 import { RichText } from '../../../shared/components/rich-text';
 import { RichTextField } from '../../../shared/components/rich-text-editor';
+import { RequiredLabel, descriptionIsEnough, usePortalRequiredConfirm } from '../portal-required';
+import { AiDescriptionButton } from './ai-description-button';
 import { LocationMapView } from './location-map-view';
 
 /** Centavos → lo que se escribe en el formulario ("120000", "1500,50"). */
@@ -109,9 +112,11 @@ function MissingCoordinates() {
 export function LocationSection({
   detail,
   canEdit,
+  portalRequired,
 }: {
   readonly detail: PanelPropertyDetail;
   readonly canEdit: boolean;
+  readonly portalRequired: readonly PortalRequiredFieldValue[];
 }) {
   const { address } = detail;
   const place = detail.locationPath.map((level) => level.name).join(' › ');
@@ -154,7 +159,9 @@ export function LocationSection({
           ]}
         />
       }
-      form={(controls) => <LocationForm detail={detail} controls={controls} />}
+      form={(controls) => (
+        <LocationForm detail={detail} controls={controls} portalRequired={portalRequired} />
+      )}
     />
   );
 }
@@ -171,10 +178,14 @@ const GEOCODING_MESSAGES = {
 function LocationForm({
   detail,
   controls,
+  portalRequired,
 }: {
   readonly detail: PanelPropertyDetail;
   readonly controls: Parameters<Parameters<typeof InlineSection>[0]['form']>[0];
+  readonly portalRequired: readonly PortalRequiredFieldValue[];
 }) {
+  const required = usePortalRequiredConfirm();
+  const coordinatesRequired = portalRequired.includes('coordinates');
   const { address } = detail;
   const location = detail.locationPath.at(-1);
   const form = useForm<UpdatePropertyLocationInput>({
@@ -201,15 +212,20 @@ function LocationForm({
       <form
         className="flex flex-col gap-4"
         onSubmit={submitWith(form, (values) => {
-          controls.save(async () => {
-            const result = await updatePropertyLocationAction(values);
-            const geocoding =
-              result.ok && result.geocoding !== undefined
-                ? GEOCODING_MESSAGES[result.geocoding]
-                : undefined;
-            if (geocoding !== undefined) toast.info(geocoding);
-            return result;
-          }, 'Ubicación guardada.');
+          // Sin coordenadas, el guardado las busca con la dirección: se avisa igual por si no aparece.
+          const missing =
+            coordinatesRequired && values.latitude === undefined ? (['coordinates'] as const) : [];
+          required.guard(missing, () => {
+            controls.save(async () => {
+              const result = await updatePropertyLocationAction(values);
+              const geocoding =
+                result.ok && result.geocoding !== undefined
+                  ? GEOCODING_MESSAGES[result.geocoding]
+                  : undefined;
+              if (geocoding !== undefined) toast.info(geocoding);
+              return result;
+            }, 'Ubicación guardada.');
+          });
         })}
       >
         <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
@@ -259,13 +275,24 @@ function LocationForm({
           description="Vacía: se sugiere a partir de la calle y la altura."
         />
         <div className="grid gap-4 sm:grid-cols-2">
-          <TextField control={form.control} name="latitude" label="Latitud" inputMode="decimal" />
-          <TextField control={form.control} name="longitude" label="Longitud" inputMode="decimal" />
+          <TextField
+            control={form.control}
+            name="latitude"
+            label={<RequiredLabel required={coordinatesRequired}>Latitud</RequiredLabel>}
+            inputMode="decimal"
+          />
+          <TextField
+            control={form.control}
+            name="longitude"
+            label={<RequiredLabel required={coordinatesRequired}>Longitud</RequiredLabel>}
+            inputMode="decimal"
+          />
         </div>
         <p className="text-xs text-muted-foreground">
           Sin coordenadas, si cambia la dirección se ubica de nuevo en el mapa.
         </p>
         <InlineFormActions controls={controls} />
+        {required.dialog}
       </form>
     </Form>
   );
@@ -282,9 +309,14 @@ const OPERATION_ICONS: Readonly<Record<Operation, LucideIcon>> = {
 export function OperationsSection({
   detail,
   canEdit,
+  showCommission,
+  portalRequired,
 }: {
   readonly detail: PanelPropertyDetail;
   readonly canEdit: boolean;
+  /** La comisión está oculta mientras Norde no la use (#268); la cargada se conserva. */
+  readonly showCommission: boolean;
+  readonly portalRequired: readonly PortalRequiredFieldValue[];
 }) {
   // La operación que se eligió agregar desde la vista: el formulario la abre ya sumada.
   const [adding, setAdding] = useState<Operation | undefined>();
@@ -310,7 +342,11 @@ export function OperationsSection({
           )}
         >
           {detail.operations.map((operation) => (
-            <OperationTile key={operation.operation} operation={operation} />
+            <OperationTile
+              key={operation.operation}
+              operation={operation}
+              showCommission={showCommission}
+            />
           ))}
           {missing.length > 0 && (
             <AddOperationsTile
@@ -324,7 +360,14 @@ export function OperationsSection({
         </div>
       )}
       form={(controls) => (
-        <OperationsForm detail={detail} adding={adding} onClose={setAdding} controls={controls} />
+        <OperationsForm
+          detail={detail}
+          adding={adding}
+          onClose={setAdding}
+          controls={controls}
+          showCommission={showCommission}
+          priceRequired={portalRequired.includes('price')}
+        />
       )}
     />
   );
@@ -335,7 +378,13 @@ function money(cents: bigint, currency: PanelPropertyDetailOperation['currency']
 }
 
 /** Una operación: el precio grande y, abajo, el precio por m² y la comisión estimada. */
-function OperationTile({ operation }: { readonly operation: PanelPropertyDetailOperation }) {
+function OperationTile({
+  operation,
+  showCommission,
+}: {
+  readonly operation: PanelPropertyDetailOperation;
+  readonly showCommission: boolean;
+}) {
   const Icon = OPERATION_ICONS[operation.operation];
   return (
     <div className="flex flex-col gap-1.5 rounded-xl border border-border bg-muted/30 px-4 py-2.5">
@@ -367,18 +416,20 @@ function OperationTile({ operation }: { readonly operation: PanelPropertyDetailO
               : money(operation.pricePerM2Cents, operation.currency)}
           </dd>
         </div>
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <dt className="text-xs text-muted-foreground">
-            Comisión
-            {operation.commissionPct !== undefined &&
-              ` ${operation.commissionPct.toLocaleString('es-AR')} %`}
-          </dt>
-          <dd className="truncate text-sm font-medium tabular-nums">
-            {operation.estimatedCommissionCents === undefined
-              ? EMPTY_VALUE
-              : `≈ ${money(operation.estimatedCommissionCents, operation.currency)}`}
-          </dd>
-        </div>
+        {showCommission && (
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <dt className="text-xs text-muted-foreground">
+              Comisión
+              {operation.commissionPct !== undefined &&
+                ` ${operation.commissionPct.toLocaleString('es-AR')} %`}
+            </dt>
+            <dd className="truncate text-sm font-medium tabular-nums">
+              {operation.estimatedCommissionCents === undefined
+                ? EMPTY_VALUE
+                : `≈ ${money(operation.estimatedCommissionCents, operation.currency)}`}
+            </dd>
+          </div>
+        )}
       </dl>
     </div>
   );
@@ -430,14 +481,20 @@ function OperationsForm({
   adding,
   onClose,
   controls,
+  showCommission,
+  priceRequired,
 }: {
   readonly detail: PanelPropertyDetail;
+  readonly showCommission: boolean;
+  /** Los portales no publican sin precio ni con "precio a consultar" (#268). */
+  readonly priceRequired: boolean;
   /** La operación que se eligió agregar desde la vista, ya sumada al formulario. */
   readonly adding: Operation | undefined;
   /** Al cerrar el formulario (guardar o cancelar), se olvida la operación elegida. */
   readonly onClose: (adding: undefined) => void;
   readonly controls: Parameters<Parameters<typeof InlineSection>[0]['form']>[0];
 }) {
+  const required = usePortalRequiredConfirm();
   const form = useForm<UpdatePropertyOperationsInput>({
     resolver: contractResolver(UpdatePropertyOperationsInputSchema),
     defaultValues: {
@@ -475,7 +532,12 @@ function OperationsForm({
       <form
         className="flex flex-col gap-4"
         onSubmit={submitWith(form, (values) => {
-          controls.save(() => updatePropertyOperationsAction(values), 'Operaciones guardadas.');
+          const unpriced = values.operations.some(
+            (operation) => operation.price === undefined || operation.priceOnRequest === true,
+          );
+          required.guard(priceRequired && unpriced ? ['price'] : [], () => {
+            controls.save(() => updatePropertyOperationsAction(values), 'Operaciones guardadas.');
+          });
         })}
       >
         {operations.fields.map((field, index) => (
@@ -514,16 +576,18 @@ function OperationsForm({
               <AmountField
                 control={form.control}
                 name={`operations.${index}.price`}
-                label="Precio"
+                label={<RequiredLabel required={priceRequired}>Precio</RequiredLabel>}
                 prefix={CURRENCY_SYMBOL[watched[index]?.currency ?? 'USD']}
                 description="Vacío: sin precio cargado."
               />
-              <TextField
-                control={form.control}
-                name={`operations.${index}.commissionPct`}
-                label="Comisión (%)"
-                inputMode="decimal"
-              />
+              {showCommission && (
+                <TextField
+                  control={form.control}
+                  name={`operations.${index}.commissionPct`}
+                  label="Comisión (%)"
+                  inputMode="decimal"
+                />
+              )}
             </div>
             <SwitchField
               control={form.control}
@@ -552,6 +616,7 @@ function OperationsForm({
           </Button>
         )}
         <InlineFormActions controls={controls} />
+        {required.dialog}
       </form>
     </Form>
   );
@@ -562,9 +627,14 @@ function OperationsForm({
 export function DescriptionSection({
   detail,
   canEdit,
+  portalRequired,
+  aiDescription,
 }: {
   readonly detail: PanelPropertyDetail;
   readonly canEdit: boolean;
+  readonly portalRequired: readonly PortalRequiredFieldValue[];
+  /** Ofrece "Completar con IA" (hay clave de OpenAI). */
+  readonly aiDescription: boolean;
 }) {
   return (
     <InlineSection
@@ -584,7 +654,14 @@ export function DescriptionSection({
           </div>
         </div>
       }
-      form={(controls) => <DescriptionForm detail={detail} controls={controls} />}
+      form={(controls) => (
+        <DescriptionForm
+          detail={detail}
+          controls={controls}
+          descriptionRequired={portalRequired.includes('description')}
+          aiDescription={aiDescription}
+        />
+      )}
     />
   );
 }
@@ -592,10 +669,17 @@ export function DescriptionSection({
 function DescriptionForm({
   detail,
   controls,
+  descriptionRequired,
+  aiDescription,
 }: {
   readonly detail: PanelPropertyDetail;
   readonly controls: Parameters<Parameters<typeof InlineSection>[0]['form']>[0];
+  readonly descriptionRequired: boolean;
+  readonly aiDescription: boolean;
 }) {
+  const required = usePortalRequiredConfirm();
+  // El editor no sigue cambios de afuera: con un borrador nuevo se vuelve a montar.
+  const [draftVersion, setDraftVersion] = useState(0);
   const form = useForm<UpdatePropertyDescriptionInput>({
     resolver: contractResolver(UpdatePropertyDescriptionInputSchema),
     defaultValues: {
@@ -604,12 +688,16 @@ function DescriptionForm({
       description: detail.description,
     },
   });
+  const currentDescription = useWatch({ control: form.control, name: 'description' }) ?? '';
   return (
     <Form {...form}>
       <form
         className="flex flex-col gap-4"
         onSubmit={submitWith(form, (values) => {
-          controls.save(() => updatePropertyDescriptionAction(values), 'Descripción guardada.');
+          const short = descriptionRequired && !descriptionIsEnough(values.description ?? '');
+          required.guard(short ? ['description'] : [], () => {
+            controls.save(() => updatePropertyDescriptionAction(values), 'Descripción guardada.');
+          });
         })}
       >
         <TextField
@@ -619,13 +707,28 @@ function DescriptionForm({
           maxLength={120}
           description="Vacío: se sugiere a partir del tipo, la operación y el barrio."
         />
+        {aiDescription && (
+          <div className="-mb-2 flex justify-end">
+            <AiDescriptionButton
+              propertyId={detail.id}
+              replaces={currentDescription !== ''}
+              onDraft={(html) => {
+                form.setValue('description', html, { shouldDirty: true });
+                setDraftVersion((version) => version + 1);
+              }}
+            />
+          </div>
+        )}
         <RichTextField
+          key={draftVersion}
           control={form.control}
           name="description"
-          label="Descripción"
+          label={<RequiredLabel required={descriptionRequired}>Descripción</RequiredLabel>}
+          ariaLabel="Descripción"
           description={`Hasta ${MAX_DESCRIPTION_LENGTH.toLocaleString('es-AR')} caracteres, con el formato.`}
         />
         <InlineFormActions controls={controls} />
+        {required.dialog}
       </form>
     </Form>
   );

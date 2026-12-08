@@ -165,6 +165,7 @@ export function mediaAuditState(item: MediaItem): AuditState {
     isCover: s.isCover,
     showOnWeb: s.showOnWeb,
     includeInPdf: s.includeInPdf,
+    watermark: s.watermark,
     rotation: s.rotation,
     description: s.description,
     externalUrl: s.externalUrl,

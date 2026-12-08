@@ -1,5 +1,6 @@
 import { accessScope, canActOn, OWNERSHIP_RULES } from '@norde/core/identity';
 import { canSeePortals } from '@norde/core/portals';
+import { portalRequiredFieldsForType } from '@norde/core/properties';
 import {
   ListAttachmentsQuerySchema,
   ListPropertyHistoryQuerySchema,
@@ -20,7 +21,12 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
-import { companyFeatures, tours360Enabled } from '../../../../config/env';
+import {
+  companyFeatures,
+  propertyInternalExtrasEnabled,
+  aiDescriptionEnabled,
+  tours360Enabled,
+} from '../../../../config/env';
 import { getContainer } from '../../../../container';
 import { AttachmentsGrid } from '../../../../features/media/components/attachments-grid';
 import { DetailSections } from '../../../../features/properties/components/detail/detail-sections';
@@ -195,7 +201,8 @@ async function renderTab(
         properties.getPropertyConfiguration.execute(actor),
         ...(['service', 'room', 'amenity'] as const).map((kind) =>
           properties.listFeatures.execute(
-            { kind, state: 'active', pageSize: FEATURES_PAGE, sort: 'position' },
+            // En orden alfabético (#268).
+            { kind, state: 'active', pageSize: FEATURES_PAGE, sort: 'name' },
             actor,
           ),
         ),
@@ -214,6 +221,9 @@ async function renderTab(
             (page) => page.isOk() && page.value.total > page.value.items.length,
           )}
           showCustomAttributes={companyFeatures().customAttributes}
+          showInternalExtras={propertyInternalExtrasEnabled()}
+          portalRequired={portalRequiredFieldsForType(detail.propertyType)}
+          aiDescription={aiDescriptionEnabled()}
         />
       );
     }
@@ -226,6 +236,7 @@ async function renderTab(
           items={gallery.value.items}
           canEdit={permissions.edit}
           tours360={tours360Enabled()}
+          watermark={companyFeatures().watermark}
         />
       );
     }

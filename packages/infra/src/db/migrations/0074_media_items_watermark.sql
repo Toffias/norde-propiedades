@@ -1,0 +1,1 @@
+ALTER TABLE "core"."media_items" ADD COLUMN "watermark" boolean DEFAULT true NOT NULL;

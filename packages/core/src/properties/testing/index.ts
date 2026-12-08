@@ -40,7 +40,11 @@ import type {
   DevelopmentListItem,
   DevelopmentListQuery,
 } from '../application/ports/development-list-query';
-import type { GeocodingFailedError, Geocoder } from '../application/ports/geocoder';
+import type {
+  GeocodedAddress,
+  GeocodingFailedError,
+  Geocoder,
+} from '../application/ports/geocoder';
 import type {
   DownloadedPhoto,
   TokkoApiDevelopment,
@@ -189,6 +193,12 @@ import type {
   OwnerReportRenderer,
 } from '../application/ports/property-documents';
 import type { PropertyDetailLookups } from '../application/ports/property-detail-lookups';
+import type {
+  DescriptionWriterFailedError,
+  DescriptionWriterUnavailableError,
+  PropertyDescriptionWriter,
+} from '../application/ports/description-writer';
+import type { DescriptionPrompt } from '../domain/description-draft';
 import {
   PropertyDocument,
   type PropertyDocumentId,
@@ -1271,14 +1281,30 @@ export class FakeGeocoder implements Geocoder {
   readonly requests: Parameters<Geocoder['locate']>[0][] = [];
 
   constructor(
-    private readonly answer: Result<
-      { readonly latitude: number; readonly longitude: number } | undefined,
-      GeocodingFailedError
-    > = ok(undefined),
+    private readonly answer: Result<GeocodedAddress | undefined, GeocodingFailedError> = ok(
+      undefined,
+    ),
   ) {}
 
   locate(request: Parameters<Geocoder['locate']>[0]) {
     this.requests.push(request);
+    return Promise.resolve(this.answer);
+  }
+}
+
+/** Contesta siempre lo mismo y guarda los pedidos que recibió. */
+export class FakeDescriptionWriter implements PropertyDescriptionWriter {
+  readonly prompts: DescriptionPrompt[] = [];
+
+  constructor(
+    private readonly answer: Result<
+      string,
+      DescriptionWriterFailedError | DescriptionWriterUnavailableError
+    > = ok('Un departamento luminoso.\n\nCerca de todo.'),
+  ) {}
+
+  write(prompt: DescriptionPrompt) {
+    this.prompts.push(prompt);
     return Promise.resolve(this.answer);
   }
 }

@@ -1,7 +1,7 @@
 import type { ReplyPlan } from '@norde/core/conversations';
 
 /** Los avisos del plan del core, más el de agente no disponible (breaker abierto o tope de gasto). */
-type Notice = Extract<ReplyPlan, { action: 'notice' }>['notice'] | 'agent_unavailable';
+export type Notice = Extract<ReplyPlan, { action: 'notice' }>['notice'] | 'agent_unavailable';
 
 export const NOTICE_TEXT: Readonly<Record<Notice, string>> = {
   agent_unavailable:
@@ -16,8 +16,11 @@ export const NOTICE_TEXT: Readonly<Record<Notice, string>> = {
 /** Con más avisos que esto en memoria, se descartan los que ya salieron del período. */
 const PRUNE_ABOVE = 1000;
 
-/** Los avisos se mandan como máximo una vez por período por contacto (cada uno se cobra). */
-export class NoticeThrottle {
+/**
+ * Los avisos se mandan como máximo una vez por período por contacto (cada uno se cobra). También
+ * limita otras sugerencias por contacto, como la de mandar todo en un solo mensaje.
+ */
+export class NoticeThrottle<K extends string = Notice> {
   readonly #lastSent = new Map<string, number>();
 
   constructor(
@@ -25,7 +28,7 @@ export class NoticeThrottle {
     private readonly now: () => number = () => Date.now(),
   ) {}
 
-  allow(notice: Notice, contact: string): boolean {
+  allow(notice: K, contact: string): boolean {
     const key = `${notice}:${contact}`;
     const now = this.now();
     // Sin purga, cada contacto que alguna vez recibió un aviso quedaría en memoria para siempre.

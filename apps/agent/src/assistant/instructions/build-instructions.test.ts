@@ -127,4 +127,13 @@ describe('buildInstructions', () => {
       'Propiedades que ya vio',
     );
   });
+
+  it('asks to suggest a single message only when the request came split', () => {
+    const split = buildInstructions(createTurnContext({ ...base, splitMessages: 3 }), contact);
+    const single = buildInstructions(createTurnContext(base), contact);
+
+    expect(split).toContain('te contó esto en 3 mensajes separados');
+    expect(split).toContain('te cuente todo en un mismo mensaje');
+    expect(single).not.toContain('mensajes separados');
+  });
 });

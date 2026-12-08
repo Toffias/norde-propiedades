@@ -200,6 +200,7 @@ function setup(
     breaker: new FailureBreaker(options.breakerThreshold ?? 5, 10 * 60_000),
     memoryResetAfterHours: 24,
     notices: new NoticeThrottle(HOUR),
+    singleMessageTips: new NoticeThrottle(24 * HOUR, () => clock.now().getTime()),
     now: () => clock.now(),
     logger: pino({ level: 'info' }, { write: (line: string) => logs.push(line) }),
   });
@@ -838,6 +839,33 @@ describe('WhatsAppTurnHandler', () => {
 
     expect(ctx.conversations.messages.inbound).toHaveLength(55);
     expect(ctx.messenger.sent.map((s) => s.message)).toEqual([{ type: 'text', text: '¡Hola!' }]);
+  });
+
+  it('suggests a single message when the request comes split, once per day per contact', async () => {
+    const ctx = setup();
+    const tipped = () =>
+      (ctx.model.lastCall?.request.systemInstructions ?? '').includes('mensajes separados');
+    ctx.model.enqueue(
+      [reply('¡Hola! ¿Qué estás buscando?')],
+      [reply('¿En qué zona?')],
+      [reply('Busco opciones en Palermo.')],
+      [reply('¿Algo más?')],
+    );
+
+    await ctx.handler.handle([ctx.inbound('hola')]);
+    expect(tipped()).toBe(false);
+
+    await ctx.handler.handle([ctx.inbound('busco depto'), ctx.inbound('para alquilar')]);
+    expect(tipped()).toBe(true);
+    expect(ctx.model.lastCall?.request.systemInstructions).toContain('en 2 mensajes separados');
+
+    ctx.clock.advance(HOUR);
+    await ctx.handler.handle([ctx.inbound('en palermo'), ctx.inbound('hasta 900 mil')]);
+    expect(tipped()).toBe(false);
+
+    ctx.clock.advance(24 * HOUR);
+    await ctx.handler.handle([ctx.inbound('hola de nuevo'), ctx.inbound('busco casa')]);
+    expect(tipped()).toBe(true);
   });
 
   it('stays silent while a person handles the conversation', async () => {

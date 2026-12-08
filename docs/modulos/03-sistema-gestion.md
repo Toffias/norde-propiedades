@@ -631,6 +631,18 @@ Norde trabaja las oportunidades con un circuito corto (ADR 0059): el administrad
 - **Campana**: la primera vez del día (hora de Buenos Aires) que se abre el panel con avisos sin leer, la campana se abre sola en Avisos. Lo recuerda el navegador.
 - **Despliegue** (migración `0071`): los estados de fábrica que no se renombraron pasan a Pendiente contactar, Visita agendada y No interesado; se agrega Interesado; los plazos de fábrica se cargan; las oportunidades que ya estaban vencidas quedan marcadas sin avisar.
 
+### 3.3.12 Pantalla Búsquedas (Comercial)
+
+En el menú **Comercial → Búsquedas** (`/busquedas`) el asesor cruza lo que buscan sus contactos con la cartera y les manda propiedades. Se ve con permiso para ver contactos (propios, de la sucursal o todos) **y** propiedades.
+
+- **Filtros** (arriba, en la URL): los criterios de una búsqueda guardada: operación, tipos, ubicaciones, moneda con precio desde/hasta y ambientes (la última opción es "4 o más").
+- **Contactos** (grilla de la izquierda): los que el asesor puede ver con al menos una búsqueda guardada **compatible**: misma operación, algún tipo en común, alguna zona en común (una zona cubre sus ancestros y lo que tiene adentro: filtrar por Palermo trae a quien busca en CABA o en Palermo Soho), un rango de precio que se superpone en la misma moneda y un mínimo de ambientes que el filtro alcanza. Lo que la búsqueda no define no la descarta. Quedan afuera las búsquedas borradas o dadas de baja y los contactos en la papelera. Una fila por contacto con su búsqueda más reciente que coincide ("+N" si coinciden más) y **Último envío**: la fecha del último envío de propiedades que recibió por cualquier vía (esta pantalla, su ficha o el resumen automático); "Nunca" si no recibió. Se ordena por contacto, búsqueda o último envío (ascendente, los que nunca recibieron primero).
+- **Propiedades** (grilla de la derecha): las **disponibles** que cumplen los mismos filtros, como en el buscador de propiedades.
+- **Selección**: se eligen contactos y propiedades con las casillas; la elección se mantiene al cambiar de página o de filtros. Con al menos uno de cada lado se habilitan los envíos (con permiso para editar contactos). Hasta 20 propiedades por envío.
+- **Enviar por email**: modal con las propiedades, una respuesta rápida opcional, asunto y mensaje. "Abrir mi correo" abre el correo de la computadora (`mailto:`) con los contactos en **copia oculta** y el cuerpo: el mensaje, cada propiedad con su título y el link a su ficha en la web, y la firma del asesor. El correo lo manda el asesor; el panel no manda nada. Como va a varios, las variables del contacto de la respuesta rápida quedan vacías. Hasta 50 contactos; quedan afuera los que no tienen email, los que el asesor no puede editar y los propietarios cuyos datos no puede ver.
+- **Enviar por WhatsApp**: modal con las propiedades, respuesta rápida y mensaje, y un botón "Abrir WhatsApp" por contacto (el navegador no deja abrir varios chats de un clic). Cada uno es un envío como el de la ficha (§3.3.10): link `/e/<token>` que vence, con las variables completas para ese contacto.
+- Los dos registran **un envío por contacto** (actividad, oportunidad abierta, destacadas e historial `client.listings_sent`), así se actualiza Último envío. En el envío por email el link del envío no viaja (el correo lleva las fichas de la web): sus aperturas y "me gusta" no se registran.
+
 ### 3.4 Cruce de búsquedas con stock (seguimientos automáticos, #106)
 
 Da soporte a las "Oportunidades por mail" del módulo 2. Se construye en dos etapas: (1) el cruce y el permiso, (2) el resumen diario por email y la baja del cliente.

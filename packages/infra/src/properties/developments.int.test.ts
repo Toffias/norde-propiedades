@@ -532,6 +532,43 @@ describe('DrizzleDevelopmentListQuery', () => {
     });
   });
 
+  it('gives the detail the same cover as the list, or nothing without photos', async () => {
+    const lookups = new DrizzlePropertyDetailLookups(db);
+    const development = await aDevelopment('EMP9997');
+    await repository.save(development, PRODUCER);
+    expect(await lookups.developmentCover(development.id)).toBeUndefined();
+
+    const [first, cover] = [ids.next(), ids.next()];
+    const photo = (id: string, position: number, isCover = false) => ({
+      id,
+      developmentId: development.id,
+      kind: 'photo',
+      storageKey: `developments/${development.id}/${id}.jpg`,
+      url: `developments/${development.id}/${id}.jpg`,
+      position,
+      isCover,
+      uploadedBy: PRODUCER,
+      createdAt: NOW,
+      updatedAt: NOW,
+      createdBy: PRODUCER,
+      updatedBy: PRODUCER,
+    });
+    await db.insert(mediaItems).values([photo(first, 0), photo(cover, 1)]);
+    expect(await lookups.developmentCover(development.id)).toEqual({
+      mediaId: first,
+      hasThumbnail: false,
+    });
+
+    await db
+      .update(mediaItems)
+      .set({ isCover: true, variants: { thumbnail: 'thumb.jpg' } })
+      .where(sql`${mediaItems.id} = ${cover}`);
+    expect(await lookups.developmentCover(development.id)).toEqual({
+      mediaId: cover,
+      hasThumbnail: true,
+    });
+  });
+
   it('resolves every filter and sort with an index', async () => {
     const tag = await aTag('Pozo');
     await seedDevelopments(tag);

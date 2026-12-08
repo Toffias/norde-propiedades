@@ -51,7 +51,7 @@ export class GetDevelopmentDetail {
     const s = loaded.development.toSnapshot();
 
     const { lookups } = this.deps;
-    const [locationPath, features, tags, contactName, names] = await Promise.all([
+    const [locationPath, features, tags, contactName, names, cover] = await Promise.all([
       s.locationId === undefined ? [] : lookups.locationPath(s.locationId),
       lookups.features(s.featureIds),
       lookups.tags(s.tagIds),
@@ -64,6 +64,7 @@ export class GetDevelopmentDetail {
           ...s.chances.map((c) => c.userId),
         ]),
       ]),
+      lookups.developmentCover(s.id),
     ]);
 
     return ok({
@@ -106,6 +107,7 @@ export class GetDevelopmentDetail {
       branchId: s.branchId,
       unitCount: loaded.unitCount,
       availableUnitCount: loaded.availableUnitCount,
+      cover: cover && { mediaId: cover.mediaId, hasThumbnail: cover.hasThumbnail },
       createdAt: s.createdAt,
       updatedAt: s.updatedAt,
       deletedAt: s.deletedAt,

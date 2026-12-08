@@ -253,7 +253,7 @@ El agente de WhatsApp hace lo mismo que el MVP, sobre la arquitectura del proyec
 - **`@norde/agent-kit`**: el runner del MVP sobre el OpenAI Agents SDK (ADR 0009).
 - **`apps/agent`**:
   - Instrucciones del MVP adaptadas a Norde, con un bloque por canal.
-  - Las tools `search_properties`, `get_property` y `register_client`. Los botones y la foto salen de la respuesta estructurada del agente (`CustomerReplySchema`).
+  - Las tools `search_properties`, `get_property`, `search_locations` y `register_client`. `search_locations` busca la zona del cliente en el catálogo de ubicaciones, para que `register_client` deje su búsqueda guardada en el contacto con la ubicación correcta (módulo 3, §3.3.10). Los botones y la foto salen de la respuesta estructurada del agente (`CustomerReplySchema`).
   - Canal WhatsApp completo: firma, debounce, cola por contacto, límites, breaker y un mensaje por turno.
   - Canal web chat (F5, ADR 0037): `POST /chat/messages` firmado por `apps/web`, cola por sesión, los mismos límites y breaker, y la respuesta en la misma petición. El widget vive en `apps/web`.
     - Antes del primer mensaje, el widget muestra un consejo discreto (contar en un solo mensaje qué busca, la operación, la zona y el presupuesto) y tres ejemplos ("Quiero comprar", "Quiero alquilar", "Quiero tasar"), con zonas del oeste de CABA y GBA. Tocar un ejemplo carga un mensaje completo en el campo para que el visitante lo adapte; no se envía solo (#265).

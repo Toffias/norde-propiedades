@@ -7,6 +7,7 @@ import type { CustomerTurnContext } from '../turn-context';
 import { UnexpectedToolError, type AssistantToolDeps } from './tool-deps';
 
 const NOTE_MAX = 2000;
+const MAX_LOCATION_IDS = 10;
 
 const Parameters = z.object({
   type: z
@@ -37,9 +38,21 @@ const Parameters = z.object({
     .nullable()
     .describe('Resumen para el asesor: qué busca, presupuesto, disponibilidad, lo relevante'),
   noMatchingStock: z.boolean().describe('true si buscaste y Norde no tiene hoy nada que le sirva'),
+  locationIds: z
+    .array(z.string().max(64))
+    .max(MAX_LOCATION_IDS)
+    .nullable()
+    .describe(
+      'Ids que devolvió search_locations de las zonas donde busca (las que coinciden con lo que dijo). null si no dijo zona o no la encontraste',
+    ),
 });
 
 const PropertyIdSchema = z.uuid();
+
+/** Solo ids con forma de UUID: el core descarta los que no existen en el catálogo. */
+function locationIdsOf(locationIds: readonly string[] | null): string[] {
+  return (locationIds ?? []).filter((id) => PropertyIdSchema.safeParse(id).success);
+}
 
 /**
  * Un id que no salió de las tools (un slug, "la 2") no frena el registro: se registra sin
@@ -88,6 +101,7 @@ export function registerClientTool(deps: AssistantToolDeps) {
               intent: args.intent,
               propertyId: property.propertyId,
               search: context.lastSearch,
+              searchLocationIds: locationIdsOf(args.locationIds),
               note: property.note,
               noMatchingStock: args.noMatchingStock,
             },

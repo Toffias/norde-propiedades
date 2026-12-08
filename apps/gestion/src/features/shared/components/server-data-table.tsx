@@ -20,7 +20,12 @@ import {
   type ReactNode,
 } from 'react';
 
-import { sortParam, withListParams, type ListParamChanges } from '../../../lib/list-params';
+import {
+  prefixedParam,
+  sortParam,
+  withListParams,
+  type ListParamChanges,
+} from '../../../lib/list-params';
 
 interface ListNavigation {
   /** Navega a la misma ruta con los params cambiados (vuelve a la página 1 si no es la página). */
@@ -41,8 +46,12 @@ export function useListNavigation(): ListNavigation {
   return navigation;
 }
 
-/** Cambia los query params de la ruta actual sin recargar la página entera. */
-function useUrlNavigation(): ListNavigation {
+/**
+ * Cambia los query params de la ruta actual sin recargar la página entera. Con `paramPrefix`, los
+ * params de la grilla (y los de sus filtros) llevan el prefijo: dos grillas en la misma pantalla no
+ * se pisan.
+ */
+function useUrlNavigation(paramPrefix?: string): ListNavigation {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -51,13 +60,19 @@ function useUrlNavigation(): ListNavigation {
   const setParams = useCallback(
     (changes: ListParamChanges) => {
       // Misma ruta con otros query params: typedRoutes no puede verificar un string armado.
-      const href =
-        `${pathname}${withListParams(new URLSearchParams(searchParams), changes)}` as Route;
+      const prefixed = Object.fromEntries(
+        Object.entries(changes).map(([key, value]) => [prefixedParam(paramPrefix, key), value]),
+      );
+      const href = `${pathname}${withListParams(
+        new URLSearchParams(searchParams),
+        prefixed,
+        prefixedParam(paramPrefix, 'page'),
+      )}` as Route;
       startTransition(() => {
         router.replace(href, { scroll: false });
       });
     },
-    [pathname, router, searchParams],
+    [pathname, router, searchParams, paramPrefix],
   );
 
   return useMemo(() => ({ setParams, pending }), [setParams, pending]);
@@ -87,6 +102,11 @@ export type ServerDataTableProps<T extends DataTableRow> = Omit<
   readonly columns: readonly DataTableColumn<T>[];
   /** Muestra las casillas de selección (para acciones masivas). */
   readonly selectable?: boolean;
+  /**
+   * Prefijo de sus params en la URL (`offer` → `offerPage`, `offerSort`), para cuando comparte la
+   * pantalla con otra grilla. La página los lee con `unprefixedParams`.
+   */
+  readonly paramPrefix?: string;
 };
 
 /**
@@ -99,10 +119,11 @@ export type ServerDataTableProps<T extends DataTableRow> = Omit<
  */
 export function ServerDataTable<T extends DataTableRow>({
   selectable = false,
+  paramPrefix,
   ...props
 }: ServerDataTableProps<T>) {
   const searchParams = useSearchParams();
-  const navigation = useUrlNavigation();
+  const navigation = useUrlNavigation(paramPrefix);
   const { setParams, pending } = navigation;
 
   // La selección vale para la vista actual: si cambian los params (otra página, otro filtro),

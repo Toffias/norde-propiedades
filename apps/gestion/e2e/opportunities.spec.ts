@@ -89,7 +89,7 @@ test.describe('pipeline', () => {
     await expect(contactLink).toBeVisible();
 
     await contactLink.click();
-    await expect(page).toHaveURL(/\/contactos\/[0-9a-f-]{36}\?tab=oportunidades/);
+    await expect(page).toHaveURL(/\/contactos\/[0-9a-f-]{36}\?tab=busquedas/);
     await expect(page.getByRole('heading', { level: 1, name: inquiry.name })).toBeVisible();
     await expect(page.getByRole('table', { name: 'Oportunidades del contacto' })).toContainText(
       'Pendiente contactar',

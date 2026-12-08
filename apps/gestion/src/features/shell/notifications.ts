@@ -42,14 +42,14 @@ export function notificationText(row: NotificationRow): string {
 }
 
 /**
- * A dónde lleva: la ficha del contacto (las oportunidades y las consultas asignadas, en su pestaña
- * de oportunidades; la suscripción, en la de búsquedas). Sin contacto, a ningún lado.
+ * A dónde lleva: la ficha del contacto (las oportunidades, las consultas asignadas y la suscripción,
+ * en su pestaña Búsquedas, que tiene las búsquedas y las oportunidades). Sin contacto, a ningún lado.
  */
 export function notificationHref(row: NotificationRow): string | undefined {
   if (row.client === undefined) return undefined;
   const ficha = `/contactos/${row.client.id}`;
   if (row.type === 'client.assigned') return ficha;
-  return row.type === 'search.subscribed' ? `${ficha}?tab=busquedas` : `${ficha}?tab=oportunidades`;
+  return `${ficha}?tab=busquedas`;
 }
 
 /** Dónde recuerda el navegador el último día en que se abrieron solos los avisos (#272). */

@@ -5,7 +5,6 @@ import {
   ListClientOpportunitiesQuerySchema,
   ListClientRelationsQuerySchema,
   ListClientSavedSearchesQuerySchema,
-  ListClientSendsQuerySchema,
   type ClientDetail,
   type SavedSearchDetail,
 } from '@norde/core/clients/contracts';
@@ -14,8 +13,16 @@ import {
   ListPanelPropertiesQuerySchema,
 } from '@norde/core/properties/contracts';
 import { Card } from '@norde/ui/components/card';
+import { SectionCard } from '@norde/ui/components/section-card';
 import { DataTableError } from '@norde/ui/components/data-table';
-import { ArrowLeftIcon } from 'lucide-react';
+import {
+  ArrowLeftIcon,
+  HandshakeIcon,
+  HousePlusIcon,
+  SearchIcon,
+  StarIcon,
+  type LucideIcon,
+} from 'lucide-react';
 import type { Metadata, Route } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
@@ -32,7 +39,6 @@ import {
 } from '../../../../features/clients/components/client-detail-tabs';
 import { ClientHistoryGrid } from '../../../../features/clients/components/client-history-grid';
 import { ClientNoteComposer } from '../../../../features/clients/components/client-note-composer';
-import { ClientSendsGrid } from '../../../../features/clients/components/client-sends-grid';
 import { ClientOfferProperties } from '../../../../features/clients/components/client-offer-properties';
 import {
   ClientFeaturedGrid,
@@ -48,19 +54,31 @@ import {
   CLIENT_HISTORY_ERROR_MESSAGES,
   CLIENT_OPPORTUNITIES_ERROR_MESSAGES,
   CLIENT_SAVED_SEARCHES_ERROR_MESSAGES,
-  CLIENT_SENDS_ERROR_MESSAGES,
   GET_SAVED_SEARCH_ERROR_MESSAGES,
 } from '../../../../features/clients/messages';
 import { messageForError } from '../../../../lib/errors';
-import { parseListParams, type SearchParams } from '../../../../lib/list-params';
+import { parseListParams, unprefixedParams, type SearchParams } from '../../../../lib/list-params';
 import { parsePanelParams, type PanelData } from '../../../../lib/panel-params';
 import { requireSession } from '../../../../lib/session';
+
+/** Las pestañas que se unificaron: sus links viejos (avisos, favoritos) abren la nueva. */
+const MERGED_TABS: Readonly<Record<string, ClientDetailTab>> = {
+  oportunidades: 'busquedas',
+  envios: 'destacadas',
+  ofrecer: 'destacadas',
+  propiedades: 'propietario',
+};
 
 function tabFrom(params: SearchParams, available: readonly ClientDetailTab[]): ClientDetailTab {
   const raw = params.tab;
   const value = Array.isArray(raw) ? raw[0] : raw;
-  return available.find((tab) => tab === value) ?? 'detalles';
+  const wanted = value === undefined ? undefined : (MERGED_TABS[value] ?? value);
+  return available.find((tab) => tab === wanted) ?? 'detalles';
 }
+
+/** Los params de la grilla de abajo de una pestaña con dos: llevan este prefijo. */
+const OFFER_PARAMS = 'offer';
+const OPPORTUNITY_PARAMS = 'opp';
 
 /** Solo los params de una pestaña: los de la ficha (`tab`) no llegan al contract de la query. */
 function pick(params: SearchParams, keys: readonly string[]): SearchParams {
@@ -104,7 +122,7 @@ export default async function ContactDetailPage({
   const detail = result.value;
   const seesProperties = actor.can('properties:read');
 
-  // El contador de "Propiedades" sale del módulo properties: una página de una fila.
+  // El contador de "Propietario" sale del módulo properties: una página de una fila.
   // Los estados y motivos, para cambiar el estado o cerrar la oportunidad desde la tarjeta.
   const opportunityActions = detail.activeOpportunity?.can;
   const actsOnOpportunity =
@@ -120,15 +138,10 @@ export default async function ContactDetailPage({
   const tabs: readonly ClientDetailTabItem[] = [
     { id: 'detalles' },
     { id: 'actividad', count: counts.activity },
-    { id: 'oportunidades', count: counts.opportunities },
-    { id: 'destacadas', count: counts.featured },
-    { id: 'envios' },
     { id: 'busquedas', count: counts.savedSearches },
+    { id: 'destacadas', count: counts.featured },
     ...(seesProperties
-      ? [
-          { id: 'propiedades' as const, count: owned?.isOk() ? owned.value.total : undefined },
-          ...(detail.can.edit ? [{ id: 'ofrecer' as const }] : []),
-        ]
+      ? [{ id: 'propietario' as const, count: owned?.isOk() ? owned.value.total : undefined }]
       : []),
     ...(detail.can.viewHistory ? [{ id: 'historial' as const }] : []),
   ];
@@ -157,7 +170,7 @@ export default async function ContactDetailPage({
       />
       <ClientDetailTabs clientId={detail.id} active={tab} tabs={tabs} />
 
-      <TabContent tab={tab} detail={detail} query={query} />
+      <TabContent tab={tab} detail={detail} counts={counts} query={query} />
     </div>
   );
 }
@@ -166,16 +179,23 @@ export default async function ContactDetailPage({
 async function TabContent({
   tab,
   detail,
+  counts,
   query,
 }: {
   readonly tab: ClientDetailTab;
   readonly detail: ClientDetail;
+  readonly counts: ClientDetail['counts'];
   readonly query: SearchParams;
 }) {
   const { actor, profile } = await requireSession();
   const { clients, properties } = getContainer();
   const clientId = detail.id;
   const card = (body: ReactNode) => <Card className="gap-0 overflow-hidden p-0">{body}</Card>;
+  const section = (title: string, icon: LucideIcon, body: ReactNode) => (
+    <SectionCard title={title} icon={icon} className="overflow-hidden" bodyClassName="p-0">
+      {body}
+    </SectionCard>
+  );
 
   switch (tab) {
     case 'detalles': {
@@ -214,71 +234,20 @@ async function TabContent({
         </div>
       );
     }
-    case 'oportunidades': {
-      const { value: opportunitiesQuery } = parseListParams(ListClientOpportunitiesQuerySchema, {
-        ...pick(query, PAGING),
-        clientId,
-      });
-      const page = await clients.listClientOpportunities.execute(opportunitiesQuery, actor);
-      return card(
-        page.isErr() ? (
-          <DataTableError
-            message={messageForError(page.error, CLIENT_OPPORTUNITIES_ERROR_MESSAGES)}
-          />
-        ) : (
-          <ClientOpportunitiesGrid page={page.value} sort={opportunitiesQuery.sort} />
-        ),
-      );
-    }
-    case 'destacadas': {
-      const { value: featuredQuery } = parseListParams(ListClientFeaturedQuerySchema, {
-        ...pick(query, PAGING),
-        clientId,
-      });
-      const page = await clients.listClientFeatured.execute(featuredQuery, actor);
-      return card(
-        page.isErr() ? (
-          <DataTableError message={messageForError(page.error, CLIENT_FEATURED_ERROR_MESSAGES)} />
-        ) : (
-          <ClientFeaturedGrid
-            clientId={clientId}
-            clientDisplayName={clientName(detail.name)}
-            page={page.value}
-            canEdit={detail.can.edit}
-            canTurnOnAutoSend={actor.can('followups:automatic')}
-            canReserve={actor.can('reservations:create')}
-            currentUser={{ id: profile.id, name: profile.name }}
-            recipients={{
-              emails: detail.emails.map((email) => email.address),
-              phones: detail.phones.map((phone) => phone.number),
-              masked: detail.contactMasked,
-            }}
-          />
-        ),
-      );
-    }
-    case 'envios': {
-      const { value: sendsQuery } = parseListParams(ListClientSendsQuerySchema, {
-        ...pick(query, PAGING),
-        clientId,
-      });
-      const page = await clients.listClientSends.execute(sendsQuery, actor);
-      return card(
-        page.isErr() ? (
-          <DataTableError message={messageForError(page.error, CLIENT_SENDS_ERROR_MESSAGES)} />
-        ) : (
-          <ClientSendsGrid clientId={clientId} page={page.value} sort={sendsQuery.sort} />
-        ),
-      );
-    }
     case 'busquedas': {
+      // Arriba las búsquedas guardadas (con su panel); abajo las oportunidades, con params propios.
       const { value: searchesQuery } = parseListParams(ListClientSavedSearchesQuerySchema, {
         ...pick(query, [...PAGING, 'view']),
         clientId,
       });
+      const { value: opportunitiesQuery } = parseListParams(ListClientOpportunitiesQuerySchema, {
+        ...unprefixedParams(query, OPPORTUNITY_PARAMS, PAGING),
+        clientId,
+      });
       const panel = parsePanelParams(query);
-      const [page, searchPanel] = await Promise.all([
+      const [searches, opportunities, searchPanel] = await Promise.all([
         clients.listClientSavedSearches.execute(searchesQuery, actor),
+        clients.listClientOpportunities.execute(opportunitiesQuery, actor),
         panel?.kind === 'edit'
           ? clients.getSavedSearch.execute({ clientId, savedSearchId: panel.id }, actor)
           : undefined,
@@ -293,26 +262,120 @@ async function TabContent({
                 ok: false,
                 message: messageForError(searchPanel.error, GET_SAVED_SEARCH_ERROR_MESSAGES),
               };
-      return card(
-        page.isErr() ? (
-          <DataTableError
-            message={messageForError(page.error, CLIENT_SAVED_SEARCHES_ERROR_MESSAGES)}
-          />
-        ) : (
-          <ClientSavedSearchesGrid
-            clientId={clientId}
-            page={page.value}
-            sort={searchesQuery.sort}
-            view={searchesQuery.view}
-            canEdit={detail.can.edit}
-            canTurnOnAutoSend={actor.can('followups:automatic')}
-            detail={detailPanel}
-            activeOpportunityId={detail.activeOpportunity?.id}
-          />
-        ),
+      return (
+        <div className="flex flex-col gap-5">
+          {section(
+            'Búsquedas guardadas',
+            SearchIcon,
+            searches.isErr() ? (
+              <DataTableError
+                message={messageForError(searches.error, CLIENT_SAVED_SEARCHES_ERROR_MESSAGES)}
+              />
+            ) : (
+              <ClientSavedSearchesGrid
+                clientId={clientId}
+                page={searches.value}
+                sort={searchesQuery.sort}
+                view={searchesQuery.view}
+                canEdit={detail.can.edit}
+                canTurnOnAutoSend={actor.can('followups:automatic')}
+                detail={detailPanel}
+                activeOpportunityId={detail.activeOpportunity?.id}
+              />
+            ),
+          )}
+          {section(
+            `Oportunidades (${counts.opportunities.toLocaleString('es-AR')})`,
+            HandshakeIcon,
+            opportunities.isErr() ? (
+              <DataTableError
+                message={messageForError(opportunities.error, CLIENT_OPPORTUNITIES_ERROR_MESSAGES)}
+              />
+            ) : (
+              <ClientOpportunitiesGrid
+                page={opportunities.value}
+                sort={opportunitiesQuery.sort}
+                paramPrefix={OPPORTUNITY_PARAMS}
+              />
+            ),
+          )}
+        </div>
       );
     }
-    case 'propiedades': {
+    case 'destacadas': {
+      // Arriba las destacadas (con si se le enviaron); abajo la cartera para destacarle más.
+      const { value: featuredQuery } = parseListParams(ListClientFeaturedQuerySchema, {
+        ...pick(query, PAGING),
+        clientId,
+      });
+      const offers = actor.can('properties:read') && detail.can.edit;
+      const { value: offerQuery } = parseListParams(
+        ListPanelPropertiesQuerySchema,
+        unprefixedParams(query, OFFER_PARAMS, [...PAGING, 'q', 'operation', 'propertyType']),
+      );
+      const [featured, offerPage] = await Promise.all([
+        clients.listClientFeatured.execute(featuredQuery, actor),
+        offers ? properties.listPanelProperties.execute(offerQuery, actor) : undefined,
+      ]);
+      const offered =
+        offerPage?.isOk() === true
+          ? await clients.getFeaturedPropertyIds.execute(
+              { clientId, propertyIds: offerPage.value.items.map((row) => row.id) },
+              actor,
+            )
+          : undefined;
+      return (
+        <div className="flex flex-col gap-5">
+          {section(
+            'Destacadas',
+            StarIcon,
+            featured.isErr() ? (
+              <DataTableError
+                message={messageForError(featured.error, CLIENT_FEATURED_ERROR_MESSAGES)}
+              />
+            ) : (
+              <ClientFeaturedGrid
+                clientId={clientId}
+                clientDisplayName={clientName(detail.name)}
+                page={featured.value}
+                canEdit={detail.can.edit}
+                canTurnOnAutoSend={actor.can('followups:automatic')}
+                canReserve={actor.can('reservations:create')}
+                currentUser={{ id: profile.id, name: profile.name }}
+                recipients={{
+                  emails: detail.emails.map((email) => email.address),
+                  phones: detail.phones.map((phone) => phone.number),
+                  masked: detail.contactMasked,
+                }}
+              />
+            ),
+          )}
+          {offerPage !== undefined &&
+            section(
+              'Ofrecer',
+              HousePlusIcon,
+              offerPage.isErr() ? (
+                <DataTableError message={messageForError(offerPage.error)} />
+              ) : (
+                <ClientOfferProperties
+                  clientId={clientId}
+                  page={offerPage.value}
+                  sort={offerQuery.sort}
+                  filters={{
+                    q: offerQuery.q,
+                    operation: offerQuery.operation,
+                    propertyType: offerQuery.propertyType,
+                  }}
+                  featuredIds={offered?.isOk() === true ? [...offered.value] : []}
+                  canFeature={detail.can.edit}
+                  paramPrefix={OFFER_PARAMS}
+                />
+              ),
+            )}
+        </div>
+      );
+    }
+    case 'propietario': {
       const { value: ownedQuery } = parseListParams(ListOwnedPropertiesQuerySchema, {
         ...pick(query, PAGING),
         clientId,
@@ -324,33 +387,6 @@ async function TabContent({
         ) : (
           <ClientOwnedPropertiesGrid page={page.value} sort={ownedQuery.sort} />
         ),
-      );
-    }
-    case 'ofrecer': {
-      // La cartera activa de Norde, con los filtros básicos del buscador.
-      const { value: offerQuery } = parseListParams(
-        ListPanelPropertiesQuerySchema,
-        pick(query, [...PAGING, 'q', 'operation', 'propertyType']),
-      );
-      const page = await properties.listPanelProperties.execute(offerQuery, actor);
-      if (page.isErr()) return card(<DataTableError message={messageForError(page.error)} />);
-      const featured = await clients.getFeaturedPropertyIds.execute(
-        { clientId, propertyIds: page.value.items.map((row) => row.id) },
-        actor,
-      );
-      return card(
-        <ClientOfferProperties
-          clientId={clientId}
-          page={page.value}
-          sort={offerQuery.sort}
-          filters={{
-            q: offerQuery.q,
-            operation: offerQuery.operation,
-            propertyType: offerQuery.propertyType,
-          }}
-          featuredIds={featured.isOk() ? [...featured.value] : []}
-          canFeature={detail.can.edit}
-        />,
       );
     }
     case 'historial': {

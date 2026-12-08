@@ -5,6 +5,7 @@ import {
   MAX_SHARED_PROPERTY_COUNT,
   OPPORTUNITY_INTENT_LABELS,
   OPPORTUNITY_TYPE_LABELS,
+  SHARED_LISTING_CHANNEL_LABELS,
   type ClientFeaturedRow,
   type ClientOpportunityRow,
   type ClientSavedSearchRow,
@@ -78,12 +79,38 @@ function propertyHref(propertyId: string): Route {
   return `/propiedades/${propertyId}` as Route;
 }
 
+/** Si se le envió la propiedad y por dónde (#104): enviarla también la destaca. */
+function SentCell({ row }: { readonly row: ClientFeaturedRow }) {
+  const last = row.lastSentAt;
+  if (row.sentChannels.length === 0 || last === undefined) {
+    return <StatusPill tone="gray">No</StatusPill>;
+  }
+  const channels = row.sentChannels.map((channel) => SHARED_LISTING_CHANNEL_LABELS[channel]);
+  return (
+    <span
+      className="inline-flex items-center gap-1.5"
+      title={`Por ${channels.join(' y ')}. Último envío: ${formatDateTime(last)}.`}
+    >
+      <StatusPill tone="green">Sí</StatusPill>
+      {row.sentChannels.includes('email') && (
+        <MailIcon aria-label="Por email" className="h-4 w-4 text-muted-foreground" />
+      )}
+      {row.sentChannels.includes('whatsapp') && (
+        <WhatsAppIcon aria-label="Por WhatsApp" className="h-4 w-4 text-muted-foreground" />
+      )}
+    </span>
+  );
+}
+
 export function ClientOpportunitiesGrid({
   page,
   sort,
+  paramPrefix,
 }: {
   readonly page: Page<ClientOpportunityRow>;
   readonly sort: DataTableSort;
+  /** Comparte la pestaña con las búsquedas: sus params llevan prefijo. */
+  readonly paramPrefix?: string;
 }) {
   const columns: readonly DataTableColumn<ClientOpportunityRow>[] = [
     {
@@ -140,6 +167,7 @@ export function ClientOpportunitiesGrid({
   return (
     <ServerDataTable
       label="Oportunidades del contacto"
+      {...(paramPrefix === undefined ? {} : { paramPrefix })}
       columns={columns}
       getRowId={(row) => row.id}
       rows={page.items}
@@ -295,6 +323,11 @@ export function ClientFeaturedGrid({
         ),
     },
     {
+      id: 'sent',
+      header: 'Enviada',
+      cell: (row) => <SentCell row={row} />,
+    },
+    {
       id: 'featuredAt',
       header: 'Destacada',
       sortable: true,
@@ -414,7 +447,7 @@ export function ClientFeaturedGrid({
         total={page.total}
         page={page.page}
         pageSize={page.pageSize}
-        empty="No tiene propiedades destacadas. Destacale desde la pestaña Ofrecer."
+        empty="No tiene propiedades destacadas. Destacale desde Ofrecer, acá abajo."
         selectable={canEdit}
         bulkActions={(selection, _count, clearSelection) => {
           // La selección es de esta página: las que siguen en la cartera.

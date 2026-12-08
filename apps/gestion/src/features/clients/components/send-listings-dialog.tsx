@@ -167,7 +167,7 @@ export function SendListingsDialog({
           <DialogTitle icon={SendIcon}>Enviar {subject}</DialogTitle>
           <DialogDescription>
             Le llega un link para ver las propiedades y marcar cuáles le gustan. Vence a los{' '}
-            {SHARED_LISTING_LIFETIME_DAY_COUNT} días y lo podés revocar desde la pestaña Envíos.
+            {SHARED_LISTING_LIFETIME_DAY_COUNT} días. Las que no tenía destacadas quedan destacadas.
           </DialogDescription>
         </DialogHeader>
         <FormAlert message={error} />

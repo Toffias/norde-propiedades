@@ -145,6 +145,7 @@ export function ClientOfferProperties({
   filters,
   featuredIds,
   canFeature,
+  paramPrefix,
 }: {
   readonly clientId: string;
   readonly page: Page<PanelPropertyRow>;
@@ -152,6 +153,8 @@ export function ClientOfferProperties({
   readonly filters: OfferFilters;
   readonly featuredIds: readonly string[];
   readonly canFeature: boolean;
+  /** Comparte la pestaña con las destacadas: sus params (y los de sus filtros) llevan prefijo. */
+  readonly paramPrefix?: string;
 }) {
   const featured = new Set(featuredIds);
   const columns: readonly DataTableColumn<PanelPropertyRow>[] = [
@@ -209,6 +212,7 @@ export function ClientOfferProperties({
   return (
     <ServerDataTable
       label="Propiedades para ofrecer"
+      {...(paramPrefix === undefined ? {} : { paramPrefix })}
       columns={columns}
       getRowId={(row) => row.id}
       rows={page.items}

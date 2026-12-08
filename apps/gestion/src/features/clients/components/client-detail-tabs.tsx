@@ -5,12 +5,9 @@ import Link from 'next/link';
 export const CLIENT_DETAIL_TABS = [
   'detalles',
   'actividad',
-  'oportunidades',
-  'destacadas',
-  'envios',
   'busquedas',
-  'propiedades',
-  'ofrecer',
+  'destacadas',
+  'propietario',
   'historial',
 ] as const;
 export type ClientDetailTab = (typeof CLIENT_DETAIL_TABS)[number];
@@ -18,12 +15,9 @@ export type ClientDetailTab = (typeof CLIENT_DETAIL_TABS)[number];
 export const CLIENT_DETAIL_TAB_LABELS: Readonly<Record<ClientDetailTab, string>> = {
   detalles: 'Detalles',
   actividad: 'Actividad',
-  oportunidades: 'Oportunidades',
-  destacadas: 'Destacadas',
-  envios: 'Envíos',
   busquedas: 'Búsquedas',
-  propiedades: 'Propiedades',
-  ofrecer: 'Ofrecer',
+  destacadas: 'Destacadas',
+  propietario: 'Propietario',
   historial: 'Historial',
 };
 

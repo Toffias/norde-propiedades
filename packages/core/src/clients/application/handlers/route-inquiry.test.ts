@@ -28,7 +28,9 @@ let externalSequence = 0;
 const DEVELOPMENT_ID = '00000000-0000-7000-8000-0000000000e1';
 const UNIT_ID = '00000000-0000-7000-8000-0000000000e2';
 
-function setup(options: { readonly rulesEnabled?: boolean } = {}) {
+function setup(
+  options: { readonly rulesEnabled?: boolean; readonly chancesEnabled?: boolean } = {},
+) {
   const uow = new InMemoryClientsUnitOfWork();
   const clock = new FixedClock('2026-03-01T10:00:00Z');
   const ids = new SequentialIdGenerator();
@@ -56,6 +58,7 @@ function setup(options: { readonly rulesEnabled?: boolean } = {}) {
       ids,
       clock,
       ...(options.rulesEnabled !== undefined && { rulesEnabled: options.rulesEnabled }),
+      ...(options.chancesEnabled !== undefined && { chancesEnabled: options.chancesEnabled }),
     }),
     async inquiry(overrides: Partial<ReceiveInquiryInput> = {}) {
       externalSequence += 1;
@@ -348,6 +351,36 @@ describe('RouteInquiry', () => {
           developmentChances: { before: null, after: DEVELOPMENT_ID },
         },
       });
+    });
+
+    it('treats it like any inquiry with the chances turned off', async () => {
+      const { uow, route, inquiry } = setup({ rulesEnabled: false, chancesEnabled: false });
+      uow.developmentChances.set(DEVELOPMENT_ID, CHANCES);
+      const inquiryId = await inquiry({ propertyId: UNIT_ID });
+
+      expect(unwrap(await route.execute({ inquiryId }, SCHEDULER))).toEqual({
+        routed: false,
+        reason: 'no_rule',
+      });
+      expect(uow.inquiries.rows.get(inquiryId)?.status).toBe('pending');
+      expect(uow.developmentChances.rows.get(DEVELOPMENT_ID)?.cursor).toBe(0n);
+    });
+
+    it('goes to the rules with the chances turned off', async () => {
+      const { uow, route, inquiry } = setup({ chancesEnabled: false });
+      uow.developmentChances.set(DEVELOPMENT_ID, CHANCES);
+      const rule = await seedInquiryRule(uow, { agents: [{ userId: OTHER_AGENT_ID, weight: 1 }] });
+
+      const outcome = unwrap(
+        await route.execute({ inquiryId: await inquiry({ propertyId: UNIT_ID }) }, SCHEDULER),
+      );
+
+      expect(outcome).toMatchObject({
+        routed: true,
+        by: { kind: 'rule', ruleId: rule.id },
+        agentId: OTHER_AGENT_ID,
+      });
+      expect(uow.developmentChances.rows.get(DEVELOPMENT_ID)?.cursor).toBe(0n);
     });
 
     it('keeps the agent a matching contact already has, without moving the chances', async () => {

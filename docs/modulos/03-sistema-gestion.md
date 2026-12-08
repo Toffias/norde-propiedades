@@ -525,7 +525,7 @@ Las **consultas** son los mensajes que llegan de los portales y del formulario d
 
 **Reglas de asignación automática** (`/consultas/reglas`, con "Administrar consultas"):
 
-> **En pausa (#48).** Se prenden con `INQUIRY_RULES_ENABLED=true` en `apps/gestion`: muestra la pantalla y su link, y `RouteInquiry` usa las reglas. Apagadas, `/consultas/reglas` responde 404 y una consulta queda pendiente hasta que se asigna a mano, salvo que su emprendimiento derive por chances (§4.1, Emprendimientos).
+> **En pausa (#48).** Se prenden con `INQUIRY_RULES_ENABLED=true` en `apps/gestion`: muestra la pantalla y su link, y `RouteInquiry` usa las reglas. Apagadas, `/consultas/reglas` responde 404 y una consulta queda pendiente hasta que se asigna a mano, salvo que su emprendimiento derive por chances (§4.1, Emprendimientos; también oculta).
 
 - **Regla**: nombre, condiciones y agentes con su peso (de 1 a 10). Hasta 100 reglas y 20 agentes por regla.
 - **Condiciones**: canal, operación de la propiedad, tipo de propiedad, zona (barrios), propiedad y emprendimiento.
@@ -541,7 +541,7 @@ Las **consultas** son los mensajes que llegan de los portales y del formulario d
   - La regla guarda cuántas repartió (`cursor`), y la fila se bloquea al tomar el turno: dos consultas a la vez no reciben el mismo.
   - Los agentes inactivos se saltean. Si cambian los agentes o sus pesos, el reparto arranca de cero.
 - **Al entrar una consulta** (`RouteInquiry`, reacción a `clients.inquiry_received` en `apps/gestion`, como `system:scheduler`):
-  - Primero, la **derivación por chances** de su emprendimiento (o el de la unidad consultada), si tiene agentes; funciona con las reglas apagadas. Si ninguno de sus agentes está activo, sigue con las reglas.
+  - Primero, con `DEVELOPMENT_CHANCES_ENABLED`, la **derivación por chances** de su emprendimiento (o el de la unidad consultada), si tiene agentes; funciona con las reglas apagadas. Si ninguno de sus agentes está activo, sigue con las reglas. Apagada (como hoy), la consulta por un emprendimiento sigue como la de una propiedad.
   - Se asigna como con "Asignar", sin una persona: al contacto que coincide por teléfono o email o, si no hay ninguno, a uno nuevo.
   - **Si el contacto ya tiene un agente activo**, la oportunidad sigue con él y la regla no avanza su reparto. Si no (o si su agente está suspendido), va al agente que toca.
   - **Queda pendiente** si no cumple ninguna regla, si coinciden varios contactos distintos (decide una persona) o si la regla no tiene ningún agente activo.
@@ -723,11 +723,14 @@ Campos comunes:
   - **Filas con problemas** (no frenan la importación): sin unidad, dos unidades con el mismo piso y unidad, unidad en la papelera, unidad nueva sin tipo o sin operación, operación nueva sin moneda, valor inválido, estado no permitido o sin código de referencia. El reporte muestra la fila, el dato y enlaza a la unidad si existe.
   - **Historial**: la importación queda en el del emprendimiento (`development.units_import_requested`, `development.units_imported` o `development.units_import_failed`, con los totales), y cada unidad creada o actualizada en el suyo como `system:import`, agrupada por la importación. El archivo se borra al terminar.
 - **Derivación por chances** (pestaña Derivación; la edita quien puede editar el emprendimiento):
+
+  > **Oculta.** Norde no la usa en Tokko (decisión del 2026-12-08). Se prende con `DEVELOPMENT_CHANCES_ENABLED=true` en `apps/gestion`: muestra la pestaña, la tool `update_development_chances` del MCP y `RouteInquiry` reparte por chances. Apagada, `?tab=derivacion` abre los detalles, los agentes y pesos cargados quedan guardados sin usarse y la consulta por un emprendimiento o una unidad se trata como la de una propiedad: la toman las reglas (si están prendidas) o queda pendiente para asignarla a mano.
   - Hasta 20 agentes activos, cada uno con un peso de 1 a 10 y el % de consultas que le toca. Sin agentes, no deriva.
   - Toma las consultas por el emprendimiento y por cualquiera de sus unidades, antes que las reglas de asignación y aunque estén apagadas (`INQUIRY_RULES_ENABLED`).
   - El reparto es el mismo round robin ponderado de las reglas: con A en 2 y B en 1, A, B, A, A, B, A… El emprendimiento guarda cuántas derivó (`inquiry_route_cursor`) y se bloquea al tomar el turno.
   - Si quien consulta ya tiene agente, la consulta va a él y el reparto no avanza. Los agentes inactivos se saltean; si ninguno está activo, la consulta sigue con las reglas o queda pendiente.
   - Cambiar los agentes, sus pesos o su orden reinicia el reparto y queda en el historial (`development.chances_updated`, con los agentes y pesos antes y después). Un emprendimiento en la papelera no deriva.
+
 - **Fotos en las unidades**: el PDF de una unidad suma, después de las suyas, las fotos del emprendimiento marcadas para el PDF, si "Fotos del emprendimiento en las unidades" está activo en Mi empresa. Se leen del emprendimiento; no se copian.
 - **Favoritos**: la estrella de la ficha y de la vista rápida marca el emprendimiento como favorito de quien usa el panel.
 - **Permisos**: editar los propios (`developments:update`), los de su sucursal (`developments:update-branch`) o todos (`developments:update-all`), según el captador y su sucursal. Sumar unidades pide además `properties:create`.
@@ -1549,7 +1552,7 @@ claude mcp add --transport http norde-gestion https://<panel>/api/mcp --header "
 ### 16.2 Qué se puede hacer (primera etapa)
 
 - **Propiedades**: buscar (filtros y código), ficha, historial, alta, ubicación, código, operaciones y precios, estado, características, condiciones comerciales, servicios, descripción, atributos personalizados, etiquetas, captador, propietarios, información interna, publicación, papelera y restaurar. Catálogos: ubicaciones, servicios, etiquetas y atributos.
-- **Emprendimientos**: buscar, ficha, historial, alta, datos generales, ubicación, detalles, estado, amenities, agentes y chances, etiquetas, alta de unidades, papelera y restaurar.
+- **Emprendimientos**: buscar, ficha, historial, alta, datos generales, ubicación, detalles, estado, amenities, agentes y chances (con `DEVELOPMENT_CHANCES_ENABLED`), etiquetas, alta de unidades, papelera y restaurar.
 - **Contactos**: buscador global (también encuentra agentes), buscar, ficha, historial, actividad, duplicados, alta, edición, reasignación, etiquetas, notas, papelera y restaurar.
 
 ### 16.3 Reglas

@@ -55,8 +55,9 @@ interface RoutePick {
  * El reparto automático: reacción a `clients.inquiry_received`. Se la asigna como "Asignar" desde
  * la bandeja, sin una persona:
  *
- * 1. Si la consulta es por un emprendimiento (o una de sus unidades) que deriva por chances, va a
- *    los agentes del emprendimiento según su peso. Funciona aunque las reglas estén apagadas.
+ * 1. Si las chances están prendidas y la consulta es por un emprendimiento (o una de sus unidades)
+ *    que deriva por chances, va a los agentes del emprendimiento según su peso. Funciona aunque las
+ *    reglas estén apagadas. Apagadas, la consulta por un emprendimiento sigue como cualquier otra.
  * 2. Si no, la primera regla activa que la toma, si las reglas están prendidas.
  *
  * - Si el teléfono o el email son de un contacto, va a él; si no, se crea uno.
@@ -78,8 +79,10 @@ export class RouteInquiry {
       readonly agents: ClientAgents;
       readonly ids: IdGenerator;
       readonly clock: Clock;
-      /** Las reglas de asignación (#10) van detrás de un flag; las chances, no. Por defecto, sí. */
+      /** Las reglas de asignación (#10), detrás de un flag (#48). Por defecto, sí. */
       readonly rulesEnabled?: boolean;
+      /** La derivación por chances de los emprendimientos (#7), detrás de un flag. Por defecto, sí. */
+      readonly chancesEnabled?: boolean;
     },
   ) {}
 
@@ -108,7 +111,9 @@ export class RouteInquiry {
       const snapshot = inquiry.toSnapshot();
       const { developmentId } = snapshot;
       const chances =
-        developmentId === undefined ? [] : await tx.developmentChances.agentsOf(developmentId);
+        developmentId === undefined || !(this.deps.chancesEnabled ?? true)
+          ? []
+          : await tx.developmentChances.agentsOf(developmentId);
       const rule =
         (this.deps.rulesEnabled ?? true)
           ? findRuleFor(await tx.inquiryRules.findAll(), inquiryRoutingFacts(snapshot))

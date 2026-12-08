@@ -1372,6 +1372,15 @@ export class StubPropertyCatalogQuery implements PropertyCatalogQuery {
     return Promise.resolve({ items: this.locationRows, total: this.locationRows.length });
   }
 
+  /** Lo que devuelve `relatedLocationIds` por cada ubicación pedida (además de ella misma). */
+  relatedLocations: ReadonlyMap<string, readonly string[]> = new Map();
+
+  relatedLocationIds(ids: readonly string[], limit: number) {
+    this.calls.push({ method: 'relatedLocationIds', criteria: { ids, limit } });
+    const related = ids.flatMap((id) => [id, ...(this.relatedLocations.get(id) ?? [])]);
+    return Promise.resolve([...new Set(related)].slice(0, limit));
+  }
+
   listFeatures(criteria: Parameters<PropertyCatalogQuery['listFeatures']>[0]) {
     this.calls.push({ method: 'listFeatures', criteria });
     this.featureRequests.push(criteria);

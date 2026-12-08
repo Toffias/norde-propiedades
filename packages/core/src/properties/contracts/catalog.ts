@@ -33,6 +33,14 @@ export const SearchLocationsQuerySchema = pageQuerySchema({
 });
 export type SearchLocationsQuery = z.input<typeof SearchLocationsQuerySchema>;
 
+/** Como mucho, las ubicaciones que se expanden a la vez (filtros de búsquedas guardadas). */
+export const MAX_RELATED_LOCATION_INPUT = 20;
+
+export const RelatedLocationsInputSchema = z.object({
+  locationIds: z.array(z.uuid()).min(1).max(MAX_RELATED_LOCATION_INPUT),
+});
+export type RelatedLocationsInput = z.input<typeof RelatedLocationsInputSchema>;
+
 export const CreateLocationInputSchema = z.object({
   /** Sin padre: un país. */
   parentId: z.uuid().optional(),

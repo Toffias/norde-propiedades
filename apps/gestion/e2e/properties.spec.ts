@@ -337,7 +337,7 @@ test.describe('ficha', () => {
 
     const operations = detailSection(page, 'Operaciones y precios');
     await operations.getByRole('button', { name: 'Editar' }).click();
-    await operations.getByLabel('Precio', { exact: true }).fill('115000');
+    await operations.getByLabel('Precio (obligatorio)', { exact: true }).fill('115000');
     await operations.getByRole('button', { name: 'Guardar' }).click();
 
     await expect(page.getByText('Operaciones guardadas.')).toBeVisible();
@@ -357,8 +357,8 @@ test.describe('ficha', () => {
     await location.getByRole('button', { name: 'Editar' }).click();
     await expect(location.getByLabel('Piso', { exact: true })).toHaveValue('');
     await expect(location.getByLabel('Unidad', { exact: true })).toHaveValue('');
-    await location.getByLabel('Latitud', { exact: true }).fill('-34.6036');
-    await location.getByLabel('Longitud', { exact: true }).fill('-58.4206');
+    await location.getByLabel('Latitud (obligatorio)', { exact: true }).fill('-34.6036');
+    await location.getByLabel('Longitud (obligatorio)', { exact: true }).fill('-58.4206');
     await location.getByRole('button', { name: 'Guardar' }).click();
 
     await expect(page.getByText('Ubicación guardada.')).toBeVisible();

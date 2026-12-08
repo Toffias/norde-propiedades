@@ -16,6 +16,7 @@ import {
   CURRENCIES,
   MANUAL_STATUS_VALUES,
   OPERATIONS,
+  PANEL_ROOM_OPTIONS,
   PROPERTY_STATUS_VALUES,
   PROPERTY_TYPES,
   type Currency,
@@ -24,6 +25,7 @@ import {
   type PropertyType,
 } from './values';
 import { AmountSchema } from './amount';
+import { checkPriceFilters } from './price-filter';
 
 export * from './values';
 export * from './public';
@@ -133,13 +135,6 @@ export type PropertyViewValue = (typeof PROPERTY_VIEW_VALUES)[number];
 export const PROPERTY_LAYOUT_VALUES = ['list', 'cards', 'map'] as const;
 export type PropertyLayoutValue = (typeof PROPERTY_LAYOUT_VALUES)[number];
 
-/**
- * Ambientes del buscador del panel (#267): 1, 2, 3 y "4 o más", como en la web. Van como texto
- * porque llegan de la URL.
- */
-export const PANEL_ROOM_OPTIONS = ['1', '2', '3', '4'] as const;
-export type PanelRoomOption = (typeof PANEL_ROOM_OPTIONS)[number];
-
 /** Filtros del buscador del panel: los comparten la grilla, el mapa y las acciones masivas. */
 const PanelPropertyFilterFields = {
   /** Código, título o dirección, sin distinguir mayúsculas ni acentos. */
@@ -160,35 +155,6 @@ const PanelPropertyFilterFields = {
   /** Solo las unidades de este emprendimiento. */
   developmentId: z.uuid().optional(),
 };
-
-/** El precio se filtra y se ordena en una sola moneda: sin moneda no hay rango ni orden por precio. */
-function checkPriceFilters(
-  query: {
-    readonly currency?: Currency | undefined;
-    readonly minPrice?: bigint | undefined;
-    readonly maxPrice?: bigint | undefined;
-    readonly sort?: { readonly field: string } | undefined;
-  },
-  ctx: z.RefinementCtx,
-): void {
-  if (query.currency !== undefined) return;
-  for (const field of ['minPrice', 'maxPrice'] as const) {
-    if (query[field] !== undefined) {
-      ctx.addIssue({
-        code: 'custom',
-        message: 'Elegí la moneda para filtrar por precio.',
-        path: [field],
-      });
-    }
-  }
-  if (query.sort?.field === 'price') {
-    ctx.addIssue({
-      code: 'custom',
-      message: 'Elegí la moneda para ordenar por precio.',
-      path: ['sort'],
-    });
-  }
-}
 
 /**
  * Buscador del panel: ve borradores y datos internos, a diferencia de `SearchPropertiesInputSchema`

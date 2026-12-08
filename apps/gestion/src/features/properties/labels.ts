@@ -1,3 +1,4 @@
+import { PANEL_ROOM_OPTIONS } from '@norde/core/properties/contracts';
 import type {
   BulkSkipReason,
   Currency,
@@ -148,3 +149,18 @@ export const BULK_SKIP_LABELS: Readonly<Record<BulkSkipReason, string>> = {
   operation_not_found: 'no tiene esa operación',
   reserved: 'está reservada',
 };
+
+/**
+ * Opciones del filtro de ambientes de los buscadores del panel (propiedades y emprendimientos): la
+ * última es "o más", como en la web.
+ */
+export const ROOM_FILTER_OPTIONS: readonly { readonly value: string; readonly label: string }[] =
+  PANEL_ROOM_OPTIONS.map((value, index) => ({
+    value,
+    label:
+      index === PANEL_ROOM_OPTIONS.length - 1
+        ? `${value} o más`
+        : value === '1'
+          ? '1 ambiente'
+          : `${value} ambientes`,
+  }));

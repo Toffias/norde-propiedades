@@ -14,6 +14,7 @@ import type {
   RouteInquiry,
   RunClientImport,
   RunOpportunityBulkOperation,
+  FlagOverdueOpportunities,
   PurgeExpiredSearchSubscriptions,
   SendFollowUpDigests,
 } from '@norde/core/clients';
@@ -384,6 +385,13 @@ const InquiryAssignedPayloadSchema = z.object({
   assignedBy: z.string().nullish(),
 });
 
+/** Pasó el plazo de su estado (#272): se le avisa a su asesor. */
+const OpportunityOverduePayloadSchema = z.object({
+  opportunityId: z.uuid(),
+  clientId: z.uuid(),
+  agentId: z.string().min(1),
+});
+
 const SearchSubscribedPayloadSchema = z.object({
   savedSearchId: z.uuid(),
   clientId: z.uuid(),
@@ -461,6 +469,22 @@ function notificationSubscriptions(
           clientId: payload.clientId,
           toAgentId: optional(payload.agentId),
           assignedBy: optional(payload.assignedBy),
+          occurredAt: event.occurredAt,
+        });
+      },
+    },
+    {
+      // Venció el plazo de su estado (#272): lo marcó el sistema, así que siempre se avisa.
+      eventType: 'clients.opportunity_overdue',
+      name: 'notify-assignee',
+      handle: async (event) => {
+        const payload = OpportunityOverduePayloadSchema.parse(event.payload);
+        await run(event, {
+          sourceEventId: event.id,
+          type: 'opportunity.overdue',
+          entityId: payload.opportunityId,
+          clientId: payload.clientId,
+          toAgentId: payload.agentId,
           occurredAt: event.occurredAt,
         });
       },
@@ -750,6 +774,23 @@ export async function purgeExpiredSearchSubscriptions(
     return;
   }
   logger.info(result.value, 'Expired search subscriptions purged');
+}
+
+/**
+ * Marca vencidas las oportunidades que pasaron el plazo de su estado (#272): cada una avisa a su
+ * asesor en la campana.
+ */
+export async function flagOverdueOpportunities(
+  flag: Pick<FlagOverdueOpportunities, 'execute'>,
+  actor: Actor,
+  logger: Logger,
+): Promise<void> {
+  const result = await flag.execute(actor);
+  if (result.isErr()) {
+    logger.error({ error: result.error }, 'Overdue opportunities not flagged');
+    return;
+  }
+  if (result.value.flagged > 0) logger.info(result.value, 'Overdue opportunities flagged');
 }
 
 const RECONCILED_PORTALS = PORTALS.filter((portal) => PORTAL_CATALOG[portal].reconciles);

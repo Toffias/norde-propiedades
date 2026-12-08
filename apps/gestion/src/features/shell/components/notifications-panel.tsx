@@ -10,6 +10,7 @@ import {
 import { Button } from '@norde/ui/components/button';
 import { cn } from '@norde/ui/lib/utils';
 import {
+  AlarmClockIcon,
   BellRingIcon,
   BriefcaseIcon,
   InboxIcon,
@@ -36,6 +37,7 @@ const TYPE_ICONS: Readonly<Record<NotificationTypeValue, LucideIcon>> = {
   'opportunity.assigned': BriefcaseIcon,
   'inquiry.assigned': InboxIcon,
   'search.subscribed': BellRingIcon,
+  'opportunity.overdue': AlarmClockIcon,
 };
 
 type Loaded =

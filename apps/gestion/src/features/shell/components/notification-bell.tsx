@@ -8,7 +8,13 @@ import { BellIcon } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 import { countUnreadNotificationsAction } from '../notification-actions';
-import { badgeCount, UNREAD_POLL_MS } from '../notifications';
+import {
+  badgeCount,
+  buenosAiresDay,
+  NOTICES_SHOWN_DAY_KEY,
+  shouldAutoOpenNotices,
+  UNREAD_POLL_MS,
+} from '../notifications';
 
 import { BackgroundTasksPanel, useActiveTasks } from './background-tasks';
 import { NotificationsPanel } from './notifications-panel';
@@ -87,6 +93,18 @@ export function NotificationBell({
   const { unread, onUnread } = useUnread(initialUnread, open);
   const { active, onActive } = useActiveTasks(initialActive, { open, scope });
 
+  // La primera vez del día, con avisos sin leer, se abre sola (#272). Lo recuerda el navegador.
+  useEffect(() => {
+    if (!claimAutoOpenToday(initialUnread)) return;
+    // Al cuadro siguiente: abrir el panel no es parte de montarlo.
+    requestAnimationFrame(() => {
+      setTab('notices');
+      setOpen(true);
+    });
+    // Solo al montar el panel: el contador inicial es el del layout.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- se evalúa una sola vez por carga
+  }, []);
+
   function changeOpen(next: boolean) {
     // Sin avisos nuevos y con procesos corriendo, abre en lo que está pasando.
     if (next) setTab(unread === 0 && active > 0 ? 'tasks' : 'notices');
@@ -163,4 +181,21 @@ export function NotificationBell({
       </PopoverContent>
     </Popover>
   );
+}
+
+/**
+ * Si hoy (Buenos Aires) todavía no se abrió sola y hay avisos sin leer, lo anota y devuelve `true`.
+ * Sin acceso al almacenamiento (modo privado estricto) no se abre sola, para no abrirse en cada
+ * página.
+ */
+function claimAutoOpenToday(unread: number): boolean {
+  const today = buenosAiresDay(new Date());
+  try {
+    const lastShownDay = window.localStorage.getItem(NOTICES_SHOWN_DAY_KEY);
+    if (!shouldAutoOpenNotices({ unread, lastShownDay, today })) return false;
+    window.localStorage.setItem(NOTICES_SHOWN_DAY_KEY, today);
+    return true;
+  } catch {
+    return false;
+  }
 }

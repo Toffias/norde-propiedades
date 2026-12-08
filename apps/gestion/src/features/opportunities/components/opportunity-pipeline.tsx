@@ -40,6 +40,7 @@ import {
   opportunityTarget,
   PropertyLink,
   type OpportunityDialog,
+  OverdueBadge,
 } from './opportunity-row-pieces';
 import {
   contactHref,
@@ -157,6 +158,7 @@ function OpportunityLine({
         </div>
       </div>
       <div className="flex items-center justify-between gap-2 sm:justify-end">
+        <OverdueBadge row={row} />
         <span
           className="text-xs whitespace-nowrap text-muted-foreground tabular-nums"
           title={`En este estado desde el ${formatDateTime(row.statusChangedAt)}`}

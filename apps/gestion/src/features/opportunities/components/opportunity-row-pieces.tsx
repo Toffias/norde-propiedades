@@ -4,7 +4,7 @@ import type { OpportunityPipelineRow } from '@norde/core/clients/contracts';
 import { Button } from '@norde/ui/components/button';
 import { WhatsAppIcon } from '@norde/ui/components/whatsapp-icon';
 import { cn } from '@norde/ui/lib/utils';
-import { HistoryIcon, HouseIcon, StickyNoteIcon } from 'lucide-react';
+import { AlarmClockIcon, HistoryIcon, HouseIcon, StickyNoteIcon } from 'lucide-react';
 import type { Route } from 'next';
 import Link from 'next/link';
 
@@ -19,6 +19,20 @@ export type OpportunityDialog = 'note' | 'history' | 'whatsapp';
 
 export function opportunityTarget(row: OpportunityPipelineRow): OpportunityCardTarget {
   return { id: row.id, clientId: row.client.id, clientName: clientName(row.client.name) };
+}
+
+/** Pasó el plazo de su estado sin moverse (#272): el asesor ya recibió el aviso. */
+export function OverdueBadge({ row }: { readonly row: OpportunityPipelineRow }) {
+  if (!row.overdue) return null;
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-destructive"
+      title="Pasó el plazo de este estado: movela de estado"
+    >
+      <AlarmClockIcon className="h-3 w-3" aria-hidden />
+      Vencida
+    </span>
+  );
 }
 
 /** La propiedad por la que consultó, con link a su ficha. */

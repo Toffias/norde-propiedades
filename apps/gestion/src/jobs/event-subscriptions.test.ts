@@ -365,6 +365,7 @@ describe('eventSubscriptions', () => {
       'clients.client_reassigned.notify-assignee',
       'clients.opportunity_reassigned.notify-assignee',
       'clients.inquiry_assigned.notify-assignee',
+      'clients.opportunity_overdue.notify-assignee',
       'clients.search_subscribed.notify-assignee',
       'clients.import_requested.run-import',
       'properties.unit_import_requested.run-unit-import',
@@ -837,6 +838,16 @@ describe('eventSubscriptions', () => {
         assignedBy: MANAGER_ID,
       },
     });
+    // El plazo del estado vencido le avisa solo al asesor (#272).
+    await notify('clients.opportunity_overdue')?.handle({
+      ...event,
+      payload: {
+        opportunityId: OPPORTUNITY_ID,
+        clientId: CLIENT_ID,
+        agentId: AGENT_ID,
+        stageId: INQUIRY_ID,
+      },
+    });
 
     const base = { sourceEventId: event.id, clientId: CLIENT_ID, occurredAt: event.occurredAt };
     expect(calls).toEqual([
@@ -875,6 +886,11 @@ describe('eventSubscriptions', () => {
           toAgentId: AGENT_ID,
           assignedBy: MANAGER_ID,
         },
+        'system:scheduler',
+      ],
+      [
+        'notify',
+        { ...base, type: 'opportunity.overdue', entityId: OPPORTUNITY_ID, toAgentId: AGENT_ID },
         'system:scheduler',
       ],
     ]);

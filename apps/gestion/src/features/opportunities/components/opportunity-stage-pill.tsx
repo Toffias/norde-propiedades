@@ -10,6 +10,7 @@ import { ColorDot } from './catalog-pieces';
 const OPPORTUNITY_STATUS_TONES: Readonly<Record<OpportunityStatusValue, StatusTone>> = {
   new: 'green',
   contacted: 'amber',
+  interested: 'amber',
   visiting: 'amber',
   negotiating: 'amber',
   won: 'green',

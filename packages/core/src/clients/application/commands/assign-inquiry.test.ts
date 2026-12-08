@@ -9,6 +9,7 @@ import {
   InMemoryClientAgents,
   InMemoryClientsUnitOfWork,
   InMemoryInquiryPropertyLookup,
+  InMemorySavedSearchLocations,
   OTHER_AGENT_ID,
   OTHER_BRANCH_ID,
   PROPERTY_ID,
@@ -381,6 +382,7 @@ describe('AssignInquiry of an inquiry left by the AI agent (#45)', () => {
     const register = new RegisterContact({
       uow,
       properties: new InMemoryInquiryPropertyLookup(),
+      locations: new InMemorySavedSearchLocations(),
       ids,
       clock,
     });

@@ -29,6 +29,7 @@ import { DrizzleOpportunityDeadlineQuery } from './drizzle-opportunity-deadline-
 // El circuito de oportunidades (#272): plazos de los estados, mapeador y vencimientos.
 
 const noProperties = { facts: () => Promise.resolve(undefined) };
+const noLocations = { labels: () => Promise.resolve(new Map<string, never>()) };
 
 const db = useTestDatabase();
 const clock = new FixedClock('2026-12-01T12:00:00Z');
@@ -41,7 +42,13 @@ const hoursAgo = (hours: number) => new Date(clock.now().getTime() - hours * HOU
 
 async function registerContact(phone: string) {
   return registeredContact(
-    await new RegisterContact({ uow, properties: noProperties, ids, clock }).execute(
+    await new RegisterContact({
+      uow,
+      properties: noProperties,
+      locations: noLocations,
+      ids,
+      clock,
+    }).execute(
       {
         channel: 'whatsapp',
         channelExternalId: phone.slice(1),

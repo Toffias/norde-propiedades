@@ -38,6 +38,7 @@ import { DrizzleOpportunityPipelineQuery } from './drizzle-opportunity-pipeline-
 
 // La propiedad consultada no importa acá: la consulta del agente entra sin etiquetas ni sucursal.
 const noProperties = { facts: () => Promise.resolve(undefined) };
+const noLocations = { labels: () => Promise.resolve(new Map<string, never>()) };
 
 const db = useTestDatabase();
 const clock = new FixedClock('2026-03-01T10:00:00Z');
@@ -424,7 +425,13 @@ describe('opportunity actions persistence', () => {
 
   async function registerAna() {
     return registeredContact(
-      await new RegisterContact({ uow, properties: noProperties, ids, clock }).execute(
+      await new RegisterContact({
+        uow,
+        properties: noProperties,
+        locations: noLocations,
+        ids,
+        clock,
+      }).execute(
         {
           channel: 'whatsapp',
           channelExternalId: '5491166899124',

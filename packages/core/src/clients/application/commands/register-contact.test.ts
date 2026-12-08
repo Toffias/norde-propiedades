@@ -8,6 +8,7 @@ import {
   BRANCH_ID,
   InMemoryClientsUnitOfWork,
   InMemoryInquiryPropertyLookup,
+  InMemorySavedSearchLocations,
   seedClient,
   stageFixtureId,
   registeredContact,
@@ -17,12 +18,21 @@ import { RegisterContact } from './register-contact';
 
 const agent = Actor.system('agent-ia', ['clients:create', 'inquiries:receive']);
 const PROPERTY_ID = '00000000-0000-7000-8000-0000000000aa';
+const MATADEROS_ID = '00000000-0000-7000-8000-0000000000b1';
+const UNKNOWN_LOCATION_ID = '00000000-0000-7000-8000-0000000000b2';
 
 function setup() {
   const uow = new InMemoryClientsUnitOfWork();
   const clock = new FixedClock('2026-03-01T10:00:00Z');
   const properties = new InMemoryInquiryPropertyLookup();
-  const useCase = new RegisterContact({ uow, properties, ids: new SequentialIdGenerator(), clock });
+  const locations = new InMemorySavedSearchLocations(new Map([[MATADEROS_ID, 'Mataderos']]));
+  const useCase = new RegisterContact({
+    uow,
+    properties,
+    locations,
+    ids: new SequentialIdGenerator(),
+    clock,
+  });
   return { uow, clock, properties, useCase };
 }
 
@@ -476,5 +486,207 @@ describe('RegisterContact from the site chat, with contact data nobody verified 
     const result = registeredContact(await useCase.execute(whatsappContact(), agent));
 
     expect(result.clientCreated).toBe(false);
+  });
+
+  describe('search of the contact', () => {
+    const lookingFor = (
+      search: NonNullable<RegisterContactInput['opportunity']['search']>,
+      searchLocationIds: string[] = [],
+    ) =>
+      whatsappContact({
+        opportunity: {
+          type: 'sale',
+          intent: 'contact',
+          search,
+          searchLocationIds,
+          note: 'Busca un 2 ambientes',
+        },
+      });
+    const savedSearches = (uow: InMemoryClientsUnitOfWork) => [...uow.savedSearches.rows.values()];
+
+    it('saves what the client is looking for, tied to the opportunity, and audits it', async () => {
+      const { uow, useCase } = setup();
+
+      const result = registeredContact(
+        await useCase.execute(
+          lookingFor(
+            {
+              operation: 'sale',
+              propertyType: 'apartment',
+              location: 'Mataderos',
+              currency: 'USD',
+              maxPriceCents: 12_000_000n,
+              minRooms: 2,
+              maxRooms: 2,
+            },
+            [MATADEROS_ID],
+          ),
+          agent,
+        ),
+      );
+
+      const [search] = savedSearches(uow);
+      expect(search).toMatchObject({
+        clientId: result.clientId,
+        opportunityId: result.opportunityId,
+        name: undefined,
+        operation: 'sale',
+        propertyTypes: ['apartment'],
+        currency: 'USD',
+        minPriceCents: undefined,
+        maxPriceCents: 12_000_000n,
+        locationIds: [MATADEROS_ID],
+        minRooms: 2,
+        autoSend: false,
+        frequency: 'weekly',
+      });
+      const entry = uow.audit.entries.find((e) => e.action === 'client.saved_search_created');
+      expect(entry).toMatchObject({
+        kind: 'created',
+        actorId: 'system:agent-ia',
+        entityType: 'client',
+        entityId: result.clientId,
+        clientIds: [result.clientId],
+        changes: {
+          savedSearchId: { before: null, after: search?.id },
+          opportunityId: { before: null, after: result.opportunityId },
+          operation: { before: null, after: 'sale' },
+          propertyTypes: { before: null, after: ['apartment'] },
+          locationIds: { before: null, after: [MATADEROS_ID] },
+          minRooms: { before: null, after: 2 },
+          autoSend: { before: null, after: false },
+        },
+      });
+    });
+
+    it('keeps the zone in the name when it is not in the catalog', async () => {
+      const { uow, useCase } = setup();
+
+      await useCase.execute(
+        lookingFor({ operation: 'sale', location: 'Villa Ensueño', minRooms: 2 }, [
+          UNKNOWN_LOCATION_ID,
+        ]),
+        agent,
+      );
+
+      expect(savedSearches(uow)[0]).toMatchObject({
+        name: 'Zona a confirmar: Villa Ensueño',
+        locationIds: [],
+        minRooms: 2,
+      });
+    });
+
+    it('takes the operation from the opportunity and drops values outside the catalog', async () => {
+      const { uow, useCase } = setup();
+
+      await useCase.execute(
+        whatsappContact({
+          opportunity: {
+            type: 'rent',
+            intent: 'info',
+            search: { propertyType: 'castle', currency: 'EUR', maxPriceCents: 1n, minRooms: 3 },
+          },
+        }),
+        agent,
+      );
+
+      expect(savedSearches(uow)[0]).toMatchObject({
+        operation: 'rent',
+        propertyTypes: [],
+        currency: undefined,
+        maxPriceCents: undefined,
+        minRooms: 3,
+      });
+    });
+
+    it('does not save a search without preferences, for an appraisal or without a search', async () => {
+      const { uow, useCase } = setup();
+
+      await useCase.execute(lookingFor({ operation: 'sale' }), agent);
+      await useCase.execute(
+        whatsappContact({
+          opportunity: { type: 'appraisal', intent: 'contact', search: { location: 'Mataderos' } },
+        }),
+        agent,
+      );
+      await useCase.execute(whatsappContact(), agent);
+
+      expect(savedSearches(uow)).toEqual([]);
+      expect(uow.audit.entries.map((e) => e.action)).not.toContain('client.saved_search_created');
+    });
+
+    it('updates the search of the opportunity instead of adding another one', async () => {
+      const { uow, useCase } = setup();
+      await useCase.execute(lookingFor({ operation: 'sale', location: 'Mataderos' }), agent);
+
+      await useCase.execute(
+        lookingFor({ operation: 'sale', location: 'Mataderos', minRooms: 3 }, [MATADEROS_ID]),
+        agent,
+      );
+
+      const searches = savedSearches(uow);
+      expect(searches).toHaveLength(1);
+      expect(searches[0]).toMatchObject({
+        name: undefined,
+        locationIds: [MATADEROS_ID],
+        minRooms: 3,
+      });
+      const entry = uow.audit.entries.find((e) => e.action === 'client.saved_search_updated');
+      expect(entry?.changes).toEqual({
+        name: { before: 'Zona a confirmar: Mataderos', after: null },
+        locationIds: { before: null, after: [MATADEROS_ID] },
+        minRooms: { before: null, after: 3 },
+      });
+    });
+
+    it('keeps what the advisor decided and skips the history when nothing changed', async () => {
+      const { uow, useCase } = setup();
+      const search = { operation: 'sale', location: 'Mataderos', minRooms: 2 };
+      await useCase.execute(lookingFor(search, [MATADEROS_ID]), agent);
+      const [saved] = savedSearches(uow);
+      if (!saved) throw new Error('Expected a saved search');
+      uow.savedSearches.rows.set(saved.id, {
+        ...saved,
+        name: 'Ana: 2 amb en Mataderos',
+        autoSend: true,
+        frequency: 'daily',
+      });
+      const entries = uow.audit.entries.length;
+
+      await useCase.execute(lookingFor(search, [MATADEROS_ID]), agent);
+      expect(uow.audit.entries.slice(entries).map((e) => e.action)).not.toContain(
+        'client.saved_search_updated',
+      );
+
+      await useCase.execute(lookingFor({ ...search, minRooms: 3 }, [MATADEROS_ID]), agent);
+      expect(savedSearches(uow)[0]).toMatchObject({
+        name: 'Ana: 2 amb en Mataderos',
+        autoSend: true,
+        frequency: 'daily',
+        minRooms: 3,
+      });
+    });
+
+    it('does not save the search of an unverified web chat contact', async () => {
+      const { uow, useCase } = setup();
+      await seedClient(uow);
+
+      const output = unwrap(
+        await useCase.execute(
+          webChatContact({
+            opportunity: {
+              type: 'sale',
+              intent: 'contact',
+              search: { operation: 'sale', location: 'Mataderos', minRooms: 2 },
+              searchLocationIds: [MATADEROS_ID],
+            },
+          }),
+          agent,
+        ),
+      );
+
+      expect(output.status).toBe('pending_review');
+      expect(savedSearches(uow)).toEqual([]);
+    });
   });
 });

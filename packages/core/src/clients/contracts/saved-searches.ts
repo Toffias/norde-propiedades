@@ -60,6 +60,16 @@ function checkPriceRange(
   }
 }
 
+/**
+ * Lo que el agente de IA trae como texto libre y la búsqueda guarda con valores fijos: lo que no es
+ * un valor válido se descarta (`undefined`), no frena el registro del contacto.
+ */
+export const ContactSearchValuesSchema = z.object({
+  operation: z.enum(OPERATIONS).optional().catch(undefined),
+  propertyType: z.enum(PROPERTY_TYPES).optional().catch(undefined),
+  currency: z.enum(CURRENCIES).optional().catch(undefined),
+});
+
 export const CreateSavedSearchInputSchema = SavedSearchFieldsSchema.extend({
   clientId: z.uuid(),
 }).superRefine(checkPriceRange);

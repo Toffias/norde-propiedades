@@ -20,12 +20,19 @@ import {
 
 // La propiedad consultada no importa acá: la consulta del agente entra sin etiquetas ni sucursal.
 const noProperties = { facts: () => Promise.resolve(undefined) };
+const noLocations = { labels: () => Promise.resolve(new Map<string, never>()) };
 
 const db = useTestDatabase();
 const clock = new FixedClock('2026-03-01T10:00:00Z');
 const ids = new UuidV7IdGenerator();
 const uow = createClientsUnitOfWork(db, { ids, clock });
-const registerContact = new RegisterContact({ uow, properties: noProperties, ids, clock });
+const registerContact = new RegisterContact({
+  uow,
+  properties: noProperties,
+  locations: noLocations,
+  ids,
+  clock,
+});
 const agent = Actor.system('agent-ia', ['clients:create', 'inquiries:receive']).withCorrelation(
   'wamid.1',
 );

@@ -1,4 +1,5 @@
 import type { PageSlice } from '../../../shared';
+import type { CountRange } from '../../domain/public-search';
 import type {
   Currency,
   Operation,
@@ -40,6 +41,8 @@ export interface PanelPropertyFilterCriteria {
         readonly maxCents: bigint | undefined;
       }
     | undefined;
+  /** Ambientes en alguno de estos rangos (#267); las que no los cargaron quedan afuera. */
+  readonly roomRanges?: readonly CountRange[] | undefined;
   /** Solo estas propiedades (selección de una acción masiva, comparador). */
   readonly ids: readonly string[] | undefined;
   /** Solo las de estos códigos de referencia (avisos de portales que se vinculan por código). */

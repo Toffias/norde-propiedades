@@ -76,6 +76,12 @@ export interface OwnerReportActivity {
   readonly inquiries: number;
 }
 
+/** Cuántas consultas llegaron por un canal (`web_form`, `mercadolibre`, `zonaprop`…). */
+export interface OwnerReportChannelInquiries {
+  readonly channel: string;
+  readonly inquiries: number;
+}
+
 /** Lo que se le informa al propietario de un período: dónde está publicada y qué movimiento tuvo. */
 export interface OwnerReport {
   readonly from: string;
@@ -84,6 +90,8 @@ export interface OwnerReport {
   readonly emailSends: number;
   readonly whatsappSends: number;
   readonly inquiries: number;
+  /** Las consultas del período por el medio por el que llegaron, de más a menos (#267). */
+  readonly inquiriesByChannel: readonly OwnerReportChannelInquiries[];
   readonly interested: number;
   /** Visitas y contactos sumados de todos los portales. */
   readonly portalViews: number;

@@ -136,6 +136,7 @@ export default async function PropertyDetailPage({
     propertyId: detail.id,
     code: detail.code,
     operations: detail.operations.map((operation) => operation.operation),
+    currentUser: { id: session.profile.id, name: session.profile.name },
   };
 
   return (

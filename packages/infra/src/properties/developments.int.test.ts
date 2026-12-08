@@ -20,6 +20,7 @@ import {
   locations,
   mediaItems,
   properties,
+  propertyOperations,
   propertyTags,
 } from '../db/schema';
 import { UuidV7IdGenerator } from '../shared/uuid-v7-id-generator';
@@ -413,6 +414,84 @@ describe('DrizzleDevelopmentListQuery', () => {
     expect(page.items[0]).toMatchObject({ code: 'EMP9999', unitCount: 2 });
   });
 
+  it('filters by the rooms and the price of a same active unit (#270)', async () => {
+    /** Una unidad con sus ambientes y su precio de venta. */
+    const unitOf = async (
+      code: string,
+      developmentId: string,
+      rooms: number,
+      currency: 'USD' | 'ARS',
+      priceCents: bigint,
+    ) => {
+      const unit = aUnit(code, developmentId);
+      await propertyRepository.save(unit, PRODUCER);
+      await db
+        .update(properties)
+        .set({ rooms })
+        .where(sql`${properties.id} = ${unit.id}`);
+      await db
+        .update(propertyOperations)
+        .set({ currency, priceCents })
+        .where(sql`${propertyOperations.propertyId} = ${unit.id}`);
+      return unit;
+    };
+    const twoRooms = await aDevelopment('EMP0001');
+    const fourRooms = await aDevelopment('EMP0002');
+    const trashedUnit = await aDevelopment('EMP0003');
+    const noUnits = await aDevelopment('EMP0004');
+    for (const development of [twoRooms, fourRooms, trashedUnit, noUnits]) {
+      await repository.save(development, PRODUCER);
+    }
+    await unitOf('DEP0001', twoRooms.id, 2, 'USD', 12_000_000n);
+    await unitOf('DEP0002', fourRooms.id, 5, 'USD', 25_000_000n);
+    await unitOf('DEP0003', fourRooms.id, 1, 'ARS', 9_000_000_000n);
+    const trashed = await unitOf('DEP0004', trashedUnit.id, 2, 'USD', 12_000_000n);
+    await db
+      .update(properties)
+      .set({ deletedAt: NOW, deletedBy: PRODUCER })
+      .where(sql`${properties.id} = ${trashed.id}`);
+
+    const codes = async (units: DevelopmentListCriteria['units']) =>
+      (await list.search({ ...BASE, units, sort: { field: 'code', direction: 'asc' } })).items.map(
+        (item) => item.code,
+      );
+    const usd = (minCents?: bigint, maxCents?: bigint) => ({
+      currency: 'USD' as const,
+      minCents,
+      maxCents,
+    });
+
+    expect(await codes({ roomRanges: [{ min: 2, max: 2 }], price: undefined })).toEqual([
+      'EMP0001',
+    ]);
+    // "4 o más".
+    expect(await codes({ roomRanges: [{ min: 4 }], price: undefined })).toEqual(['EMP0002']);
+    expect(await codes({ roomRanges: undefined, price: usd(10_000_000n) })).toEqual([
+      'EMP0001',
+      'EMP0002',
+    ]);
+    expect(await codes({ roomRanges: undefined, price: usd(undefined, 15_000_000n) })).toEqual([
+      'EMP0001',
+    ]);
+    expect(
+      await codes({
+        roomRanges: undefined,
+        price: { currency: 'ARS', minCents: undefined, maxCents: undefined },
+      }),
+    ).toEqual(['EMP0002']);
+    // La misma unidad cumple los dos: la de 1 ambiente de EMP0002 está en pesos.
+    expect(await codes({ roomRanges: [{ min: 1, max: 1 }], price: usd() })).toEqual([]);
+    expect(
+      (
+        await list.mapPins(
+          { ...MAP_FILTERS, units: { roomRanges: [{ min: 4 }], price: undefined } },
+          { south: -34.6, west: -58.45, north: -34.57, east: -58.42 },
+          10,
+        )
+      ).items.map((pin) => pin.code),
+    ).toEqual(['EMP0002']);
+  });
+
   it('shows the cover of each row, or its first photo', async () => {
     const development = await aDevelopment('EMP9998');
     await repository.save(development, PRODUCER);
@@ -465,24 +544,36 @@ describe('DrizzleDevelopmentListQuery', () => {
       { ...BASE, constructionStatus: ['finished'] },
       { ...BASE, tagId: tag },
       { ...BASE, codes: ['EMP0042', 'EMP0007'] },
+      {
+        ...BASE,
+        units: {
+          roomRanges: [{ min: 2, max: 2 }, { min: 4 }],
+          price: { currency: 'USD', minCents: 10_000_000n, maxCents: undefined },
+        },
+      },
       { ...BASE, sort: { field: 'name', direction: 'asc' } },
       { ...BASE, sort: { field: 'code', direction: 'desc' } },
       { ...BASE, sort: { field: 'deliveryDate', direction: 'asc' } },
     ];
     for (const criteria of cases) {
-      expect(scansWithIndex(await pagePlan(criteria)), JSON.stringify(criteria)).toBe(true);
+      const label = JSON.stringify(criteria, (_, value: unknown) =>
+        typeof value === 'bigint' ? value.toString() : value,
+      );
+      expect(scansWithIndex(await pagePlan(criteria)), label).toBe(true);
     }
   });
 });
 
+const MAP_FILTERS = {
+  text: undefined,
+  status: undefined,
+  developmentType: undefined,
+  constructionStatus: undefined,
+  tagId: undefined,
+};
+
 describe('DrizzleDevelopmentListQuery.mapPins', () => {
-  const FILTERS = {
-    text: undefined,
-    status: undefined,
-    developmentType: undefined,
-    constructionStatus: undefined,
-    tagId: undefined,
-  };
+  const FILTERS = MAP_FILTERS;
   const PALERMO = { south: -34.6, west: -58.45, north: -34.57, east: -58.42 };
 
   it('returns the active developments inside the area, with their units', async () => {

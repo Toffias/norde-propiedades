@@ -9,7 +9,7 @@ import {
   stubPropertyPhotos,
   type CreatedProperty,
 } from './support/properties';
-import { storageStateFor } from './support/users';
+import { seedUser, storageStateFor, type Role } from './support/users';
 
 // Reservas (#13). Se reserva desde la ficha de una propiedad disponible: cada test crea la suya
 // (como admin la pasa a disponible) y el contacto que reserva.
@@ -29,18 +29,39 @@ async function availableProperty(page: Page): Promise<CreatedProperty> {
   return property;
 }
 
-/** Reserva la propiedad abierta para el contacto, con un valor de seña. */
-async function reserve(page: Page, property: CreatedProperty, contact: CreatedContact) {
+/**
+ * Reserva la propiedad abierta: al reservar solo se pide el precio y quién la cerró, que de entrada
+ * es quien reserva (#267).
+ */
+async function reserveWithPrice(page: Page, property: CreatedProperty, role: Role) {
   await page.getByRole('button', { name: 'Reservar' }).click();
   const dialog = page.getByRole('dialog', { name: `Reservar ${property.code}` });
-  await pickOption(page, dialog.getByRole('combobox', { name: 'Contacto' }), {
+  await expect(dialog.getByRole('combobox', { name: 'Cerrada por' })).toContainText(
+    seedUser(role).name,
+  );
+  await expect(dialog.getByRole('combobox', { name: /Contacto/ })).toHaveCount(0);
+  await expect(dialog.getByLabel('Fecha estimada de firma')).toHaveCount(0);
+  await dialog.getByLabel('Precio').fill('5000');
+  await dialog.getByRole('button', { name: 'Reservar' }).click();
+  await expect(page.getByText(`${property.code} quedó reservada`)).toBeVisible();
+}
+
+/** Reserva la propiedad abierta y después le carga el contacto y la fecha de firma. */
+async function reserve(page: Page, property: CreatedProperty, contact: CreatedContact) {
+  await reserveWithPrice(page, property, 'admin');
+  await page
+    .locator('[data-slot="card"]')
+    .filter({ has: page.getByRole('heading', { level: 2, name: 'Reserva' }) })
+    .getByRole('button', { name: 'Editar' })
+    .click();
+  const edit = page.getByRole('dialog', { name: 'Editar la reserva' });
+  await pickOption(page, edit.getByRole('combobox', { name: 'Contacto' }), {
     label: 'Buscar contacto',
     text: contact.name,
   });
-  await dialog.getByLabel('Valor (opcional)').fill('5000');
-  await dialog.getByLabel('Fecha estimada de firma').fill('2026-12-15');
-  await dialog.getByRole('button', { name: 'Reservar' }).click();
-  await expect(page.getByText(`${property.code} quedó reservada`)).toBeVisible();
+  await edit.getByLabel('Fecha estimada de firma').fill('2026-12-15');
+  await edit.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText('Reserva actualizada')).toBeVisible();
 }
 
 async function reservedProperty(page: Page) {
@@ -55,10 +76,7 @@ test.describe('reservar', () => {
     const contact = await createContact(page);
     const property = await availableProperty(page);
 
-    await page.getByRole('button', { name: 'Reservar' }).click();
-    const dialog = page.getByRole('dialog', { name: `Reservar ${property.code}` });
-    await dialog.getByRole('button', { name: 'Reservar' }).click();
-    await expect(page.getByText(`${property.code} quedó reservada`)).toBeVisible();
+    await reserveWithPrice(page, property, 'admin');
 
     const card = page.locator('[data-slot="card"]').filter({
       has: page.getByRole('heading', { level: 2, name: 'Reserva' }),
@@ -187,11 +205,9 @@ test.describe('permisos', () => {
     const agent = await browser.newContext({ storageState: storageStateFor('agent') });
     const agentPage = await agent.newPage();
     await stubPropertyPhotos(agentPage);
-    // El selector de contactos del agente solo muestra los suyos.
-    const contact = await createContact(agentPage);
 
     await openProperty(agentPage, property.code);
-    await reserve(agentPage, property, contact);
+    await reserveWithPrice(agentPage, property, 'agent');
 
     await expect(agentPage.getByText('Activa')).toBeVisible();
     for (const action of ['Dar por caída', 'Firmar']) {

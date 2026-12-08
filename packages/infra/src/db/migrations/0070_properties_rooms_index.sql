@@ -1,0 +1,1 @@
+CREATE INDEX "properties_rooms_idx" ON "core"."properties" USING btree ("rooms") WHERE deleted_at is null;

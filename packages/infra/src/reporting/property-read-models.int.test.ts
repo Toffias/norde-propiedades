@@ -571,4 +571,35 @@ describe('DrizzlePropertyStatisticsQuery', () => {
       },
     ]);
   });
+
+  it('counts the inquiries of the range by channel, most first, without the deleted', async () => {
+    const propertyId = await aProperty('DEP0402');
+    const inquiry = async (channel: string, receivedAt: string, deleted = false) => {
+      await db.insert(inquiries).values({
+        id: ids.next(),
+        channel,
+        receivedAt: new Date(receivedAt),
+        propertyId,
+        ...stamps,
+        ...(deleted ? { deletedAt: NOW } : {}),
+      });
+    };
+    await inquiry('web_form', '2026-09-05T15:00:00Z');
+    await inquiry('mercadolibre', '2026-09-06T15:00:00Z');
+    await inquiry('mercadolibre', '2026-09-07T15:00:00Z');
+    await inquiry('zonaprop', '2026-09-08T15:00:00Z', true);
+    // Fuera del rango: 1 de septiembre 01:00 UTC todavía es agosto en Buenos Aires.
+    await inquiry('whatsapp', '2026-09-01T01:00:00Z');
+
+    const statistics = new DrizzlePropertyStatisticsQuery(db);
+    expect(
+      await statistics.inquiriesByChannel(propertyId, {
+        from: new Date('2026-09-01T03:00:00Z'),
+        to: new Date('2026-10-01T03:00:00Z'),
+      }),
+    ).toEqual([
+      { channel: 'mercadolibre', inquiries: 2 },
+      { channel: 'web_form', inquiries: 1 },
+    ]);
+  });
 });

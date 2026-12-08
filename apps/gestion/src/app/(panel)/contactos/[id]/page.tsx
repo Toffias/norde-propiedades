@@ -172,7 +172,7 @@ async function TabContent({
   readonly detail: ClientDetail;
   readonly query: SearchParams;
 }) {
-  const { actor } = await requireSession();
+  const { actor, profile } = await requireSession();
   const { clients, properties } = getContainer();
   const clientId = detail.id;
   const card = (body: ReactNode) => <Card className="gap-0 overflow-hidden p-0">{body}</Card>;
@@ -247,6 +247,7 @@ async function TabContent({
             canEdit={detail.can.edit}
             canTurnOnAutoSend={actor.can('followups:automatic')}
             canReserve={actor.can('reservations:create')}
+            currentUser={{ id: profile.id, name: profile.name }}
             recipients={{
               emails: detail.emails.map((email) => email.address),
               phones: detail.phones.map((phone) => phone.number),

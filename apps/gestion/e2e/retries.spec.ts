@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
 
-import { pickOption } from './support/appraisals';
 import { createContact, openContactTab } from './support/clients';
 import { changeStatus } from './support/menus';
 import { loseNextActionResponse } from './support/network';
@@ -37,18 +36,13 @@ test('una reserva guardada cuya respuesta se perdió se confirma al reintentar',
   page,
 }) => {
   await stubPropertyPhotos(page);
-  const contact = await createContact(page);
   const property = await createProperty(page, { price: '150000' });
   await openProperty(page, property.code);
   await changeStatus(page, 'Disponible', 'Ahora está disponible.');
 
   await page.getByRole('button', { name: 'Reservar' }).click();
   const dialog = page.getByRole('dialog', { name: `Reservar ${property.code}` });
-  await pickOption(page, dialog.getByRole('combobox', { name: 'Contacto' }), {
-    label: 'Buscar contacto',
-    text: contact.name,
-  });
-  await dialog.getByLabel('Fecha estimada de firma').fill('2026-12-15');
+  await dialog.getByLabel('Precio').fill('5000');
 
   await loseNextActionResponse(page, 'idempotencyKey');
   await dialog.getByRole('button', { name: 'Reservar' }).click();

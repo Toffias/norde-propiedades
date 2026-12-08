@@ -367,7 +367,7 @@ Al confirmar se guarda el archivo y un job de `apps/gestion` (`clients.import_re
 
 Configuración en **Mi empresa → Oportunidades** (`/mi-empresa/oportunidades`). Cualquiera que puede ver la configuración la ve; para cambiarla hace falta `settings:update`. Alta y edición van en el panel lateral, y el orden se cambia arrastrando (o con el teclado).
 
-**Estados** (ADR 0013): cada estado editable tiene nombre, color y orden, y pertenece a una **categoría fija del dominio**: nueva, contactado, visitando, negociando, ganada, perdida o aplica a otra inmobiliaria. La oportunidad guarda el estado (`stage_id`) y su categoría (`status`); las reglas y los reportes usan la categoría.
+**Estados** (ADR 0013): cada estado editable tiene nombre, color y orden, y pertenece a una **categoría fija del dominio**: nueva, contactado, interesado, visitando, negociando, ganada, perdida o aplica a otra inmobiliaria. Norde usa solo las del circuito (§3.3.11). La oportunidad guarda el estado (`stage_id`) y su categoría (`status`); las reglas y los reportes usan la categoría.
 
 - De fábrica hay un estado por categoría (Nuevo, Contactado, Visitando, Negociando, Ganada, Perdida, Aplica a otra inmobiliaria). Norde los renombra, recolorea, ordena o agrega. El orden es el de las secciones de la lista y las columnas del tablero.
 - La categoría de un estado no cambia después de crearlo. Hay hasta 30 estados.
@@ -614,6 +614,19 @@ Pendiente de #104: compartir desde la ficha de la propiedad y la vista rápida d
 - Auditoría contra el contacto: `client.saved_search_created`, `.saved_search_updated` (solo lo que cambió), `.saved_search_deleted` y `.saved_search_restored`. Destacar suma la oportunidad a `client.listings_featured`; el switch registra `client.featured_auto_send_changed`.
 
 **Diferencias con Tokko**: la coincidencia es una foto del momento de destacar, con una regla explícita. Las búsquedas tienen papelera y tope por contacto.
+
+### 3.3.11 Circuito de oportunidades, plazos y mapeador de estados (#272)
+
+Norde trabaja las oportunidades con un circuito corto (ADR 0059): el administrador asigna la consulta a un asesor, que la lleva de **Pendiente contactar** a **Contactado**, **Interesado** y **Visita agendada**, o la cierra como **No interesado** (con un motivo de cierre). Esos cinco estados son las pestañas de la lista y las columnas del tablero.
+
+- **Categorías del circuito**: nueva, contactado, interesado, visitando y perdida conservan siempre un estado activo. Negociando, ganada y aplica a otra siguen existiendo (datos de Tokko, reglas viejas), pero pueden quedar sin estados activos. En el alta de un estado solo se ofrecen las del circuito.
+- **Plazo por estado**: cada estado abierto puede tener un plazo en horas (de 1 a 720; vacío, sin plazo). De fábrica: Pendiente contactar 24 h, Contactado 48 h, Interesado 24 h. Corre desde el último cambio de estado o la última asignación, lo que sea más reciente; solo para oportunidades con asesor.
+- **Vencidas**: cada 15 minutos un job marca las que pasaron el plazo, les avisa **solo al asesor** en la campana ("Venció el plazo de la oportunidad de …") y lo deja en su historial (`opportunity.overdue`). La lista y el tablero las muestran con el badge **Vencida**. Moverla de estado o reasignarla saca la marca y vuelve a correr el plazo.
+- **Mapeador de estados** (Mi empresa → Oportunidades → Mapeador de estados, con `settings:update`):
+  - **Estados en desuso**: los estados activos fuera del circuito. Cada uno se pasa a un estado del circuito con "Pasar y retirar": el estado queda inactivo apuntando a su reemplazo, y sus oportunidades se mueven en segundo plano (Procesos de la campana). El paso no valida transiciones y reabre las cerradas: por eso Ganada → Interesado reabre las ganadas. Sugerencias: Negociando → Contactado, Aplica a otra → Interesado, Ganada → Interesado.
+  - **Estados de Tokko**: la lista de estados que trae la importación de Tokko y a qué estado del panel equivale cada uno, o "Cerrada (según el motivo de Tokko)". Una fila con un estado que no está en la lista queda como problema de la importación. Si el estado elegido fue retirado, se usa su reemplazo. El plazo de lo importado corre desde la importación.
+- **Campana**: la primera vez del día (hora de Buenos Aires) que se abre el panel con avisos sin leer, la campana se abre sola en Avisos. Lo recuerda el navegador.
+- **Despliegue** (migración `0070`): los estados de fábrica que no se renombraron pasan a Pendiente contactar, Visita agendada y No interesado; se agrega Interesado; los plazos de fábrica se cargan; las oportunidades que ya estaban vencidas quedan marcadas sin avisar.
 
 ### 3.4 Cruce de búsquedas con stock (seguimientos automáticos, #106)
 

@@ -2,6 +2,7 @@ import {
   ApplyOpportunityRules,
   NO_RULES,
   BulkUpdateOpportunities,
+  RetireOpportunityStage,
   RunOpportunityBulkOperation,
   UpdateOpportunityReferral,
   type OpportunityBulkCriteria,
@@ -168,6 +169,57 @@ describe('opportunity bulk actions', () => {
     expect(audit.every((a) => a.actorId === AGENT && a.correlationId === queued.operationId)).toBe(
       true,
     );
+  });
+
+  it('retires a stage and the job reopens its closed opportunities in the replacement', async () => {
+    await seed();
+    const won = '00000000-0000-7000-9000-0000000000ff';
+    await db.insert(opportunities).values({
+      id: won,
+      clientId: CLIENT,
+      originChannel: 'whatsapp',
+      type: 'sale',
+      intent: 'info',
+      status: 'won',
+      stageId: SEEDED_STAGES.won,
+      agentId: AGENT,
+      branchId: BRANCH,
+      statusChangedAt: NOW,
+      closedAt: NOW,
+      createdAt: NOW,
+      updatedAt: NOW,
+      ...authored,
+    });
+    const admin = Actor.user(AGENT, ['opportunities:*', 'settings:update']).withBranch(BRANCH);
+    const retire = new RetireOpportunityStage({ uow, pipeline, ids, clock });
+    expect(
+      unwrap(
+        await retire.execute(
+          { stageId: SEEDED_STAGES.won, replacementId: SEEDED_STAGES.interested },
+          admin,
+        ),
+      ),
+    ).toEqual({ moving: 1 });
+    const [queued] = await db.select().from(opportunityBulkOperations);
+    if (!queued) throw new Error('expected a job');
+
+    const run = new RunOpportunityBulkOperation({
+      uow,
+      pipeline,
+      agents,
+      ids,
+      clock,
+      requesters: { actorFor: (userId) => Promise.resolve(userId === AGENT ? admin : undefined) },
+    });
+    expect(unwrap(await run.execute({ operationId: queued.id }, jobs))).toEqual({
+      status: 'done',
+    });
+
+    const [reopened] = await db
+      .select({ status: opportunities.status, stageId: opportunities.stageId })
+      .from(opportunities)
+      .where(eq(opportunities.id, won));
+    expect(reopened).toEqual({ status: 'interested', stageId: SEEDED_STAGES.interested });
   });
 
   it('applies an automatic rule once per event, keeping the event id', async () => {

@@ -18,6 +18,7 @@ const ActionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('change_stage'), stageId: z.string() }),
   z.object({ kind: z.literal('close'), closeReasonId: z.string() }),
   z.object({ kind: z.literal('reassign'), agentId: z.string().nullable() }),
+  z.object({ kind: z.literal('remap'), stageId: z.string() }),
 ]);
 
 const SelectionSchema = z.discriminatedUnion('kind', [

@@ -9,7 +9,14 @@ import { FixedClock } from '@norde/core/shared/testing';
 import { describe, expect, it } from 'vitest';
 
 import { useTestDatabase } from '../../test/database';
-import { auditLog, clientChannels, clients, opportunities, outbox } from '../db/schema';
+import {
+  auditLog,
+  clientChannels,
+  clients,
+  opportunities,
+  outbox,
+  savedSearches,
+} from '../db/schema';
 import { UuidV7IdGenerator } from '../shared/uuid-v7-id-generator';
 
 import { createClientsUnitOfWork } from './clients-unit-of-work';
@@ -73,7 +80,7 @@ describe('clients persistence', () => {
       'clients.inquiry_received',
       'clients.opportunity_created',
     ]);
-    const entries = await db.select().from(auditLog).orderBy(auditLog.entityType);
+    const entries = await db.select().from(auditLog).orderBy(auditLog.entityType, auditLog.action);
     expect(entries).toMatchObject([
       {
         action: 'client.registered',
@@ -84,6 +91,13 @@ describe('clients persistence', () => {
           phones: { before: null, after: [{ kind: 'mobile', number: '+5491166899124' }] },
         },
       },
+      // La búsqueda que contó el cliente queda en el contacto, auditada contra él.
+      {
+        action: 'client.saved_search_created',
+        entityId: registeredContact(result).clientId,
+        clientIds: [registeredContact(result).clientId],
+        changes: { name: { before: null, after: 'Zona a confirmar: Palermo' } },
+      },
       // La consulta que deja el agente en la bandeja (#45).
       { action: 'inquiry.received', clientIds: [] },
       {
@@ -91,6 +105,19 @@ describe('clients persistence', () => {
         clientIds: [registeredContact(result).clientId],
         // Los centavos se guardan crudos, marcados para recuperar el bigint (`toJsonb`).
         changes: { search: { after: { maxPriceCents: { $bigint: '80000000' } } } },
+      },
+    ]);
+
+    // Sin moneda, el tope de precio no se guarda; la zona no vino del catálogo.
+    expect(await db.select().from(savedSearches)).toMatchObject([
+      {
+        clientId: registeredContact(result).clientId,
+        opportunityId: registeredContact(result).opportunityId,
+        name: 'Zona a confirmar: Palermo',
+        operation: 'rent',
+        maxPriceCents: null,
+        locationIds: [],
+        autoSend: false,
       },
     ]);
 

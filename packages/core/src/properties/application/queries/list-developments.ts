@@ -15,6 +15,7 @@ import {
 } from '../../contracts';
 import type { FileStorage } from '../../../settings';
 import { toCover } from '../cover-urls';
+import { developmentUnitFilter } from '../development-unit-filter';
 import type { DevelopmentListQuery } from '../ports/development-list-query';
 import type { UserNames } from '../ports/user-names';
 
@@ -56,6 +57,7 @@ export class ListDevelopments {
       developmentType: query.developmentType,
       constructionStatus: query.constructionStatus,
       tagId: query.tagId,
+      units: developmentUnitFilter(query),
       sort: query.sort,
       ...toOffsetLimit({ page, pageSize }),
     });

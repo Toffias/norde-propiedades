@@ -7,7 +7,7 @@ import {
   type PropertyId,
 } from '@norde/core/properties';
 import { parseId, type Result } from '@norde/core/shared';
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql, type SQL } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import { describe, expect, inject, it } from 'vitest';
@@ -402,6 +402,8 @@ async function seedPortfolio(): Promise<void> {
       province,
       locationId,
       street: `Calle ${i + 1}`,
+      // De 1 a 6 ambientes; una de cada siete, sin cargar.
+      rooms: i % 7 === 0 ? null : (i % 6) + 1,
       producerUserId: i % 10 === 0 ? PRODUCER : OTHER,
       branchId: i % 4 === 0 ? BRANCH : null,
       createdAt: new Date(Date.UTC(2025, 0, 1) + i * 60_000),
@@ -584,6 +586,31 @@ describe('DrizzlePanelPropertyListQuery', () => {
     expect(prices).toEqual([...prices].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
   });
 
+  it('filters by rooms: each option is its count and "or more" has no top', async () => {
+    await seedPortfolio();
+    const withRooms = async (condition: SQL) =>
+      (
+        await db
+          .select({ total: sql<number>`count(*)::int` })
+          .from(properties)
+          .where(sql`${condition} and ${properties.deletedAt} is null`)
+      )[0]?.total;
+
+    const twoOrFourPlus = await query.search({
+      ...BASE,
+      roomRanges: [{ min: 2, max: 2 }, { min: 4 }],
+    });
+    expect(
+      twoOrFourPlus.items.every((item) => {
+        const rooms = item.attributes.rooms;
+        return rooms !== undefined && (rooms === 2 || rooms >= 4);
+      }),
+    ).toBe(true);
+    expect(twoOrFourPlus.total).toBe(
+      await withRooms(sql`(${properties.rooms} = 2 or ${properties.rooms} >= 4)`),
+    );
+  });
+
   it('filters by catalog locations, with their subtree, and by name when there is none', async () => {
     await seedPortfolio();
     const inCity = async (city: string) =>
@@ -626,6 +653,7 @@ describe('DrizzlePanelPropertyListQuery', () => {
     ['text', { text: 'p00042' }],
     ['location', { location: [LOCATION.vicenteLopez, LOCATION.palermo] }],
     ['type and status', { propertyType: ['house', 'ph'], status: ['available'] }],
+    ['rooms', { roomRanges: [{ min: 2, max: 2 }, { min: 4 }] }],
     ['my properties', { owner: { kind: 'producer', userId: PRODUCER } }],
     ['my branch', { owner: { kind: 'branch', branchId: BRANCH } }],
     ['trash', { view: 'trash' }],

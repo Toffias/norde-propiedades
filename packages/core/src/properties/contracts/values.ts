@@ -40,3 +40,10 @@ export const MANUAL_STATUS_VALUES = [
   'withdrawn',
 ] as const satisfies readonly PropertyStatusValue[];
 export type ManualStatusValue = (typeof MANUAL_STATUS_VALUES)[number];
+
+/**
+ * Ambientes del buscador del panel (#267): 1, 2, 3 y "4 o más", como en la web. Van como texto
+ * porque llegan de la URL.
+ */
+export const PANEL_ROOM_OPTIONS = ['1', '2', '3', '4'] as const;
+export type PanelRoomOption = (typeof PANEL_ROOM_OPTIONS)[number];

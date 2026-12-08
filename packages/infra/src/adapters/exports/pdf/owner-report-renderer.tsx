@@ -1,3 +1,4 @@
+import { CONTACT_CHANNEL_LABELS } from '@norde/core/clients/contracts';
 import type {
   DocumentContact,
   OwnerReportContent,
@@ -36,8 +37,10 @@ import { PDF_COLORS, PDF_TYPE } from './theme';
 // - la tarjeta de la propiedad con foto, datos clave y precio;
 // - una tabla para comparar los envíos y las consultas de los últimos 15 y 30 días y desde el alta;
 // - el movimiento del período elegido, con el gráfico mes a mes;
+// - las consultas del período según el medio por el que llegaron (#267);
 // - las estadísticas de cada portal y cuenta, cada una con su explicación;
-// - las publicaciones activas con el logo del portal, la operación, el precio y el link al aviso;
+// - las publicaciones activas con el logo del portal, la operación, el precio y el link al aviso,
+//   con la dirección escrita para quien lo lea impreso;
 // - "Tu productor" y los datos de la empresa al final.
 
 const PHOTO = { width: 180, height: 128 } as const;
@@ -51,6 +54,14 @@ const PORTAL_NAMES: Readonly<Record<string, string>> = {
   zonaprop: 'Zonaprop',
   argenprop: 'Argenprop',
 };
+/** El ícono de cada medio de consulta; los que no están, el de consulta. */
+const CHANNEL_ICONS: Readonly<Record<string, PdfIconName>> = {
+  web_form: 'web',
+  web_chat: 'web',
+  whatsapp: 'whatsapp',
+  phone_call: 'phone',
+};
+
 const PUBLICATION_STATUS_LABELS: Readonly<Record<string, string>> = {
   pending: 'Pendiente',
   published: 'Publicada',
@@ -173,6 +184,7 @@ const styles = StyleSheet.create({
     marginBottom: 5,
   },
   publicationText: { flex: 1, fontSize: PDF_TYPE.body, lineHeight: 1.3 },
+  url: { fontSize: PDF_TYPE.small, lineHeight: 1.3, color: PDF_COLORS.muted },
   link: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -472,6 +484,40 @@ function Period({ prepared }: { readonly prepared: Prepared }): ReactElement {
   );
 }
 
+/** Cuántas consultas llegaron en el período por cada medio: la web, cada portal, WhatsApp… */
+function InquiriesByChannel({ prepared }: { readonly prepared: Prepared }): ReactElement {
+  const { report } = prepared.content;
+  return (
+    <PdfSection title="Consultas por medio" keepTogether>
+      {report.inquiriesByChannel.length === 0 ? (
+        <Text style={styles.muted}>En el período no llegaron consultas.</Text>
+      ) : (
+        <View style={styles.table}>
+          <View style={styles.headRow}>
+            <View style={styles.labelCell}>
+              <Text style={styles.head}>
+                Del {day(report.from)} al {day(report.to)}
+              </Text>
+            </View>
+            <View style={styles.numberCell}>
+              <Text style={[styles.head, { textAlign: 'right' }]}>Consultas</Text>
+            </View>
+          </View>
+          {report.inquiriesByChannel.map((row) => (
+            <View key={row.channel} style={styles.row}>
+              <RowLabel
+                icon={CHANNEL_ICONS[row.channel] ?? 'inquiry'}
+                label={CONTACT_CHANNEL_LABELS[row.channel] ?? row.channel}
+              />
+              <NumberCell value={row.inquiries} />
+            </View>
+          ))}
+        </View>
+      )}
+    </PdfSection>
+  );
+}
+
 /** Las estadísticas de cada aviso, con lo que significa cada número. */
 function PortalStatistics({ prepared }: { readonly prepared: Prepared }): ReactElement | null {
   const { report, prices } = prepared.content;
@@ -557,9 +603,10 @@ function ActivePublications({ prepared }: { readonly prepared: Prepared }): Reac
           ) : (
             <Image src={logoSrc(prepared.logo)} style={styles.portalLogo} />
           )}
-          <Text style={styles.publicationText}>
-            Sitio web · {publicationPrices(prices, undefined)}
-          </Text>
+          <View style={styles.publicationText}>
+            <Text>Sitio web · {publicationPrices(prices, undefined)}</Text>
+            <Text style={styles.url}>{webUrl}</Text>
+          </View>
           <LinkOut href={webUrl}>Ver en la web</LinkOut>
         </View>
       )}
@@ -574,10 +621,15 @@ function ActivePublications({ prepared }: { readonly prepared: Prepared }): Reac
             ) : (
               <Image src={logo} style={styles.portalLogo} />
             )}
-            <Text style={styles.publicationText}>
-              {publication.portal === 'mercadolibre_developments' ? 'Emprendimientos · ' : ''}
-              {publicationPrices(prices, publication.operation)}
-            </Text>
+            <View style={styles.publicationText}>
+              <Text>
+                {publication.portal === 'mercadolibre_developments' ? 'Emprendimientos · ' : ''}
+                {publicationPrices(prices, publication.operation)}
+              </Text>
+              {publication.permalink === undefined ? null : (
+                <Text style={styles.url}>{publication.permalink}</Text>
+              )}
+            </View>
             {publication.permalink === undefined ? null : (
               <LinkOut href={publication.permalink}>Ir a la publicación</LinkOut>
             )}
@@ -677,6 +729,7 @@ export class ReactPdfOwnerReportRenderer implements OwnerReportRenderer {
           <PropertyCard prepared={prepared} />
           <Comparison prepared={prepared} />
           <Period prepared={prepared} />
+          <InquiriesByChannel prepared={prepared} />
           {options.statistics ? <PortalStatistics prepared={prepared} /> : null}
           {options.publications ? <ActivePublications prepared={prepared} /> : null}
           <Footer prepared={prepared} />

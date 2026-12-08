@@ -1,6 +1,7 @@
 import type { PageSlice } from '../../../shared';
 import type {
   ConstructionStatusValue,
+  Currency,
   DevelopmentMapPin,
   DevelopmentRow,
   DevelopmentSortField,
@@ -8,6 +9,8 @@ import type {
   DevelopmentType,
   DevelopmentViewValue,
 } from '../../contracts';
+import type { CountRange } from '../../domain/public-search';
+
 import type { BoundingBox, ListedCover } from './panel-property-list-query';
 
 /** Los filtros del listado de emprendimientos, ya validados. */
@@ -20,6 +23,11 @@ export interface DevelopmentListCriteria {
   readonly developmentType: readonly DevelopmentType[] | undefined;
   readonly constructionStatus: readonly ConstructionStatusValue[] | undefined;
   readonly tagId: string | undefined;
+  /**
+   * Por las unidades: los que tienen alguna unidad (no borrada) que cumple a la vez los ambientes
+   * y el precio. Sin rangos ni precio, sin filtro.
+   */
+  readonly units?: DevelopmentUnitFilter | undefined;
   /** Solo los que tienen alguno de estos códigos (por `developments_code_uq`). */
   readonly codes?: readonly string[];
   readonly sort: { readonly field: DevelopmentSortField; readonly direction: 'asc' | 'desc' };
@@ -27,10 +35,23 @@ export interface DevelopmentListCriteria {
   readonly limit: number;
 }
 
+/** Ambientes y precio de las unidades: alcanza con que una unidad cumpla los dos. */
+export interface DevelopmentUnitFilter {
+  readonly roomRanges: readonly CountRange[] | undefined;
+  /** Precio de alguna operación de la unidad, en esa moneda. */
+  readonly price:
+    | {
+        readonly currency: Currency;
+        readonly minCents: bigint | undefined;
+        readonly maxCents: bigint | undefined;
+      }
+    | undefined;
+}
+
 /** Los filtros que comparten el listado y el mapa. */
 export type DevelopmentFilterCriteria = Pick<
   DevelopmentListCriteria,
-  'text' | 'status' | 'developmentType' | 'constructionStatus' | 'tagId'
+  'text' | 'status' | 'developmentType' | 'constructionStatus' | 'tagId' | 'units'
 >;
 
 /** Fila tal como sale de la base: quién borró, solo por ID, y la portada con su clave. */

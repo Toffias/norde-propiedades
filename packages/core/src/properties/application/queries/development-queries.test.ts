@@ -76,6 +76,52 @@ describe('ListDevelopments', () => {
     expect(page.items[0]?.deletedBy).toEqual({ id: OTHER_USER_ID, name: 'Martín Gómez' });
   });
 
+  it('filters by the rooms and the price of the units (#270)', async () => {
+    const developments = new StubDevelopmentListQuery();
+    const query = new ListDevelopments({ developments, users, storage: new InMemoryFileStorage() });
+
+    unwrap(
+      await query.execute(
+        // Ambientes: 2 y "4 o más"; precio en dólares hasta 150.000,50.
+        { rooms: ['4', '2'], currency: 'USD', maxPrice: '150000,5' },
+        TEST_DEVELOPER,
+      ),
+    );
+    unwrap(await query.execute({ rooms: '1' }, TEST_DEVELOPER));
+    unwrap(await query.execute({ currency: 'ARS' }, TEST_DEVELOPER));
+
+    expect(developments.calls.map((call) => call.units)).toEqual([
+      {
+        roomRanges: [{ min: 2, max: 2 }, { min: 4 }],
+        price: { currency: 'USD', minCents: undefined, maxCents: 15_000_050n },
+      },
+      { roomRanges: [{ min: 1, max: 1 }], price: undefined },
+      {
+        roomRanges: undefined,
+        price: { currency: 'ARS', minCents: undefined, maxCents: undefined },
+      },
+    ]);
+  });
+
+  it('does not filter the units without rooms or price', async () => {
+    const developments = new StubDevelopmentListQuery();
+    const query = new ListDevelopments({ developments, users, storage: new InMemoryFileStorage() });
+    unwrap(await query.execute({}, TEST_DEVELOPER));
+    expect(developments.calls[0]?.units).toBeUndefined();
+  });
+
+  it('requires a currency to filter by price and rejects a rooms option outside 1 to 4', async () => {
+    const developments = new StubDevelopmentListQuery();
+    const query = new ListDevelopments({ developments, users, storage: new InMemoryFileStorage() });
+    expect(unwrapErr(await query.execute({ minPrice: '1000' }, TEST_DEVELOPER)).type).toBe(
+      'InvalidSearch',
+    );
+    // @ts-expect-error: una URL armada a mano puede traer una opción que el contract no tiene.
+    const outside = await query.execute({ rooms: '5' }, TEST_DEVELOPER);
+    expect(unwrapErr(outside).type).toBe('InvalidSearch');
+    expect(developments.calls).toEqual([]);
+  });
+
   it('signs the cover thumbnail of each development', async () => {
     const storage = new InMemoryFileStorage();
     storage.signing = true;
@@ -234,6 +280,26 @@ describe('GetDevelopmentMap', () => {
       },
     ]);
     expect(result).toEqual({ pins: [pin], total: 3, truncated: true });
+  });
+
+  it('passes the rooms and the price of the units to the map', async () => {
+    const developments = new StubDevelopmentListQuery();
+    const query = new GetDevelopmentMap({ developments });
+
+    unwrap(
+      await query.execute(
+        { ...AREA, rooms: '3', currency: 'USD', minPrice: '90000' },
+        TEST_DEVELOPER,
+      ),
+    );
+
+    expect(developments.mapCalls[0]?.criteria.units).toEqual({
+      roomRanges: [{ min: 3, max: 3 }],
+      price: { currency: 'USD', minCents: 9_000_000n, maxCents: undefined },
+    });
+    expect(
+      unwrapErr(await query.execute({ ...AREA, maxPrice: '90000' }, TEST_DEVELOPER)).type,
+    ).toBe('InvalidSearch');
   });
 
   it('rejects an inverted area and needs developments:read', async () => {

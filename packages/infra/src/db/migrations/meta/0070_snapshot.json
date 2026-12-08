@@ -1,5 +1,5 @@
 {
-  "id": "8fb8e31a-60a9-4b22-9382-23264a3fe6b4",
+  "id": "0c86c0b9-2db8-4d59-8caa-114df59ab925",
   "prevId": "dd833632-9b32-4ea6-9d78-1e846f199f98",
   "version": "7",
   "dialect": "postgresql",
@@ -3645,18 +3645,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "assigned_at": {
-          "name": "assigned_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "overdue_at": {
-          "name": "overdue_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "last_activity_at": {
           "name": "last_activity_at",
           "type": "timestamp with time zone",
@@ -4108,28 +4096,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "opportunities_deadline_idx": {
-          "name": "opportunities_deadline_idx",
-          "columns": [
-            {
-              "expression": "stage_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status_changed_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"core\".\"opportunities\".\"agent_id\" is not null and \"core\".\"opportunities\".\"overdue_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -4491,13 +4457,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "tokko_states": {
-          "name": "tokko_states",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -4676,18 +4635,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": true
-        },
-        "response_hours": {
-          "name": "response_hours",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "replaced_by_id": {
-          "name": "replaced_by_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -12361,6 +12308,22 @@
             },
             {
               "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "deleted_at is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "properties_rooms_idx": {
+          "name": "properties_rooms_idx",
+          "columns": [
+            {
+              "expression": "rooms",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

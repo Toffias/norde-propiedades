@@ -114,6 +114,10 @@ describe('GetOwnerReport', () => {
   it('reports the period of Buenos Aires, inclusive', async () => {
     const statistics = new StubPropertyStatisticsQuery();
     statistics.monthlyRows = [{ month: '2026-09', emailSends: 1, whatsappSends: 2, inquiries: 3 }];
+    statistics.byChannel = [
+      { channel: 'web_form', inquiries: 2 },
+      { channel: 'mercadolibre', inquiries: 1 },
+    ];
     statistics.interested = 2;
     const report = unwrap(
       await new GetOwnerReport({
@@ -128,6 +132,10 @@ describe('GetOwnerReport', () => {
       emailSends: 1,
       whatsappSends: 2,
       inquiries: 3,
+      inquiriesByChannel: [
+        { channel: 'web_form', inquiries: 2 },
+        { channel: 'mercadolibre', inquiries: 1 },
+      ],
       interested: 2,
       portalViews: 0,
       portalContacts: 0,
@@ -139,10 +147,13 @@ describe('GetOwnerReport', () => {
         sinceCreation: { emailSends: 1, whatsappSends: 2, inquiries: 3, from: '2026-09-01' },
       },
     });
-    expect(statistics.ranges[0]).toEqual({
+    const period = {
       from: new Date('2026-09-01T03:00:00Z'),
       to: new Date('2026-10-01T03:00:00Z'),
-    });
+    };
+    expect(statistics.ranges[0]).toEqual(period);
+    // Las consultas por medio son las del período, no las de los tramos para comparar.
+    expect(statistics.channelRanges).toEqual([period]);
   });
 
   it('fills every month of the period and sums the portal activity', async () => {

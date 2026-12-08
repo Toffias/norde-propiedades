@@ -1,5 +1,6 @@
 import type { PropertyInterestProfile } from '@norde/core/clients';
 import type {
+  OwnerReportChannelInquiries,
   PortalPublicationStats,
   PropertyStatisticsQuery,
   StatisticsRange,
@@ -27,6 +28,8 @@ function month(column: typeof sharedListings.sentAt | typeof inquiries.receivedA
 
 /** Portales por propiedad: uno por portal configurado. */
 const MAX_PORTALS = 20;
+/** Canales de contacto: hay menos de 20. */
+const MAX_CHANNELS = 20;
 /** Meses de un rango: el gráfico pide como mucho dos años. */
 const MAX_MONTHS = 30;
 
@@ -113,6 +116,27 @@ export class DrizzlePropertyStatisticsQuery implements PropertyStatisticsQuery {
       .groupBy(clientTags.id, clientTags.name)
       .orderBy(desc(clientsCount), asc(clientTags.name))
       .limit(limit);
+  }
+
+  async inquiriesByChannel(
+    propertyId: string,
+    range: StatisticsRange,
+  ): Promise<readonly OwnerReportChannelInquiries[]> {
+    const total = sql<number>`count(*)::int`;
+    return this.db
+      .select({ channel: inquiries.channel, inquiries: total })
+      .from(inquiries)
+      .where(
+        and(
+          eq(inquiries.propertyId, propertyId),
+          isNull(inquiries.deletedAt),
+          gte(inquiries.receivedAt, range.from),
+          lt(inquiries.receivedAt, range.to),
+        ),
+      )
+      .groupBy(inquiries.channel)
+      .orderBy(desc(total), asc(inquiries.channel))
+      .limit(MAX_CHANNELS);
   }
 
   async publications(

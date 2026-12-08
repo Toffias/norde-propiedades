@@ -5,6 +5,7 @@ import type {
   Currency,
   Operation,
   PanelPropertyRow,
+  PanelRoomOption,
   PropertyScopeValue,
   PropertyStatusValue,
   PropertyType,
@@ -18,6 +19,7 @@ import type {
 } from './ports/panel-property-list-query';
 import type { UserNames } from './ports/user-names';
 import { toCover } from './cover-urls';
+import { countOptionRanges } from '../domain/public-search';
 
 /** Pidió "mi sucursal" sin tener una asignada. */
 export interface NoBranchAssignedError {
@@ -34,6 +36,7 @@ export interface ParsedPanelFilter {
   readonly currency?: Currency | undefined;
   readonly minPrice?: bigint | undefined;
   readonly maxPrice?: bigint | undefined;
+  readonly rooms?: readonly PanelRoomOption[] | undefined;
   readonly scope: PropertyScopeValue;
   readonly view: PropertyViewValue;
   readonly developmentId?: string | undefined;
@@ -80,6 +83,8 @@ export function resolvePanelFilter(
       filter.currency === undefined
         ? undefined
         : { currency: filter.currency, minCents: filter.minPrice, maxCents: filter.maxPrice },
+    roomRanges:
+      filter.rooms === undefined ? undefined : countOptionRanges('rooms', filter.rooms.map(Number)),
     ids,
     developmentId: filter.developmentId,
   });

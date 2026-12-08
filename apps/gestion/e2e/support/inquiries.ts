@@ -60,7 +60,7 @@ export function sign(body: string): string {
 
 /**
  * Asigna una consulta pendiente desde la bandeja (`/consultas`) y crea el contacto con sus datos:
- * así nace una oportunidad en "Nuevo". Necesita una sesión con `inquiries:manage`.
+ * así nace una oportunidad en "Pendiente contactar". Necesita una sesión con `inquiries:manage`.
  */
 export async function assignInquiryToNewContact(page: Page, inquiry: WebInquiry): Promise<void> {
   // La bandeja no tiene buscador: las pendientes van de la más nueva a la más vieja.

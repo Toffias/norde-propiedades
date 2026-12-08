@@ -8,6 +8,7 @@ import type {
   CountByPropertyStatus,
   CountByStage,
   PortalPublicationRow,
+  OwnerReportChannelInquiries,
   PortalPublicationStats,
 } from '../contracts';
 import type { HomeScope } from '../application/home-scope';
@@ -61,6 +62,9 @@ export class StubPropertyStatisticsQuery implements PropertyStatisticsQuery {
   interested = 0;
   tags: { tagId: string; name: string; clients: number }[] = [];
   portals: PortalPublicationStats[] = [];
+  byChannel: OwnerReportChannelInquiries[] = [];
+  /** Los rangos con que se pidieron las consultas por canal. */
+  readonly channelRanges: StatisticsRange[] = [];
   /** Filas distintas según el rango (los tramos del reporte); sin esto, siempre `monthlyRows`. */
   monthlyFor: ((range: StatisticsRange) => typeof this.monthlyRows) | undefined;
 
@@ -79,6 +83,11 @@ export class StubPropertyStatisticsQuery implements PropertyStatisticsQuery {
 
   publications() {
     return Promise.resolve(this.portals);
+  }
+
+  inquiriesByChannel(_propertyId: string, range: StatisticsRange) {
+    this.channelRanges.push(range);
+    return Promise.resolve(this.byChannel);
   }
 }
 

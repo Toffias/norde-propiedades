@@ -1,5 +1,5 @@
 import type { PropertyInterestProfile } from '../../../clients';
-import type { PortalPublicationStats } from '../../contracts';
+import type { OwnerReportChannelInquiries, PortalPublicationStats } from '../../contracts';
 
 export interface StatisticsRange {
   /** Inclusive. */
@@ -32,6 +32,14 @@ export interface PropertyStatisticsQuery {
   ): Promise<
     readonly { readonly tagId: string; readonly name: string; readonly clients: number }[]
   >;
+  /**
+   * Consultas del rango por canal (`web_form`, `mercadolibre`…), sin las borradas: solo los canales
+   * que tuvieron alguna, de la que más a la que menos.
+   */
+  inquiriesByChannel(
+    propertyId: string,
+    range: StatisticsRange,
+  ): Promise<readonly OwnerReportChannelInquiries[]>;
   /** Una fila por portal; las vistas, contactos y favoritos suman los días del rango. */
   publications(
     propertyId: string,

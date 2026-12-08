@@ -172,10 +172,10 @@ describe('DrizzleOpportunityDeadlineQuery', () => {
   });
 });
 
-describe('migration 0070', () => {
+describe('migration 0071', () => {
   function dataStatements(): string[] {
     const migration = readFileSync(
-      path.join(import.meta.dirname, '../db/migrations/0070_opportunity_circuit.sql'),
+      path.join(import.meta.dirname, '../db/migrations/0071_opportunity_circuit.sql'),
       'utf8',
     );
     // Las columnas ya están: se corren solo los datos.

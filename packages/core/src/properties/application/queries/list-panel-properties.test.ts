@@ -96,6 +96,24 @@ describe('ListPanelProperties', () => {
     });
   });
 
+  it('filters by rooms: each option is its count and the last one is "or more"', async () => {
+    const { properties, list } = setup();
+    unwrap(await list.execute({ rooms: ['4', '2', '2'] }, TEST_PRODUCER));
+    unwrap(await list.execute({ rooms: '1' }, TEST_PRODUCER));
+    expect(properties.calls.map((c) => c.roomRanges)).toEqual([
+      [{ min: 2, max: 2 }, { min: 4 }],
+      [{ min: 1, max: 1 }],
+    ]);
+  });
+
+  it('rejects a rooms option out of the list', async () => {
+    const { list } = setup();
+    // @ts-expect-error: una opción fuera de la lista, como la puede traer una URL editada a mano.
+    expect(unwrapErr(await list.execute({ rooms: '7' }, TEST_PRODUCER))).toMatchObject({
+      type: 'InvalidSearch',
+    });
+  });
+
   it('filters by the actor as producer or by their branch', async () => {
     const { properties, list } = setup();
     unwrap(await list.execute({ scope: 'mine' }, TEST_PRODUCER));

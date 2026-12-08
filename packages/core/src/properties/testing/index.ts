@@ -1676,6 +1676,10 @@ export class StubOwnerReports implements OwnerReports {
     emailSends: 2,
     whatsappSends: 3,
     inquiries: 4,
+    inquiriesByChannel: [
+      { channel: 'web_form', inquiries: 3 },
+      { channel: 'zonaprop', inquiries: 1 },
+    ],
     interested: 1,
     portalViews: 0,
     portalContacts: 0,

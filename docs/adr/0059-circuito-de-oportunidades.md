@@ -20,7 +20,7 @@ Norde trabaja las consultas con un circuito corto: el administrador asigna la co
 - **Retirar un estado** con el mapeador (`RetireOpportunityStage`): se desactiva, guarda a qué estado se pasa (`replaced_by_id`) y sus oportunidades se mueven con una **acción masiva** nueva, `remap`, que corre como job (aparece en Procesos de la campana). El remapeo no valida transiciones y reabre las cerradas, porque mapear Ganada a Interesado es justamente eso. Requiere `settings:update`.
 - **Estados de Tokko**: la configuración de oportunidades guarda una lista `nombre → estado` (`opportunity_settings.tokko_states`, hasta 30). La importación usa ese estado; si el estado apunta a uno retirado, usa su reemplazo. Un nombre que no está en la lista es un problema de la fila (`unmapped_state`). Si se elige "Cerrada", decide el motivo de Tokko, como antes. El plazo de lo importado corre desde la importación.
 - **Campana**: se abre sola en Avisos la primera vez del día (Buenos Aires) si hay avisos sin leer. El día se guarda en el navegador (`localStorage`): no hace falta guardarlo en la base para tres usuarios.
-- **Migración `0070`**: renombra los estados de fábrica solo si conservan el nombre original, agrega Interesado, reordena, pone los plazos de fábrica, completa `assigned_at` y marca **sin avisar** las que ya están vencidas, para que el despliegue no dispare una ola de avisos.
+- **Migración `0071`**: renombra los estados de fábrica solo si conservan el nombre original, agrega Interesado, reordena, pone los plazos de fábrica, completa `assigned_at` y marca **sin avisar** las que ya están vencidas, para que el despliegue no dispare una ola de avisos.
 
 ## Consecuencias
 

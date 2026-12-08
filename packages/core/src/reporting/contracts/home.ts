@@ -195,6 +195,8 @@ export interface AvailableDevelopmentRow {
   readonly name: string;
   readonly address: string | undefined;
   readonly constructionStatus: ConstructionStatusValue | undefined;
+  /** Portada o primera foto del emprendimiento. */
+  readonly cover: PropertyCover | undefined;
   /** Unidades disponibles del emprendimiento. */
   readonly availableUnits: number;
   readonly agent: AgentRef | undefined;

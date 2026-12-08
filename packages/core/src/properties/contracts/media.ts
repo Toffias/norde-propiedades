@@ -43,6 +43,8 @@ export const UploadMediaInputSchema = z.object({
   fileName: z.string().trim().min(1).max(200),
   contentType: z.string().trim().min(1).max(100),
   bytes: bytes(MAX_MEDIA_UPLOAD_BYTES),
+  /** "Agregar marca de agua" (#268). Sin valor, sí. */
+  watermark: z.boolean().default(true),
 });
 export type UploadMediaInput = z.input<typeof UploadMediaInputSchema>;
 

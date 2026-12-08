@@ -125,6 +125,8 @@ interface Upload {
   /** `URL.createObjectURL(file)`: se libera cuando ya no hace falta. */
   readonly preview: string;
   readonly status: 'waiting' | 'uploading' | 'uploaded' | 'failed';
+  /** "Agregar marca de agua" al elegirla (#268). */
+  readonly watermark: boolean;
   readonly mediaId?: string;
   readonly error?: string;
 }
@@ -178,6 +180,7 @@ function useUploads(owner: MediaOwnerInput, items: readonly MediaRow[]) {
         form.set('ownerKind', owner.kind);
         form.set('ownerId', owner.id);
         form.set('file', next.file);
+        form.set('watermark', String(next.watermark));
         try {
           const result = await uploadMediaAction(form);
           update(
@@ -204,13 +207,13 @@ function useUploads(owner: MediaOwnerInput, items: readonly MediaRow[]) {
     previewFor: (mediaId: string) =>
       uploads.find((upload) => upload.mediaId === mediaId && !isSettled(upload))?.preview,
     /** Encola las fotos y devuelve sus claves. */
-    add(files: readonly File[]): readonly string[] {
+    add(files: readonly File[], watermark: boolean): readonly string[] {
       const stamp = Date.now().toString();
       const added = files.map((file, index) => {
         const preview = URL.createObjectURL(file);
         const key = `${stamp}-${index.toString()}`;
         previews.current.set(key, preview);
-        return { key, file, preview, status: 'waiting' as const };
+        return { key, file, preview, status: 'waiting' as const, watermark };
       });
       setUploads((current) => [...current.filter((upload) => !isSettled(upload)), ...added]);
       run([...added]);
@@ -239,12 +242,15 @@ export function MediaGallery({
   items,
   canEdit,
   tours360,
+  watermark,
 }: {
   readonly owner: MediaOwnerInput;
   readonly items: readonly MediaRow[];
   readonly canEdit: boolean;
   /** Si se pueden cargar recorridos 360 (`TOURS_360_ENABLED`). */
   readonly tours360: boolean;
+  /** Ofrece "Agregar marca de agua" al subir (`WATERMARK_ENABLED`, #268). */
+  readonly watermark: boolean;
 }) {
   const router = useRouter();
   // El orden recién arrastrado vale hasta que el servidor manda la galería actualizada.
@@ -257,6 +263,7 @@ export function MediaGallery({
     setDragged({ source: items, order: next });
   };
   const uploads = useUploads(owner, items);
+  const [addWatermark, setAddWatermark] = useState(true);
   const [adding, setAdding] = useState(false);
   // Las fotos elegidas desde que se abrió el modal: su avance se ve ahí.
   const [addedKeys, setAddedKeys] = useState<readonly string[]>([]);
@@ -390,6 +397,9 @@ export function MediaGallery({
           accept={MEDIA_IMAGE_CONTENT_TYPES.join(',')}
           hint="JPG, PNG o WebP, hasta 15 MB cada una. La original se guarda tal cual."
           progress={progress}
+          {...(watermark
+            ? { watermark: { checked: addWatermark, onChange: setAddWatermark } }
+            : {})}
           onFiles={(files) => {
             const rejected = files.filter((file) => !allowed(file));
             if (rejected.length > 0) {
@@ -399,7 +409,7 @@ export function MediaGallery({
             }
             const accepted = files.filter(allowed);
             if (accepted.length === 0) return;
-            const keys = uploads.add(accepted);
+            const keys = uploads.add(accepted, watermark && addWatermark);
             setAddedKeys((current) => [...current, ...keys]);
           }}
         />

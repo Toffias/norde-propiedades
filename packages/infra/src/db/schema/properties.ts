@@ -611,6 +611,8 @@ export const mediaItems = coreSchema.table(
     isCover: boolean('is_cover').notNull().default(false),
     showOnWeb: boolean('show_on_web').notNull().default(true),
     includeInPdf: boolean('include_in_pdf').notNull().default(true),
+    /** Lleva la marca de agua de Mi empresa en sus variantes (#268). Las anteriores, sí. */
+    watermark: boolean('watermark').notNull().default(true),
     /** Grados: 0, 90, 180, 270. */
     rotation: smallint('rotation').notNull().default(0),
     description: text('description'),

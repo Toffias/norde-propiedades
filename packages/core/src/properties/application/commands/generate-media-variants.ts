@@ -98,10 +98,10 @@ export class GenerateMediaVariants {
       { key: webKey, contentType: 'image/jpeg', bytes: web },
       { immutable: true },
     );
-    const watermarkedKey = await this.watermark(
-      web,
-      mediaKey(item.owner, id, `watermarked-${version}`),
-    );
+    // Sin "Agregar marca de agua" al subirla, la foto se publica sin el logo (#268).
+    const watermarkedKey = item.watermark
+      ? await this.watermark(web, mediaKey(item.owner, id, `watermarked-${version}`))
+      : undefined;
 
     const variants: MediaVariants = {
       thumbnail: thumbnailKey,

@@ -56,7 +56,8 @@ export class Watermark {
     enabled: false,
     logoKey: undefined,
     sizePercent: 20,
-    position: 'bottom-right',
+    // El logo de Norde va abajo al centro (#268).
+    position: 'bottom-center',
     opacity: 60,
   };
 

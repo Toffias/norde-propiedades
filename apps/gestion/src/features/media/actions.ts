@@ -73,7 +73,11 @@ export type UploadMediaActionResult =
 
 export async function uploadMediaAction(form: FormData): Promise<UploadMediaActionResult> {
   const { actor } = await requireSession();
-  const parsed = UploadMediaInputSchema.safeParse(await uploadFrom(form));
+  const parsed = UploadMediaInputSchema.safeParse({
+    ...(await uploadFrom(form)),
+    // "Agregar marca de agua" (#268): solo un "false" explícito la saca.
+    watermark: form.get('watermark') !== 'false',
+  });
   if (!parsed.success) return { ok: false, message: INVALID };
   const result = await properties().uploadMedia.execute(parsed.data, actor);
   if (result.isErr()) {

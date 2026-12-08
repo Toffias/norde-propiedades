@@ -97,8 +97,9 @@ const EnvSchema = z.object({
   WEB_REVALIDATE_SECRET: z.string().min(32).optional(),
   /** Reglas de asignación de consultas (#48): en pausa hasta que Norde las use. */
   INQUIRY_RULES_ENABLED: z.stringbool().default(false),
+  /** Mi empresa → Marca de agua y "Agregar marca de agua" al subir fotos: Norde la usa (#268). */
+  WATERMARK_ENABLED: z.stringbool().default(true),
   /** Funciones de Tokko que Norde no usa hoy (#50): construidas, pero ocultas hasta que las pidan. */
-  WATERMARK_ENABLED: z.stringbool().default(false),
   REFERENCE_CODES_ENABLED: z.stringbool().default(false),
   TEAMS_ENABLED: z.stringbool().default(false),
   CUSTOM_ATTRIBUTES_ENABLED: z.stringbool().default(false),

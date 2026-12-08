@@ -14,7 +14,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
-import { tours360Enabled } from '../../../../config/env';
+import { companyFeatures, tours360Enabled } from '../../../../config/env';
 import { getContainer } from '../../../../container';
 import {
   DevelopmentDetailHeader,
@@ -227,6 +227,7 @@ async function renderTab(
           items={gallery.value.items}
           canEdit={permissions.edit}
           tours360={tours360Enabled()}
+          watermark={companyFeatures().watermark}
         />
       );
     }

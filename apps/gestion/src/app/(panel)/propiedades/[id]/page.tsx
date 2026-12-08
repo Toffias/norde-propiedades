@@ -236,6 +236,7 @@ async function renderTab(
           items={gallery.value.items}
           canEdit={permissions.edit}
           tours360={tours360Enabled()}
+          watermark={companyFeatures().watermark}
         />
       );
     }

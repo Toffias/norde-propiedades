@@ -199,6 +199,7 @@ export const HISTORY_FIELD_LABELS: Readonly<Record<string, string>> = {
   isCover: 'Portada',
   showOnWeb: 'Mostrar en la web',
   includeInPdf: 'Incluir en el PDF',
+  watermark: 'Marca de agua',
   rotation: 'Rotación',
   externalUrl: 'Link',
   name: 'Nombre',

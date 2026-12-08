@@ -51,6 +51,11 @@ export interface MediaItemSnapshot {
   readonly isCover: boolean;
   readonly showOnWeb: boolean;
   readonly includeInPdf: boolean;
+  /**
+   * Lleva el logo de la marca de agua de Mi empresa en sus variantes públicas (web, portales y PDF).
+   * Se elige al subirla con "Agregar marca de agua" (#268); las anteriores y las importadas, sí.
+   */
+  readonly watermark: boolean;
   readonly rotation: MediaRotation;
   readonly description: string | undefined;
   readonly width: number | undefined;
@@ -180,6 +185,8 @@ export class MediaItem extends AggregateRoot<MediaItemId, MediaEvent> {
     readonly isCover: boolean;
     readonly uploadedBy: string;
     readonly importId?: string;
+    /** "Agregar marca de agua" al subirla. Sin valor, sí (las importadas). */
+    readonly watermark?: boolean;
     readonly now: Date;
   }): Result<MediaItem, UnsupportedMediaTypeError | MediaTooLargeError> {
     const valid = MediaItem.validateUpload(input);
@@ -196,6 +203,7 @@ export class MediaItem extends AggregateRoot<MediaItemId, MediaEvent> {
         isCover: input.isCover,
         showOnWeb: true,
         includeInPdf: true,
+        watermark: input.watermark ?? true,
         rotation: 0,
         description: undefined,
         width: undefined,
@@ -242,6 +250,7 @@ export class MediaItem extends AggregateRoot<MediaItemId, MediaEvent> {
           isCover: false,
           showOnWeb: true,
           includeInPdf: false,
+          watermark: false,
           rotation: 0,
           description: undefined,
           width: undefined,
@@ -297,6 +306,11 @@ export class MediaItem extends AggregateRoot<MediaItemId, MediaEvent> {
 
   get position(): number {
     return this.#state.position;
+  }
+
+  /** Lleva la marca de agua de Mi empresa en sus variantes (#268). */
+  get watermark(): boolean {
+    return this.#state.watermark;
   }
 
   get storageKey(): string | undefined {

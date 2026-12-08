@@ -40,6 +40,24 @@ export function parseListParams<TSchema extends z.ZodType>(
   }
 }
 
+/**
+ * El nombre del param de una grilla que comparte la pantalla con otra: `offer` + `page` es
+ * `offerPage`. Sin prefijo, el nombre tal cual.
+ */
+export function prefixedParam(prefix: string | undefined, key: string): string {
+  if (prefix === undefined) return key;
+  return `${prefix}${key.charAt(0).toUpperCase()}${key.slice(1)}`;
+}
+
+/** Los params de una grilla con prefijo, con sus nombres sin el prefijo: los que lee su contract. */
+export function unprefixedParams(
+  params: SearchParams,
+  prefix: string,
+  keys: readonly string[],
+): SearchParams {
+  return Object.fromEntries(keys.map((key) => [key, params[prefixedParam(prefix, key)]]));
+}
+
 export interface ListSort {
   readonly field: string;
   readonly direction: 'asc' | 'desc';
@@ -56,7 +74,11 @@ export type ListParamChanges = Record<string, string | number | readonly string[
  * Query string con los cambios aplicados. Un valor vacío o `undefined` quita el param. Cambiar
  * cualquier cosa que no sea la página (filtro, orden, tamaño) vuelve a la página 1.
  */
-export function withListParams(current: URLSearchParams, changes: ListParamChanges): string {
+export function withListParams(
+  current: URLSearchParams,
+  changes: ListParamChanges,
+  pageKey = 'page',
+): string {
   const next = new URLSearchParams(current);
   const keys = Object.keys(changes);
 
@@ -73,8 +95,8 @@ export function withListParams(current: URLSearchParams, changes: ListParamChang
     }
   }
 
-  if (keys.some((key) => key !== 'page')) next.delete('page');
-  if (next.get('page') === '1') next.delete('page');
+  if (keys.some((key) => key !== pageKey)) next.delete(pageKey);
+  if (next.get(pageKey) === '1') next.delete(pageKey);
 
   const query = next.toString();
   return query === '' ? '' : `?${query}`;

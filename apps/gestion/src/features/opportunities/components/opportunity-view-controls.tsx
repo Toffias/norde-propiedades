@@ -39,7 +39,7 @@ export function daysLabel(days: number): string {
 
 export function contactHref(clientId: string): Route {
   // La ficha del contacto en su pestaña de oportunidades: typedRoutes no verifica un string armado.
-  return `/contactos/${clientId}?tab=oportunidades` as Route;
+  return `/contactos/${clientId}?tab=busquedas` as Route;
 }
 
 export function OpportunitySortSelect({

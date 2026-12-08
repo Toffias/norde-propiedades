@@ -21,6 +21,7 @@ import { auditLog, sharedListingItems, sharedListings } from '../db/schema';
 import { UuidV7IdGenerator } from '../shared/uuid-v7-id-generator';
 
 import { createClientsUnitOfWork } from './clients-unit-of-work';
+import { DrizzleClientRecordQuery } from './drizzle-client-record-query';
 import { DrizzleClientRepository } from './drizzle-client-repositories';
 import { DrizzleClientSendsQuery } from './drizzle-client-sends-query';
 
@@ -67,6 +68,7 @@ const sent: { to: string; html: string | undefined }[] = [];
 const send = new SendListings({
   uow,
   listings,
+  profiles: { find: () => Promise.resolve(undefined), findMany: () => Promise.resolve(new Map()) },
   publicListings: { unlisted: () => Promise.resolve([]), slugs: () => Promise.resolve(new Map()) },
   tokens,
   emails: new HtmlSharedListingEmails(),
@@ -199,7 +201,31 @@ describe('shared listings', () => {
       'client.listing_reacted',
       'client.listing_send_opened',
       'client.listing_send_revoked',
+      'client.listings_featured',
       'client.listings_sent',
+    ]);
+  });
+
+  it('features what it sends and shows on the featured page by which channels', async () => {
+    const clientId = await seedClient();
+    unwrap(await send.execute({ clientId, propertyIds: [PROPERTY], channel: 'whatsapp' }, agent));
+    clock.advance(60 * 60 * 1000);
+    unwrap(await send.execute({ clientId, propertyIds: [PROPERTY], channel: 'email' }, agent));
+    unwrap(
+      await send.execute({ clientId, propertyIds: [OTHER_PROPERTY], channel: 'whatsapp' }, agent),
+    );
+
+    const page = await new DrizzleClientRecordQuery(db).featured({
+      clientId,
+      direction: 'asc',
+      offset: 0,
+      limit: 10,
+    });
+
+    expect(page.total).toBe(2);
+    expect(page.items).toMatchObject([
+      { propertyId: PROPERTY, sentChannels: ['email', 'whatsapp'], lastSentAt: clock.now() },
+      { propertyId: OTHER_PROPERTY, sentChannels: ['whatsapp'], lastSentAt: clock.now() },
     ]);
   });
 

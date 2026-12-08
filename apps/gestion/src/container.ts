@@ -1688,6 +1688,7 @@ function createClientsUseCases(
     sendListings: new SendListings({
       uow,
       listings,
+      profiles: propertyProfiles(properties),
       publicListings: publicListings(db),
       tokens: new RandomSharedListingTokens(),
       emails: new HtmlSharedListingEmails(),

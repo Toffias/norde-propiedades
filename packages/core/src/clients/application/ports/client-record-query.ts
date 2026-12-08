@@ -7,6 +7,7 @@ import type {
   ClientSavedSearchRow,
   ClientTabCounts,
   OpportunityStatusValue,
+  PropertySendChannelValue,
 } from '../../contracts';
 import type { ClientActivityBody } from '../../domain/client-activity';
 
@@ -44,6 +45,9 @@ export interface ClientFeaturedItem {
   readonly matchScore: number | undefined;
   readonly autoSendUpdates: boolean;
   readonly reaction: 'liked' | 'disliked' | undefined;
+  /** Por dónde se le envió alguna vez, sin repetir (email antes que WhatsApp). */
+  readonly sentChannels: readonly PropertySendChannelValue[];
+  readonly lastSentAt: Date | undefined;
   readonly featuredBy: string;
   readonly featuredAt: Date;
 }

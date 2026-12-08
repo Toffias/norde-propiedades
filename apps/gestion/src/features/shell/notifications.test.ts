@@ -51,10 +51,10 @@ describe('notificationHref', () => {
   it('opens the contact, on its opportunities tab for opportunities and inquiries', () => {
     expect(notificationHref(row)).toBe(`/contactos/${CLIENT_ID}`);
     expect(notificationHref({ ...row, type: 'opportunity.assigned' })).toBe(
-      `/contactos/${CLIENT_ID}?tab=oportunidades`,
+      `/contactos/${CLIENT_ID}?tab=busquedas`,
     );
     expect(notificationHref({ ...row, type: 'inquiry.assigned' })).toBe(
-      `/contactos/${CLIENT_ID}?tab=oportunidades`,
+      `/contactos/${CLIENT_ID}?tab=busquedas`,
     );
     expect(notificationHref({ ...row, client: undefined })).toBeUndefined();
   });
@@ -76,7 +76,7 @@ describe('overdue opportunity notice', () => {
     expect(notificationText({ ...overdue, client: undefined })).toBe(
       'Venció el plazo de la oportunidad de un contacto que ya no existe: movela de estado',
     );
-    expect(notificationHref(overdue)).toBe(`/contactos/${CLIENT_ID}?tab=oportunidades`);
+    expect(notificationHref(overdue)).toBe(`/contactos/${CLIENT_ID}?tab=busquedas`);
   });
 });
 

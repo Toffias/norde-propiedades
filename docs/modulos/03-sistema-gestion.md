@@ -298,7 +298,7 @@ La issue #8 se parte en cuatro etapas: (1) agenda base, (2) etiquetas, agenda A�
 
 ### 3.3.3 Actividad, notas, oportunidades, destacadas y ofrecer (#8, etapa 3)
 
-La ficha del contacto tiene pestañas en la URL (`?tab=actividad`), cada una paginada en el servidor y con su contador: Detalles, Actividad, Oportunidades, Destacadas, Búsquedas, Propiedades, Ofrecer e Historial.
+La ficha del contacto tiene pestañas en la URL (`?tab=actividad`), cada una paginada en el servidor y con su contador: Detalles, Actividad, Búsquedas, Destacadas, Propietario e Historial. Búsquedas y Destacadas tienen dos tarjetas, una debajo de la otra, cada una con su paginación (la de abajo usa params con prefijo: `oppPage`, `offerPage`, `offerQ`). Los links viejos (`?tab=oportunidades`, `envios`, `ofrecer`, `propiedades`) abren la pestaña nueva.
 
 **Tarjeta**: además de los datos de contacto, la oportunidad abierta más reciente con su estado y cuántas abiertas tiene; desde ahí se le cambia el estado, se cierra o se reasigna (§3.3.6). La estrella marca el contacto como favorito de quien lo mira (`user_favorites`, como las propiedades). "Agregar nota" lleva a la Actividad con el foco en la nota.
 
@@ -312,15 +312,17 @@ La ficha del contacto tiene pestañas en la URL (`?tab=actividad`), cada una pag
 - **Envíos**, **aperturas** (la primera vez que abre el link) y **reacciones** ("me gusta" / "no me gusta"): los registran los casos de uso de envíos (§3.3.10); las aperturas y reacciones figuran como hechas por el contacto.
 - Las entradas que salen de un evento usan el ID del evento (una reentrega no las duplica) y no se auditan aparte: son la proyección de algo que ya quedó registrado.
 
-**Oportunidades**: todas las del contacto (abiertas y cerradas), con su estado, origen y agente.
+**Búsquedas**, en dos tarjetas:
 
-**Destacadas**: las propiedades destacadas vigentes, con su coincidencia y su reacción (§3.3.10). Quitar una la deja como quitada (no se borra) y se puede volver a destacar. Una propiedad que ya no está en la cartera queda sin datos.
+- **Búsquedas guardadas**, arriba: con alta, edición, papelera y restauración (§3.3.10).
+- **Oportunidades**, abajo: todas las del contacto (abiertas y cerradas), con su estado, origen y agente.
 
-**Búsquedas**: las búsquedas guardadas, con alta, edición, papelera y restauración (§3.3.10).
+**Destacadas**, en dos tarjetas:
 
-**Propiedades**: las de la cartera de las que es propietario (`property_owners`), desde el módulo properties.
+- **Destacadas**, arriba: las propiedades destacadas vigentes, con su coincidencia, su reacción y la columna **Enviada** (Sí / No, con el ícono de email, de WhatsApp o los dos; el tooltip dice la fecha del último envío). Enviar una propiedad la destaca (§3.3.10). Quitar una la deja como quitada (no se borra) y se puede volver a destacar. Una propiedad que ya no está en la cartera queda sin datos.
+- **Ofrecer**, abajo: el buscador de la cartera de Norde (texto, operación y tipo) con "Destacar" por fila; la que ya está destacada lo dice. Destacar pide poder editar el contacto y ver la propiedad, y queda en el historial del contacto. Solo la ve quien puede editar el contacto y ver propiedades.
 
-**Ofrecer**: el buscador de la cartera de Norde (texto, operación y tipo) con "Destacar" por fila; la que ya está destacada lo dice. Destacar pide poder editar el contacto y ver la propiedad, y queda en el historial del contacto.
+**Propietario**: las propiedades de la cartera de las que es propietario (`property_owners`), desde el módulo properties.
 
 ### 3.3.4 Importación desde Excel y supresión de datos (#8, etapa 4)
 
@@ -407,7 +409,7 @@ Permisos nuevos de oportunidades, para las etapas siguientes: ver las de su sucu
 
 **Menú**: Oportunidades muestra cuántas oportunidades **nuevas** (categoría nueva) tiene asignadas quien entra.
 
-**Ficha del contacto**: la tarjeta y la pestaña Oportunidades muestran el nombre y el color del estado (la categoría queda en el tooltip). La agenda de contactos suma el filtro **Estado de oportunidad** en Más filtros: los contactos con alguna oportunidad en ese estado.
+**Ficha del contacto**: la tarjeta y las Oportunidades de la pestaña Búsquedas muestran el nombre y el color del estado (la categoría queda en el tooltip). La agenda de contactos suma el filtro **Estado de oportunidad** en Más filtros: los contactos con alguna oportunidad en ese estado.
 
 ### 3.3.7 Tablero de oportunidades e historial (#9, etapa 3)
 
@@ -415,7 +417,7 @@ Permisos nuevos de oportunidades, para las etapas siguientes: ver las de su sucu
 
 - **Columnas**: una por estado, en el orden de Mi empresa (los activos y los desactivados que todavía tienen oportunidades), con su contador. Cada columna trae su primera página (20) y pide la siguiente al llegar al final de su scroll. Ninguna trae más que su página.
 - **Tarjeta**: el contacto (con link a su ficha), qué busca, la propiedad por la que consultó, la última nota, los días en el estado y la última actualización. Accesos a **nota**, **historial**, WhatsApp y el menú de acciones de la lista (pasar a otro estado, cerrar, reasignar).
-- **Enviar WhatsApp** (el ícono de WhatsApp de la fila o la tarjeta): un modal para escribir el mensaje a mano o desde una **respuesta rápida** (con sus variables), agregar hasta 10 propiedades (va el título y el **link a su ficha pública** en el sitio, debajo del mensaje; tienen que estar publicadas en la web) y elegir si se abre **WhatsApp de escritorio** (`whatsapp://`) o **WhatsApp web**; el navegador recuerda la última elección. Opcional, **"Luego de enviarlo, cambiar estado a"**: los estados a los que puede pasar sin cerrarla. El panel solo arma el link (`ComposeWhatsappMessage`, no guarda nada); el asesor envía el mensaje desde su WhatsApp. A diferencia de los envíos (#104), no lleva link con seguimiento ni queda en la pestaña Envíos. No se ve con los propietarios cuyos datos el usuario no puede ver.
+- **Enviar WhatsApp** (el ícono de WhatsApp de la fila o la tarjeta): un modal para escribir el mensaje a mano o desde una **respuesta rápida** (con sus variables), agregar hasta 10 propiedades (va el título y el **link a su ficha pública** en el sitio, debajo del mensaje; tienen que estar publicadas en la web) y elegir si se abre **WhatsApp de escritorio** (`whatsapp://`) o **WhatsApp web**; el navegador recuerda la última elección. Opcional, **"Luego de enviarlo, cambiar estado a"**: los estados a los que puede pasar sin cerrarla. El panel solo arma el link (`ComposeWhatsappMessage`, no guarda nada); el asesor envía el mensaje desde su WhatsApp. A diferencia de los envíos (#104), no lleva link con seguimiento ni marca las propiedades como enviadas. No se ve con los propietarios cuyos datos el usuario no puede ver.
 - **Arrastrar** (con el mouse, el dedo o el teclado, desde el ícono de la tarjeta) a otra columna cambia el estado. Mientras se arrastra, las columnas a las que el dominio no deja pasar se ven atenuadas. Si igual se suelta ahí, el servidor lo rechaza (`InvalidStatusTransition`), la tarjeta vuelve a su lugar y se avisa por qué.
 - **Soltar en ganada o perdida** abre el diálogo de cierre: solo con los motivos que cierran en esa categoría (positivo gana; negativo o neutral pierde), y la oportunidad queda en ese estado. Si no hay ninguno posible (desde "nueva" no se gana), se avisa y no pasa nada.
 - Solo se arrastran las que el actor puede cambiar (las suyas, o todas con `opportunities:update-others`) y que están abiertas.
@@ -567,7 +569,7 @@ Las **consultas** son los mensajes que llegan de los portales y del formulario d
 
 **Destacar** una propiedad a un contacto, desde cuatro lugares:
 
-- La pestaña **Ofrecer** de su ficha.
+- La tarjeta **Ofrecer** de la pestaña Destacadas de su ficha.
 - El **buscador** de propiedades: la acción de la fila o la acción masiva sobre las marcadas (hasta 50; no sobre "todas las que cumplen los filtros").
 - **Más acciones** de la ficha de la propiedad.
 - Sus **potenciales interesados** (pestaña Contactos de la ficha), con el contacto ya elegido.
@@ -589,7 +591,7 @@ Por fila: ver la ficha de la propiedad, reservarla (si está disponible y hay `r
 - La **apertura** la registra el navegador (la vista previa de WhatsApp o del correo no cuenta). La primera queda en la actividad y en el historial; las siguientes suman al contador.
 - Cada **reacción** (se puede cambiar de opinión) queda en la actividad, el historial y la columna Reacción de la destacada, y dispara su regla.
 - El envío queda atado a la **oportunidad abierta más reciente** del contacto: es la que mueven las reglas "tras enviar" y "tras me gusta / no me gusta".
-- Pestaña **Envíos** de la ficha: cada envío con su canal, quién lo mandó, las propiedades (con lo que le pareció cada una), si lo abrió y si el link sigue vigente. Paginada en el servidor.
+- **Enviar también destaca**: las propiedades enviadas que el contacto no tenía destacadas quedan destacadas en la misma transacción (con su coincidencia, su oportunidad y la entrada `client.listings_featured` en el historial). Así la pestaña Destacadas muestra todo lo que se le envió, en su columna **Enviada**. La pestaña Envíos se sacó de la ficha; los envíos siguen en la Actividad y el Historial.
 
 Pendiente de #104: compartir desde la ficha de la propiedad y la vista rápida del emprendimiento (etapa 2) y el email masivo desde Oportunidades (etapa 3).
 
@@ -1309,7 +1311,7 @@ Un asistente de IA dentro del panel, para el equipo de Norde:
   - En mobile, un botón de lupa abre el buscador arriba de la pantalla.
 - **Notificaciones** (la campana de la barra superior, ADR 0040 y 0043), en dos pestañas: "Avisos", lo que le toca a quien entra, y "Procesos", lo que corre en los jobs. El número de la campana suma los avisos sin leer y los procesos en curso; cada pestaña muestra el suyo. Al abrirla va a "Avisos", salvo que no haya avisos sin leer y sí procesos en curso.
 - **Avisos** (#112): solo dentro del panel; ni email ni WhatsApp.
-  - Hoy avisan las asignaciones: "Te asignaron el contacto…", "…una oportunidad de…" y "…una consulta de…", con el nombre de hoy del contacto. Cada aviso lleva a la ficha del contacto (las oportunidades y las consultas, a su pestaña Oportunidades).
+  - Hoy avisan las asignaciones: "Te asignaron el contacto…", "…una oportunidad de…" y "…una consulta de…", con el nombre de hoy del contacto. Cada aviso lleva a la ficha del contacto (las oportunidades y las consultas, a su pestaña Búsquedas).
   - No se avisa a quien se asigna algo a sí mismo ni cuando solo cambia la sucursal. Una consulta asignada se anuncia una vez, como consulta, aunque también le cambie el agente al contacto y a la oportunidad.
   - Abrir un aviso lo marca leído; "Marcar todos como leídos" marca los demás. De a 10, con "Ver más" hasta 50. Con la campana cerrada, las no leídas se vuelven a contar cada minuto.
   - Un contacto suprimido se lleva sus avisos; los de un duplicado unificado pasan al contacto que queda.

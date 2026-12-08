@@ -2,7 +2,13 @@ import { pageQuerySchema } from '@norde/core/shared/contracts';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import { parseListParams, sortParam, withListParams } from './list-params';
+import {
+  parseListParams,
+  prefixedParam,
+  sortParam,
+  unprefixedParams,
+  withListParams,
+} from './list-params';
 
 const Schema = pageQuerySchema({
   sortable: ['name', 'createdAt'],
@@ -74,6 +80,26 @@ describe('withListParams', () => {
   it('writes multi-value filters as repeated params', () => {
     expect(withListParams(new URLSearchParams(), { channel: ['whatsapp', 'web_form'] })).toBe(
       '?channel=whatsapp&channel=web_form',
+    );
+  });
+});
+
+describe('prefixed params', () => {
+  it('names the params of a grid that shares the screen with another', () => {
+    expect(prefixedParam(undefined, 'page')).toBe('page');
+    expect(prefixedParam('offer', 'pageSize')).toBe('offerPageSize');
+  });
+
+  it('reads them back without the prefix', () => {
+    expect(
+      unprefixedParams({ page: '3', offerPage: '2', offerQ: 'palermo' }, 'offer', ['page', 'q']),
+    ).toEqual({ page: '2', q: 'palermo' });
+  });
+
+  it('goes back to the first page of its own grid only', () => {
+    const current = new URLSearchParams('page=3&offerPage=2&tab=destacadas');
+    expect(withListParams(current, { offerQ: 'palermo' }, 'offerPage')).toBe(
+      '?page=3&tab=destacadas&offerQ=palermo',
     );
   });
 });

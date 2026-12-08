@@ -11,6 +11,7 @@ import {
   InMemoryClientAgents,
   InMemoryClientListings,
   InMemoryClientsUnitOfWork,
+  InMemoryPropertyProfiles,
   InMemoryPublicListings,
   OTHER_BRANCH_ID,
   OTHER_PROPERTY_ID,
@@ -63,6 +64,7 @@ async function setup(options: { readonly siteUrl?: string | undefined } = {}) {
   const settings = new InMemoryCompanySettingsRepository();
   const agents = new InMemoryClientAgents();
   const sendsQuery = new StubClientSendsQuery();
+  const profiles = new InMemoryPropertyProfiles();
   const deps = { uow, tokens, ids, clock };
   return {
     uow,
@@ -74,9 +76,11 @@ async function setup(options: { readonly siteUrl?: string | undefined } = {}) {
     emails,
     mailer,
     sendsQuery,
+    profiles,
     send: new SendListings({
       uow,
       listings,
+      profiles,
       publicListings,
       tokens,
       emails,
@@ -151,8 +155,20 @@ describe('SendListings', () => {
     ]);
     expect(uow.events.published).toMatchObject([
       { type: 'clients.listings_sent', payload: { opportunityId: opportunity.id } },
+      {
+        type: 'clients.opportunity_listings_featured',
+        payload: { opportunityId: opportunity.id, propertyIds: [PROPERTY_ID, OTHER_PROPERTY_ID] },
+      },
     ]);
     expect(uow.audit.entries).toEqual([
+      expect.objectContaining({
+        action: 'client.listings_featured',
+        clientIds: [client.id],
+        changes: {
+          propertyIds: { before: null, after: [PROPERTY_ID, OTHER_PROPERTY_ID] },
+          opportunityId: { before: null, after: opportunity.id },
+        },
+      }),
       expect.objectContaining({
         action: 'client.listings_sent',
         clientIds: [client.id],
@@ -164,8 +180,40 @@ describe('SendListings', () => {
         },
       }),
     ]);
+    expect(uow.featured.activeFor(client.id).sort()).toEqual(
+      [PROPERTY_ID, OTHER_PROPERTY_ID].sort(),
+    );
     // El destinatario no queda en el historial.
     expect(JSON.stringify(uow.audit.entries)).not.toContain('example.com');
+  });
+
+  it('features only the sent properties the contact did not have featured yet', async () => {
+    const { uow, client, send } = await setup();
+    unwrap(
+      await send.execute(
+        { clientId: client.id, propertyIds: [PROPERTY_ID], channel: 'whatsapp' },
+        TEST_AGENT,
+      ),
+    );
+
+    unwrap(
+      await send.execute(
+        { clientId: client.id, propertyIds: [PROPERTY_ID, OTHER_PROPERTY_ID], channel: 'email' },
+        TEST_AGENT,
+      ),
+    );
+
+    expect(uow.featured.activeFor(client.id).sort()).toEqual(
+      [PROPERTY_ID, OTHER_PROPERTY_ID].sort(),
+    );
+    expect(
+      uow.audit.entries
+        .filter((entry) => entry.action === 'client.listings_featured')
+        .map((entry) => entry.changes),
+    ).toEqual([
+      { propertyIds: { before: null, after: [PROPERTY_ID] } },
+      { propertyIds: { before: null, after: [OTHER_PROPERTY_ID] } },
+    ]);
   });
 
   it('returns a wa.me link with the message and the link for WhatsApp, without emailing', async () => {
@@ -245,6 +293,7 @@ describe('SendListings', () => {
     ).toEqual({ type: 'MailUnavailable' });
     expect(uow.sharedListings.rows.size).toBe(0);
     expect(uow.activities.of(client.id)).toHaveLength(0);
+    expect(uow.featured.activeFor(client.id)).toHaveLength(0);
     expect(uow.audit.entries).toHaveLength(0);
   });
 

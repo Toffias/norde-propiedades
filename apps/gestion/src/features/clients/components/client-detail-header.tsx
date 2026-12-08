@@ -257,7 +257,7 @@ export function ClientDetailHeader({
                     {detail.activeOpportunity.openCount > 1 && (
                       <Link
                         // Misma ficha con otra pestaña: typedRoutes no verifica un string armado.
-                        href={`/contactos/${detail.id}?tab=oportunidades` as Route}
+                        href={`/contactos/${detail.id}?tab=busquedas` as Route}
                         scroll={false}
                         className="text-xs font-medium text-white underline-offset-2 hover:underline"
                       >

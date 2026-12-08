@@ -36,7 +36,8 @@ import {
   type ClientNotFoundError,
   type InvalidInputError,
 } from '../client-support';
-import type { AgentNames } from '../ports/property-interest-query';
+import { featureListingsForClient } from '../featured-support';
+import type { AgentNames, PropertyProfiles } from '../ports/property-interest-query';
 import type { ClientListings } from '../ports/client-record-query';
 import type { ClientsUnitOfWork } from '../ports/clients-transaction';
 import type {
@@ -83,6 +84,7 @@ const DEFAULT_WHATSAPP_MESSAGE = '¡Hola! Te comparto unas propiedades que puede
  * link `wa.me` que abre el WhatsApp del asesor con el mensaje escrito; no pasa por el agente de
  * IA). Cada envío es un link público que vence y registra aperturas y reacciones. Queda en la
  * actividad del contacto, atado a su oportunidad abierta (regla "tras enviar"), y en su historial.
+ * Las que no tenía destacadas quedan destacadas: la pestaña Destacadas muestra qué se le envió.
  * Si el email no sale, no queda nada.
  */
 export class SendListings {
@@ -90,6 +92,8 @@ export class SendListings {
     private readonly deps: {
       readonly uow: ClientsUnitOfWork;
       readonly listings: ClientListings;
+      /** Para la coincidencia de las que se destacan al enviarlas. */
+      readonly profiles: PropertyProfiles;
       readonly publicListings: PublicListings;
       readonly tokens: SharedListingTokens;
       readonly emails: SharedListingEmails;
@@ -128,6 +132,7 @@ export class SendListings {
       });
     }
 
+    const profiles = await this.deps.profiles.findMany(requested, actor);
     const now = this.deps.clock.now();
     const { token, hash } = this.deps.tokens.issue();
     const url = sharedListingUrl(siteUrl, token);
@@ -167,6 +172,15 @@ export class SendListings {
         actor.id,
       );
       await tx.events.publish(listing.pullEvents());
+      await featureListingsForClient(tx, {
+        client,
+        propertyIds: requested,
+        profiles,
+        opportunity,
+        actor,
+        ids: this.deps.ids,
+        now,
+      });
       // El destinatario es un dato personal: queda que se envió, por dónde y qué.
       await tx.audit.record(
         auditAction(actor, clientTarget('client.listings_sent', client.id), {

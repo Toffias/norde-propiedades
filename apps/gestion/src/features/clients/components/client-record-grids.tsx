@@ -207,6 +207,7 @@ export function ClientFeaturedGrid({
   canEdit,
   canTurnOnAutoSend,
   canReserve,
+  currentUser,
   recipients,
 }: {
   readonly clientId: string;
@@ -217,6 +218,8 @@ export function ClientFeaturedGrid({
   readonly canTurnOnAutoSend: boolean;
   /** Reservarle una propiedad disponible (#13). */
   readonly canReserve: boolean;
+  /** Quien está en el panel: queda de entrada como quien cierra la reserva (#267). */
+  readonly currentUser: { readonly id: string; readonly name: string };
   /** Emails y teléfonos del contacto, para enviarle propiedades (#104). */
   readonly recipients: SendRecipients;
 }) {
@@ -374,6 +377,7 @@ export function ClientFeaturedGrid({
                   ),
                   client: { id: clientId, name: clientDisplayName },
                   opportunityId: row.opportunityId,
+                  currentUser,
                 });
               }}
             />

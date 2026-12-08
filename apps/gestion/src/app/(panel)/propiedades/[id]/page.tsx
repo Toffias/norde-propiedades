@@ -20,7 +20,11 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
-import { companyFeatures, tours360Enabled } from '../../../../config/env';
+import {
+  companyFeatures,
+  propertyInternalExtrasEnabled,
+  tours360Enabled,
+} from '../../../../config/env';
 import { getContainer } from '../../../../container';
 import { AttachmentsGrid } from '../../../../features/media/components/attachments-grid';
 import { DetailSections } from '../../../../features/properties/components/detail/detail-sections';
@@ -214,6 +218,7 @@ async function renderTab(
             (page) => page.isOk() && page.value.total > page.value.items.length,
           )}
           showCustomAttributes={companyFeatures().customAttributes}
+          showInternalExtras={propertyInternalExtrasEnabled()}
         />
       );
     }

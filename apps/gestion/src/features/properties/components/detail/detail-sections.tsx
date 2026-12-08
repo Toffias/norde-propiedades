@@ -29,6 +29,7 @@ export function DetailSections({
   catalog,
   catalogTruncated,
   showCustomAttributes,
+  showInternalExtras,
 }: {
   readonly detail: PanelPropertyDetail;
   readonly sourceAppraisal: SourceAppraisal | undefined;
@@ -38,11 +39,13 @@ export function DetailSections({
   readonly catalogTruncated: boolean;
   /** Los atributos personalizados están ocultos mientras Norde no los use (#50). */
   readonly showCustomAttributes: boolean;
+  /** Comisión, tasadores, mantenimiento y llaves: ocultos mientras Norde no los use (#268). */
+  readonly showInternalExtras: boolean;
 }) {
   const canEdit = permissions.edit;
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <OperationsSection detail={detail} canEdit={canEdit} />
+      <OperationsSection detail={detail} canEdit={canEdit} showCommission={showInternalExtras} />
       <DealSection detail={detail} canEdit={canEdit} visible={visibleAttributes} />
       <div className="lg:col-span-2">
         <CharacteristicsSection detail={detail} canEdit={canEdit} visible={visibleAttributes} />
@@ -54,6 +57,7 @@ export function DetailSections({
         sourceAppraisal={sourceAppraisal}
         canEdit={canEdit}
         canChangeProducer={permissions.changeProducer}
+        showExtras={showInternalExtras}
       />
       <FeaturesSection
         detail={detail}

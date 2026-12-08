@@ -99,6 +99,11 @@ const EnvSchema = z.object({
   REFERENCE_CODES_ENABLED: z.stringbool().default(false),
   TEAMS_ENABLED: z.stringbool().default(false),
   CUSTOM_ATTRIBUTES_ENABLED: z.stringbool().default(false),
+  /**
+   * Comisión, tasadores, usuario de mantenimiento y ubicación de las llaves en la ficha (#268):
+   * Norde no los usa. Los datos que ya estén cargados se conservan.
+   */
+  PROPERTY_INTERNAL_EXTRAS_ENABLED: z.stringbool().default(false),
   /** Recorridos 360 por link en la Multimedia de las fichas: Norde hoy solo carga videos. */
   TOURS_360_ENABLED: z.stringbool().default(false),
 
@@ -256,6 +261,11 @@ export function companyFeatures(): CompanyFeatures {
     teams: env.TEAMS_ENABLED,
     customAttributes: env.CUSTOM_ATTRIBUTES_ENABLED,
   };
+}
+
+/** Si la ficha muestra la comisión, los tasadores, el mantenimiento y las llaves (#268). */
+export function propertyInternalExtrasEnabled(): boolean {
+  return getEnv().PROPERTY_INTERNAL_EXTRAS_ENABLED;
 }
 
 /** Si se pueden cargar recorridos 360 en la Multimedia de las fichas. */

@@ -282,9 +282,12 @@ const OPERATION_ICONS: Readonly<Record<Operation, LucideIcon>> = {
 export function OperationsSection({
   detail,
   canEdit,
+  showCommission,
 }: {
   readonly detail: PanelPropertyDetail;
   readonly canEdit: boolean;
+  /** La comisión está oculta mientras Norde no la use (#268); la cargada se conserva. */
+  readonly showCommission: boolean;
 }) {
   // La operación que se eligió agregar desde la vista: el formulario la abre ya sumada.
   const [adding, setAdding] = useState<Operation | undefined>();
@@ -310,7 +313,11 @@ export function OperationsSection({
           )}
         >
           {detail.operations.map((operation) => (
-            <OperationTile key={operation.operation} operation={operation} />
+            <OperationTile
+              key={operation.operation}
+              operation={operation}
+              showCommission={showCommission}
+            />
           ))}
           {missing.length > 0 && (
             <AddOperationsTile
@@ -324,7 +331,13 @@ export function OperationsSection({
         </div>
       )}
       form={(controls) => (
-        <OperationsForm detail={detail} adding={adding} onClose={setAdding} controls={controls} />
+        <OperationsForm
+          detail={detail}
+          adding={adding}
+          onClose={setAdding}
+          controls={controls}
+          showCommission={showCommission}
+        />
       )}
     />
   );
@@ -335,7 +348,13 @@ function money(cents: bigint, currency: PanelPropertyDetailOperation['currency']
 }
 
 /** Una operación: el precio grande y, abajo, el precio por m² y la comisión estimada. */
-function OperationTile({ operation }: { readonly operation: PanelPropertyDetailOperation }) {
+function OperationTile({
+  operation,
+  showCommission,
+}: {
+  readonly operation: PanelPropertyDetailOperation;
+  readonly showCommission: boolean;
+}) {
   const Icon = OPERATION_ICONS[operation.operation];
   return (
     <div className="flex flex-col gap-1.5 rounded-xl border border-border bg-muted/30 px-4 py-2.5">
@@ -367,18 +386,20 @@ function OperationTile({ operation }: { readonly operation: PanelPropertyDetailO
               : money(operation.pricePerM2Cents, operation.currency)}
           </dd>
         </div>
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <dt className="text-xs text-muted-foreground">
-            Comisión
-            {operation.commissionPct !== undefined &&
-              ` ${operation.commissionPct.toLocaleString('es-AR')} %`}
-          </dt>
-          <dd className="truncate text-sm font-medium tabular-nums">
-            {operation.estimatedCommissionCents === undefined
-              ? EMPTY_VALUE
-              : `≈ ${money(operation.estimatedCommissionCents, operation.currency)}`}
-          </dd>
-        </div>
+        {showCommission && (
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <dt className="text-xs text-muted-foreground">
+              Comisión
+              {operation.commissionPct !== undefined &&
+                ` ${operation.commissionPct.toLocaleString('es-AR')} %`}
+            </dt>
+            <dd className="truncate text-sm font-medium tabular-nums">
+              {operation.estimatedCommissionCents === undefined
+                ? EMPTY_VALUE
+                : `≈ ${money(operation.estimatedCommissionCents, operation.currency)}`}
+            </dd>
+          </div>
+        )}
       </dl>
     </div>
   );
@@ -430,8 +451,10 @@ function OperationsForm({
   adding,
   onClose,
   controls,
+  showCommission,
 }: {
   readonly detail: PanelPropertyDetail;
+  readonly showCommission: boolean;
   /** La operación que se eligió agregar desde la vista, ya sumada al formulario. */
   readonly adding: Operation | undefined;
   /** Al cerrar el formulario (guardar o cancelar), se olvida la operación elegida. */
@@ -518,12 +541,14 @@ function OperationsForm({
                 prefix={CURRENCY_SYMBOL[watched[index]?.currency ?? 'USD']}
                 description="Vacío: sin precio cargado."
               />
-              <TextField
-                control={form.control}
-                name={`operations.${index}.commissionPct`}
-                label="Comisión (%)"
-                inputMode="decimal"
-              />
+              {showCommission && (
+                <TextField
+                  control={form.control}
+                  name={`operations.${index}.commissionPct`}
+                  label="Comisión (%)"
+                  inputMode="decimal"
+                />
+              )}
             </div>
             <SwitchField
               control={form.control}

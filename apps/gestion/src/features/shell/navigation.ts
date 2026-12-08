@@ -9,6 +9,7 @@ import {
   LandmarkIcon,
   MegaphoneIcon,
   NewspaperIcon,
+  SearchCheckIcon,
   SettingsIcon,
   TargetIcon,
   UsersIcon,
@@ -33,6 +34,7 @@ export const PANEL_NAVIGATION: readonly NavGroup[] = [
       { href: '/oportunidades', label: 'Oportunidades', icon: TargetIcon },
       { href: '/contactos', label: 'Contactos', icon: UsersIcon },
       { href: '/consultas', label: 'Consultas', icon: InboxIcon },
+      { href: '/busquedas', label: 'Búsquedas', icon: SearchCheckIcon },
     ],
   },
   {

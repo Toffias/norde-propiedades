@@ -120,6 +120,9 @@ import {
   MergeClientTags,
   PreviewClientMerge,
   ListPropertyInterestedClients,
+  ListSearchMatchContacts,
+  PrepareBulkEmail,
+  type SearchLocationScope,
   ListPropertySends,
   ReassignClient,
   RenameClientTagGroup,
@@ -349,6 +352,7 @@ import {
   SearchLocations,
   SuggestPropertyAddress,
   DraftPropertyDescription,
+  GetRelatedLocations,
   SearchTags,
   UpdateFeature,
   UpdateGridColumns,
@@ -500,6 +504,7 @@ import {
   DrizzlePropertyReservationsQuery,
   DrizzleReservationListQuery,
   DrizzlePropertyInterestQuery,
+  DrizzleSearchMatchContactsQuery,
   DrizzleFollowUpCandidatesQuery,
   DrizzlePendingFollowUpsQuery,
   DrizzleMediaQuery,
@@ -1202,6 +1207,7 @@ function createPropertiesUseCases(
       lookups,
       writer: descriptionWriter,
     }),
+    getRelatedLocations: new GetRelatedLocations({ catalog }),
     createLocation: new CreateLocation({ uow, ids, clock }),
     renameLocation: new RenameLocation({ uow, clock }),
     listFeatures: new ListFeatures({ catalog }),
@@ -1463,6 +1469,19 @@ function followUpListings(properties: PropertiesUseCases): FollowUpListings {
         SCHEDULER_ACTOR,
       );
       return profile.isOk() ? profile.value : undefined;
+    },
+  };
+}
+
+/** Las zonas que cubre un filtro por ubicación (ancestros y lo de adentro), por la API de properties. */
+function searchLocationScope(properties: PropertiesUseCases): SearchLocationScope {
+  return {
+    async related(locationIds, actor) {
+      const related = await properties.getRelatedLocations.execute(
+        { locationIds: [...locationIds] },
+        actor,
+      );
+      return related.isOk() ? related.value : [];
     },
   };
 }
@@ -1734,6 +1753,24 @@ function createClientsUseCases(
       siteUrl: env.PUBLIC_SITE_URL,
     }),
     revokeSharedListing: new RevokeSharedListing({ uow, clock }),
+    // Pantalla Búsquedas (Comercial): contactos que coinciden y envío por el correo del asesor
+    listSearchMatchContacts: new ListSearchMatchContacts({
+      matches: new DrizzleSearchMatchContactsQuery(db),
+      locations: searchLocationScope(properties),
+      agents,
+    }),
+    prepareBulkEmail: new PrepareBulkEmail({
+      uow,
+      listings,
+      profiles: propertyProfiles(properties),
+      publicListings: publicListings(db),
+      tokens: new RandomSharedListingTokens(),
+      settings: new DrizzleCompanySettingsRepository(db, clock),
+      agents,
+      siteUrl: env.PUBLIC_SITE_URL,
+      ids,
+      clock,
+    }),
     // Respuestas rápidas (#105)
     listQuickReplies: new ListQuickReplies({ replies: new DrizzleQuickReplyQuery(db) }),
     getQuickReply: new GetQuickReply({ uow }),

@@ -60,31 +60,60 @@ function currentSection(pathname: string): readonly string[] {
 }
 
 /**
- * Con un logo cargado en Mi empresa > General, reemplaza al isotipo de Norde (que vuelve si el
- * logo no carga). El menú lateral es oscuro en los dos temas: usa el logo para fondos oscuros y,
- * si no hay, el común.
+ * El logo cargado en Mi empresa > General. El menú lateral es oscuro en los dos temas: usa el logo
+ * para fondos oscuros y, si no hay, el común.
  */
-function brandProps(brand: CompanyBrandView | undefined, size: string) {
-  if (brand === undefined) return {};
+function brandLogoSrc(brand: CompanyBrandView | undefined): string | undefined {
+  if (brand === undefined) return undefined;
   const logo =
     brand.darkLogoVersion === undefined
       ? brand.logoVersion === undefined
         ? undefined
         : { which: 'company', version: brand.logoVersion }
       : { which: 'company-dark', version: brand.darkLogoVersion };
-  if (logo === undefined) return {};
-  const src = `/mi-empresa/logo/${logo.which}?v=${encodeURIComponent(logo.version)}`;
-  return {
-    name: brand.name,
-    mark: (
+  if (logo === undefined) return undefined;
+  return `/mi-empresa/logo/${logo.which}?v=${encodeURIComponent(logo.version)}`;
+}
+
+/**
+ * Menú expandido: con un logo cargado, el logo solo, centrado y sin el nombre ni la bajada. Sin
+ * logo (o si no carga), el isotipo y el nombre de Norde.
+ */
+function SidebarBrand({ brand }: { readonly brand: CompanyBrandView | undefined }) {
+  const src = brandLogoSrc(brand);
+  const fallback = <AppLogo onSidebar />;
+  if (brand === undefined || src === undefined) return fallback;
+  return (
+    <span className="flex min-w-0 flex-1 justify-center">
       <FallbackImage
         key={src}
         src={src}
-        className={`${size} shrink-0 rounded-md object-contain`}
-        fallback={<AppIsotype className={size} />}
+        alt={brand.name}
+        className="h-10 w-full object-contain"
+        fallback={fallback}
       />
-    ),
-  };
+    </span>
+  );
+}
+
+/** Menú contraído: el logo cargado reemplaza al isotipo de Norde (que vuelve si no carga). */
+function CollapsedBrand({ brand }: { readonly brand: CompanyBrandView | undefined }) {
+  const src = brandLogoSrc(brand);
+  if (brand === undefined || src === undefined) return <AppLogo variant="compact" />;
+  return (
+    <AppLogo
+      variant="compact"
+      name={brand.name}
+      mark={
+        <FallbackImage
+          key={src}
+          src={src}
+          className="h-7 w-7 shrink-0 rounded-md object-contain"
+          fallback={<AppIsotype className="h-7 w-7" />}
+        />
+      }
+    />
+  );
 }
 
 export function PanelShell({
@@ -142,8 +171,8 @@ export function PanelShell({
 
   return (
     <AppShell
-      brand={<AppLogo onSidebar {...brandProps(brand, 'h-8 w-8')} />}
-      collapsedBrand={<AppLogo variant="compact" {...brandProps(brand, 'h-7 w-7')} />}
+      brand={<SidebarBrand brand={brand} />}
+      collapsedBrand={<CollapsedBrand brand={brand} />}
       collapsed={collapsed}
       onCollapsedChange={changeCollapsed}
       renderNavigation={(onNavigate, compact) => (

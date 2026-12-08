@@ -13,6 +13,7 @@ import {
   type PublicationOverviewQuery,
   type PublishableStatuses,
 } from '@norde/core/reporting';
+import { PUBLICLY_LISTED_DEVELOPMENT_STATUSES } from '@norde/core/properties';
 import type { PortalPublicationRow } from '@norde/core/reporting/contracts';
 import type { PageSlice } from '@norde/core/shared';
 import {
@@ -104,9 +105,11 @@ export class DrizzlePublicationOverviewQuery implements PublicationOverviewQuery
       this.db
         .select({
           available: count(),
-          onWeb: sql<number>`count(*) filter (where ${developments.publishedOnWeb})`.mapWith(
-            Number,
-          ),
+          // La web muestra los emprendimientos por estado (`isDevelopmentPubliclyListed`), no
+          // por la marca `published_on_web`, que la web no mira.
+          onWeb: sql<number>`count(*) filter (where ${inArray(developments.status, [
+            ...PUBLICLY_LISTED_DEVELOPMENT_STATUSES,
+          ])})`.mapWith(Number),
         })
         .from(developments)
         .where(this.#availableDevelopments(publishable)),

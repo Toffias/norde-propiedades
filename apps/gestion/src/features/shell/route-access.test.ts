@@ -38,6 +38,12 @@ describe('allowedPaths', () => {
     expect(allowedPaths(context(['reservations:read', 'properties:read']))).toContain('/reservas');
   });
 
+  it('needs contacts and properties for Búsquedas', () => {
+    expect(allowedPaths(context(['clients:read']))).not.toContain('/busquedas');
+    expect(allowedPaths(context(['properties:read']))).not.toContain('/busquedas');
+    expect(allowedPaths(context(['clients:read-all', 'properties:read']))).toContain('/busquedas');
+  });
+
   it('hides Difusión while portals are off', () => {
     expect(allowedPaths(context(['portals:read']))).toContain('/difusion');
     expect(allowedPaths(context(['portals:read'], { portalsEnabled: false }))).not.toContain(

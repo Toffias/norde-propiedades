@@ -21,6 +21,8 @@ import {
   eq,
   inArray,
   isNull,
+  like,
+  or,
   sql,
   type AnyColumn,
   type SQL,
@@ -127,6 +129,25 @@ export class DrizzlePropertyCatalogQuery implements PropertyCatalogQuery {
       })),
       total: totals[0]?.total ?? 0,
     };
+  }
+
+  async relatedLocationIds(ids: readonly string[], limit: number): Promise<readonly string[]> {
+    if (ids.length === 0) return [];
+    const roots = await this.db
+      .select({ path: locations.path })
+      .from(locations)
+      .where(inArray(locations.id, [...ids]))
+      .limit(ids.length);
+    if (roots.length === 0) return [];
+    // La ruta materializada (`/<país>/…/<id>/`) trae los ancestros; el prefijo, lo de adentro.
+    const ancestors = roots.flatMap((root) => root.path.split('/').filter((part) => part !== ''));
+    const descendants = await this.db
+      .select({ id: locations.id })
+      .from(locations)
+      .where(or(...roots.map((root) => like(locations.path, `${root.path}%`))))
+      .orderBy(asc(locations.path))
+      .limit(limit);
+    return [...new Set([...ancestors, ...descendants.map((row) => row.id)])].slice(0, limit);
   }
 
   async listFeatures(

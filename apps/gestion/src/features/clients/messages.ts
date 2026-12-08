@@ -1,5 +1,7 @@
 import type {
   AddClientNoteError,
+  ListSearchMatchContactsError,
+  PrepareBulkEmailError,
   ListClientSendsError,
   RevokeSharedListingError,
   SendListingsError,
@@ -496,3 +498,24 @@ export const CLIENT_IMPORT_PROBLEMS_ERROR_MESSAGES = {
   Forbidden: IMPORT_FORBIDDEN,
   InvalidInput: 'No encontramos la importación.',
 } satisfies ErrorMessages<ListClientImportProblemsError>;
+
+// ---------- Pantalla Búsquedas ----------
+
+export const SEARCH_MATCH_CONTACTS_ERROR_MESSAGES = {
+  Forbidden: 'No tenés permiso para ver contactos.',
+  InvalidInput: 'Revisá los filtros: algún valor no es válido.',
+} satisfies ErrorMessages<ListSearchMatchContactsError>;
+
+export const PREPARE_BULK_EMAIL_ERROR_MESSAGES = {
+  Forbidden: 'No tenés permiso para enviarles propiedades a estos contactos.',
+  InvalidInput:
+    'Elegí entre 1 y 50 contactos, entre 1 y 20 propiedades y revisá el mensaje (hasta 1.000 caracteres).',
+  ListingNotFound: 'Alguna de las propiedades ya no está en la cartera.',
+  ListingNotPublic: (error) =>
+    `No se ven en el sitio: ${error.codes.join(', ')}. Publicalas en la web o sacalas del envío.`,
+  NoListingsToSend: 'Elegí al menos una propiedad.',
+  TooManyListings: (error) => `Se pueden enviar hasta ${error.max} propiedades por vez.`,
+  NoRecipient: 'Ninguno de los contactos elegidos tiene email (o no le podés escribir desde acá).',
+  SendingNotConfigured:
+    'Los envíos todavía no están configurados en el servidor (falta la URL del sitio público).',
+} satisfies ErrorMessages<PrepareBulkEmailError>;

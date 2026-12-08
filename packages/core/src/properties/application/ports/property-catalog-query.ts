@@ -31,6 +31,12 @@ export interface PropertyCatalogQuery {
     },
   ): Promise<PageSlice<Omit<LocationRow, 'place'>>>;
 
+  /**
+   * Las ubicaciones pedidas, sus ancestros y todo lo que está adentro de cada una (como mucho
+   * `limit`): una búsqueda por la ciudad o por un barrio de adentro se cruza con la del barrio.
+   */
+  relatedLocationIds(ids: readonly string[], limit: number): Promise<readonly string[]>;
+
   listFeatures(
     criteria: Paging & {
       readonly kind: FeatureKindValue;

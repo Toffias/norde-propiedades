@@ -526,6 +526,13 @@
       "when": 1796747341098,
       "tag": "0074_media_items_watermark",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796751988744,
+      "tag": "0075_saved_search_types_index",
+      "breakpoints": true
     }
   ]
 }

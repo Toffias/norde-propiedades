@@ -38,6 +38,10 @@ const PANEL_ROUTES: Readonly<Record<string, AccessRule>> = {
   ),
   '/contactos': anyOf('clients:read', 'clients:read-branch', 'clients:read-all'),
   '/consultas': anyOf('inquiries:read'),
+  // Cruza las búsquedas de los contactos con la cartera: necesita ver las dos.
+  '/busquedas': (context) =>
+    anyOf('clients:read', 'clients:read-branch', 'clients:read-all')(context) &&
+    PROPERTIES_READ(context),
   '/alquileres': anyOf('rentals:read'),
   '/caja': anyOf('cash:read'),
   '/propiedades': PROPERTIES_READ,

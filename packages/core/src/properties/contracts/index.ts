@@ -40,6 +40,7 @@ export * from './property-imports';
 export * from './reservations';
 export * from './from-appraisal';
 export { AmountSchema } from './amount';
+export { checkPriceFilters } from './price-filter';
 
 // ---------- Panel de gestión ----------
 

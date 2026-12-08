@@ -51,18 +51,28 @@ export function useListNavigation(): ListNavigation {
  * params de la grilla (y los de sus filtros) llevan el prefijo: dos grillas en la misma pantalla no
  * se pisan.
  */
-function useUrlNavigation(paramPrefix?: string): ListNavigation {
+function useUrlNavigation(
+  paramPrefix?: string,
+  resetParams: readonly string[] = [],
+): ListNavigation {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [pending, startTransition] = useTransition();
+  // Por contenido: la lista de quien llama cambia de identidad en cada render.
+  const resetKey = resetParams.join('|');
 
   const setParams = useCallback(
     (changes: ListParamChanges) => {
       // Misma ruta con otros query params: typedRoutes no puede verificar un string armado.
-      const prefixed = Object.fromEntries(
-        Object.entries(changes).map(([key, value]) => [prefixedParam(paramPrefix, key), value]),
-      );
+      const prefixed: ListParamChanges = {
+        ...Object.fromEntries(
+          (resetKey === '' ? [] : resetKey.split('|')).map((key) => [key, undefined]),
+        ),
+        ...Object.fromEntries(
+          Object.entries(changes).map(([key, value]) => [prefixedParam(paramPrefix, key), value]),
+        ),
+      };
       const href = `${pathname}${withListParams(
         new URLSearchParams(searchParams),
         prefixed,
@@ -72,7 +82,7 @@ function useUrlNavigation(paramPrefix?: string): ListNavigation {
         router.replace(href, { scroll: false });
       });
     },
-    [pathname, router, searchParams, paramPrefix],
+    [pathname, router, searchParams, paramPrefix, resetKey],
   );
 
   return useMemo(() => ({ setParams, pending }), [setParams, pending]);
@@ -82,8 +92,18 @@ function useUrlNavigation(paramPrefix?: string): ListNavigation {
  * La misma navegación por URL de la grilla, para vistas que no son una tabla (tarjetas, mapa): los
  * filtros del toolbar funcionan igual.
  */
-export function ListNavigationProvider({ children }: { readonly children: ReactNode }) {
-  const navigation = useUrlNavigation();
+export function ListNavigationProvider({
+  children,
+  resetParams,
+}: {
+  readonly children: ReactNode;
+  /**
+   * Params que vuelven a su valor por defecto con cada cambio (ej. la página de las grillas con
+   * prefijo que comparten estos filtros).
+   */
+  readonly resetParams?: readonly string[];
+}) {
+  const navigation = useUrlNavigation(undefined, resetParams);
   return <ListNavigationContext value={navigation}>{children}</ListNavigationContext>;
 }
 
@@ -107,6 +127,14 @@ export type ServerDataTableProps<T extends DataTableRow> = Omit<
    * pantalla con otra grilla. La página los lee con `unprefixedParams`.
    */
   readonly paramPrefix?: string;
+  /**
+   * La selección la maneja quien usa la grilla (ej. para conservarla al cambiar de página). Sin
+   * esto, vale para la vista actual: si cambian los params, arranca vacía.
+   */
+  readonly controlledSelection?: {
+    readonly selection: DataTableSelection;
+    readonly onSelectionChange: (selection: DataTableSelection) => void;
+  };
 };
 
 /**
@@ -120,6 +148,7 @@ export type ServerDataTableProps<T extends DataTableRow> = Omit<
 export function ServerDataTable<T extends DataTableRow>({
   selectable = false,
   paramPrefix,
+  controlledSelection,
   ...props
 }: ServerDataTableProps<T>) {
   const searchParams = useSearchParams();
@@ -149,14 +178,15 @@ export function ServerDataTable<T extends DataTableRow>({
         onSortChange={(sort: DataTableSort) => {
           setParams({ sort: sortParam(sort) });
         }}
-        {...(selectable
-          ? {
-              selection,
-              onSelectionChange: (next: DataTableSelection) => {
-                setSelectionState({ viewKey, selection: next });
-              },
-            }
-          : {})}
+        {...(controlledSelection ??
+          (selectable
+            ? {
+                selection,
+                onSelectionChange: (next: DataTableSelection) => {
+                  setSelectionState({ viewKey, selection: next });
+                },
+              }
+            : {}))}
       />
     </ListNavigationContext>
   );

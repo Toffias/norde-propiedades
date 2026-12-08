@@ -1,0 +1,1 @@
+CREATE INDEX "saved_searches_property_types_idx" ON "core"."saved_searches" USING gin ("property_types");

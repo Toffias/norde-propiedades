@@ -81,3 +81,4 @@ export * from './saved-searches';
 export * from './shared-listings';
 export * from './search-subscriptions';
 export * from './quick-replies';
+export * from './search-matches';

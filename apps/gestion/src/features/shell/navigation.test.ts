@@ -56,6 +56,14 @@ describe('visibleNavigation', () => {
   });
 });
 
+describe('Búsquedas', () => {
+  it('sits in Comercial, after Consultas', () => {
+    const groups = visibleNavigation(['/', '/consultas', '/busquedas']);
+    const comercial = groups.find((group) => group.label === 'Comercial');
+    expect(comercial?.items.map((entry) => entry.href)).toEqual(['/consultas', '/busquedas']);
+  });
+});
+
 describe('canOpenPath', () => {
   const allowed = ['/', '/contactos', '/mi-empresa', '/mi-empresa/roles'];
 

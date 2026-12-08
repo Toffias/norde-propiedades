@@ -130,6 +130,26 @@ export type {
   PropertySendsCriteria,
 } from './application/ports/property-interest-query';
 export {
+  savedSearchFilter,
+  savedSearchMatchesFilter,
+  type SavedSearchFilter,
+  type SavedSearchFilterPrice,
+} from './domain/saved-search-filter';
+export type {
+  SearchLocationScope,
+  SearchMatchContactItem,
+  SearchMatchContactsCriteria,
+  SearchMatchContactsQuery,
+} from './application/ports/search-match-query';
+export {
+  ListSearchMatchContacts,
+  type ListSearchMatchContactsError,
+} from './application/queries/list-search-match-contacts';
+export {
+  PrepareBulkEmail,
+  type PrepareBulkEmailError,
+} from './application/commands/prepare-bulk-email';
+export {
   ListPropertyInterestedClients,
   type ListPropertyInterestedClientsError,
 } from './application/queries/list-property-interested-clients';

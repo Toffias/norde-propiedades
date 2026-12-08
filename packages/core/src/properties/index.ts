@@ -271,6 +271,11 @@ export {
   DraftPropertyDescription,
   type DraftPropertyDescriptionError,
 } from './application/queries/draft-property-description';
+export {
+  GetRelatedLocations,
+  MAX_RELATED_LOCATIONS,
+  type GetRelatedLocationsError,
+} from './application/queries/get-related-locations';
 export { ListFeatures, type ListFeaturesError } from './application/queries/list-features';
 export { ListTagGroups, type ListTagGroupsError } from './application/queries/list-tag-groups';
 export { SearchTags, type SearchTagsError } from './application/queries/search-tags';

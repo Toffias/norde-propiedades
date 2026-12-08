@@ -67,6 +67,7 @@ export { DrizzleAuditHistoryQuery } from './audit/drizzle-audit-history-query';
 export { DrizzleHistoryReferenceNames } from './audit/drizzle-history-reference-names';
 export { DrizzleNewsFeedQuery } from './audit/drizzle-news-feed-query';
 export { DrizzlePropertyInterestQuery } from './clients/drizzle-property-interest-query';
+export { DrizzleSearchMatchContactsQuery } from './clients/drizzle-search-match-contacts-query';
 export {
   DrizzleFollowUpCandidatesQuery,
   DrizzleFollowUpMatchRepository,

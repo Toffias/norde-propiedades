@@ -474,6 +474,35 @@ describe('DrizzleHomeDashboardQuery: current state', () => {
       'EMP001',
     ]);
   });
+
+  it('shows the cover of each available development, or its first photo', async () => {
+    await seedDevelopments();
+    const photo = (n: number, position: number, isCover = false) => ({
+      id: id('e100', n),
+      developmentId: id('e000', 1),
+      kind: 'photo',
+      storageKey: `developments/${String(n)}.jpg`,
+      url: `developments/${String(n)}.jpg`,
+      position,
+      isCover,
+      uploadedBy: 'system:import',
+      ...stamps,
+    });
+    await db
+      .insert(mediaItems)
+      .values([
+        photo(1, 0),
+        { ...photo(2, 1, true), variants: { thumbnail: 'thumb.jpg' } },
+        { ...photo(3, -1), kind: 'floor_plan' },
+      ]);
+
+    const page = await home.availableDevelopments(ALL, LIST);
+
+    expect(page.items.map((item) => item.cover)).toEqual([
+      { mediaId: id('e100', 2), hasThumbnail: true },
+      undefined,
+    ]);
+  });
 });
 
 async function seedDevelopments() {

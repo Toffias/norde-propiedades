@@ -71,6 +71,41 @@ test.describe('listado', () => {
     await expect(grid.getByRole('link', { name: /^P-\d{3}$/ })).toHaveCount(2);
   });
 
+  test('filtra por precio desde los filtros de arriba (#267)', async ({ page }) => {
+    await page.goto('/propiedades');
+    await page.getByRole('button', { name: 'Precio', exact: true }).click();
+    // Sin precio aplicado, arranca en dólares.
+    await page.getByLabel('Desde').fill('300000');
+    await page.getByLabel('Hasta').fill('400000');
+    await page.getByRole('button', { name: 'Aplicar' }).click();
+
+    await expect(page).toHaveURL(/currency=USD/);
+    await expect(page.getByRole('button', { name: 'Precio: US$ 300.000 – 400.000' })).toBeVisible();
+    const grid = page.getByRole('table', { name: table });
+    await expect(grid.getByRole('link', { name: 'P-013', exact: true })).toBeVisible();
+    await expect(grid.getByRole('link', { name: 'P-016', exact: true })).toBeVisible();
+    await expect(grid.getByRole('link', { name: 'P-012', exact: true })).toHaveCount(0);
+  });
+
+  test('filtra por ambientes, con uno o varios; la última opción es "o más" (#267)', async ({
+    page,
+  }) => {
+    await page.goto('/propiedades');
+    await page.getByRole('button', { name: 'Ambientes', exact: true }).click();
+    await page.getByRole('checkbox', { name: '1 ambiente' }).click();
+
+    await expect(page).toHaveURL(/[?&]rooms=1/);
+    const grid = page.getByRole('table', { name: table });
+    await expect(grid.getByRole('link', { name: 'P-001', exact: true })).toBeVisible();
+    await expect(grid.getByRole('link', { name: 'P-002', exact: true })).toHaveCount(0);
+
+    await page.getByRole('checkbox', { name: '4 o más' }).click();
+    await expect(page).toHaveURL(/rooms=1.*rooms=4|rooms=4.*rooms=1/);
+    // P-019 tiene 5 ambientes: entra por "4 o más".
+    await expect(grid.getByRole('link', { name: 'P-019', exact: true })).toBeVisible();
+    await expect(grid.getByRole('link', { name: 'P-001', exact: true })).toBeVisible();
+  });
+
   test('sin resultados lo dice', async ({ page }) => {
     await page.goto('/propiedades?q=no-existe-ninguna');
 

@@ -38,6 +38,8 @@ import {
 } from '../db/schema';
 import { matchesSearchText } from '../db/text-search';
 
+import { anyCountRange } from './drizzle-property-search-query';
+
 /** La clave de la miniatura, o de la original mientras se genera: el caso de uso la firma. */
 const CoverRow = z
   .object({
@@ -227,6 +229,8 @@ export class DrizzlePanelPropertyListQuery implements PanelPropertyListQuery {
         : inArray(properties.propertyType, [...c.propertyType]),
       c.status === undefined ? undefined : inArray(properties.status, [...c.status]),
       c.location === undefined ? undefined : this.withinLocations(c.location),
+      // Ambientes (#267): `properties_rooms_idx`.
+      anyCountRange(properties.rooms, c.roomRanges),
       // La operación y el precio salen de `property_operations`: una propiedad puede estar en venta
       // y en alquiler a la vez, cada una con su precio y su moneda.
       c.operation === undefined && c.price === undefined

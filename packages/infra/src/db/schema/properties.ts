@@ -234,6 +234,8 @@ export const properties = coreSchema.table(
       sql`core.search_normalize(${t.neighborhood} || ' ' || ${t.city} || ' ' || ${t.province}) gin_trgm_ops`,
     ),
     index('properties_type_status_idx').on(t.propertyType, t.status).where(notDeleted),
+    // Filtro de ambientes del buscador del panel (#267).
+    index('properties_rooms_idx').on(t.rooms).where(notDeleted),
     index('properties_producer_status_idx').on(t.producerUserId, t.status),
     index('properties_branch_status_idx').on(t.branchId, t.status),
     index('properties_development_idx').on(t.developmentId),

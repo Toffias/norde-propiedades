@@ -481,7 +481,8 @@ function inCountRange(column: AnyColumn, range: CountRange): SQL {
     : sql`${column} between ${range.min} and ${range.max}`;
 }
 
-function anyCountRange(column: AnyColumn, ranges: readonly CountRange[] | undefined) {
+/** En alguno de los rangos de ambientes, dormitorios o baños; los que no los cargaron, afuera. */
+export function anyCountRange(column: AnyColumn, ranges: readonly CountRange[] | undefined) {
   if (ranges === undefined || ranges.length === 0) return undefined;
   return or(...ranges.map((range) => inCountRange(column, range)));
 }

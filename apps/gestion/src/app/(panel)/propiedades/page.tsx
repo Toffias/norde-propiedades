@@ -82,6 +82,7 @@ export default async function PropertiesPage({
     // Los montos se muestran como se escribieron: el contract ya los pasó a centavos.
     minPrice: raw(params, 'minPrice', invalidKeys),
     maxPrice: raw(params, 'maxPrice', invalidKeys),
+    rooms: query.rooms ?? [],
     view: query.view,
   };
   const locationOptions =

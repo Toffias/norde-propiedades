@@ -133,6 +133,13 @@ export type PropertyViewValue = (typeof PROPERTY_VIEW_VALUES)[number];
 export const PROPERTY_LAYOUT_VALUES = ['list', 'cards', 'map'] as const;
 export type PropertyLayoutValue = (typeof PROPERTY_LAYOUT_VALUES)[number];
 
+/**
+ * Ambientes del buscador del panel (#267): 1, 2, 3 y "4 o más", como en la web. Van como texto
+ * porque llegan de la URL.
+ */
+export const PANEL_ROOM_OPTIONS = ['1', '2', '3', '4'] as const;
+export type PanelRoomOption = (typeof PANEL_ROOM_OPTIONS)[number];
+
 /** Filtros del buscador del panel: los comparten la grilla, el mapa y las acciones masivas. */
 const PanelPropertyFilterFields = {
   /** Código, título o dirección, sin distinguir mayúsculas ni acentos. */
@@ -146,6 +153,8 @@ const PanelPropertyFilterFields = {
   currency: z.enum(CURRENCIES).optional(),
   minPrice: AmountSchema.optional(),
   maxPrice: AmountSchema.optional(),
+  /** Alguna de las opciones de ambientes; la última es "o más". */
+  rooms: multiValueSchema(z.enum(PANEL_ROOM_OPTIONS)),
   scope: z.enum(PROPERTY_SCOPE_VALUES).default('all'),
   view: z.enum(PROPERTY_VIEW_VALUES).default('active'),
   /** Solo las unidades de este emprendimiento. */

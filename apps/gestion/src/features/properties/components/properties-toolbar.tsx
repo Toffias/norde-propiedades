@@ -2,6 +2,7 @@
 
 import {
   OPERATIONS,
+  PANEL_ROOM_OPTIONS,
   PROPERTY_STATUS_VALUES,
   PROPERTY_TYPES,
   type PropertyViewValue,
@@ -14,6 +15,18 @@ import { TypeaheadFilter } from '../../shared/components/typeahead-filter';
 import { loadLocationOptions } from '../actions';
 import { OPERATION_LABELS, PROPERTY_STATUS_DISPLAY, PROPERTY_TYPE_LABELS } from '../labels';
 import { PropertyFiltersPopover } from './property-filters-popover';
+import { PropertyPriceFilter } from './property-price-filter';
+
+/** Las opciones de ambientes: la última es "o más", como en la web. */
+const ROOM_OPTIONS = PANEL_ROOM_OPTIONS.map((value, index) => ({
+  value,
+  label:
+    index === PANEL_ROOM_OPTIONS.length - 1
+      ? `${value} o más`
+      : value === '1'
+        ? '1 ambiente'
+        : `${value} ambientes`,
+}));
 
 /**
  * Filtros del buscador tal como están en la URL: texto, o listas en los de varios valores (el param
@@ -30,6 +43,8 @@ export interface PropertyFilterValues {
   readonly currency: string;
   readonly minPrice: string;
   readonly maxPrice: string;
+  /** Opciones de ambientes (`1`…`4`, la última es "o más"). */
+  readonly rooms: readonly string[];
   readonly view: PropertyViewValue;
 }
 
@@ -51,8 +66,9 @@ export function hasActiveFilters(filters: PropertyFilterValues): boolean {
 }
 
 /**
- * Filtros rápidos del buscador (texto, ubicación, operación, tipo y estado) y el botón de más
- * filtros (moneda y precio, alcance y papelera).
+ * Filtros rápidos del buscador (texto, ubicación, operación, tipo, precio, ambientes y estado) y el
+ * botón de más filtros (alcance y papelera). Precio y ambientes están a la vista porque son los que
+ * más se usan (#267).
  */
 export function PropertiesToolbar({
   filters,
@@ -100,6 +116,15 @@ export function PropertiesToolbar({
           anyLabel="Tipo"
           options={options(PROPERTY_TYPES, PROPERTY_TYPE_LABELS)}
         />
+        <PropertyPriceFilter filters={filters} sortsByPrice={sortsByPrice} />
+        <FilterMultiSelect
+          param="rooms"
+          value={filters.rooms}
+          label="Ambientes"
+          anyLabel="Ambientes"
+          options={ROOM_OPTIONS}
+          className="w-full sm:w-[150px]"
+        />
         <FilterMultiSelect
           param="status"
           value={filters.status}
@@ -110,11 +135,7 @@ export function PropertiesToolbar({
             label: PROPERTY_STATUS_DISPLAY[value].label,
           }))}
         />
-        <PropertyFiltersPopover
-          filters={filters}
-          sortsByPrice={sortsByPrice}
-          canSeeTrash={canSeeTrash}
-        />
+        <PropertyFiltersPopover filters={filters} canSeeTrash={canSeeTrash} />
       </div>
     </div>
   );

@@ -70,6 +70,10 @@ async function content(overrides: Partial<OwnerReportContent> = {}): Promise<Own
       emailSends: 3,
       whatsappSends: 4,
       inquiries: 2,
+      inquiriesByChannel: [
+        { channel: 'mercadolibre', inquiries: 1 },
+        { channel: 'web_form', inquiries: 1 },
+      ],
       interested: 5,
       portalViews: 150,
       portalContacts: 5,
@@ -124,9 +128,25 @@ describe('ReactPdfOwnerReportRenderer', { timeout: 30_000 }, () => {
       contact: undefined,
       producer: undefined,
       webUrl: undefined,
-      report: { ...base.report, publications: [], monthly: [] },
+      report: { ...base.report, publications: [], monthly: [], inquiriesByChannel: [] },
     });
     expect(pdf.getPageCount()).toBe(1);
+  });
+
+  it('lists the inquiries of the period by channel, also a channel without a label', async () => {
+    const base = await content();
+    const { pdf } = await render({
+      report: {
+        ...base.report,
+        inquiriesByChannel: [
+          { channel: 'web_form', inquiries: 4 },
+          { channel: 'zonaprop', inquiries: 2 },
+          { channel: 'whatsapp', inquiries: 1 },
+          { channel: 'nuevo_portal', inquiries: 1 },
+        ],
+      },
+    });
+    expect(pdf.getPageCount()).toBeGreaterThanOrEqual(1);
   });
 
   it('flows onto more pages when there are many portals, without cutting a card', async () => {

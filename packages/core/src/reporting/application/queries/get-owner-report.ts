@@ -32,7 +32,7 @@ function totals(rows: readonly MonthlyRow[]): OwnerReportActivity {
 
 /**
  * El reporte al propietario de un período: dónde está publicada, cuánto la vieron en cada portal,
- * cuántas veces se envió y cuántas consultas recibió. Para comparar, también los últimos 15 y 30
+ * cuántas veces se envió y cuántas consultas recibió, y por qué medio llegaron. Para comparar, también los últimos 15 y 30
  * días y desde el alta, hasta el fin del período. Sin datos de los clientes.
  */
 export class GetOwnerReport {
@@ -65,14 +65,16 @@ export class GetOwnerReport {
 
     const window = (start: string) =>
       this.deps.statistics.monthly(propertyId, { from: startOfDay(start), to: range.to });
-    const [activity, interested, publications, last15, last30, sinceCreation] = await Promise.all([
-      this.deps.statistics.monthly(propertyId, range),
-      this.deps.statistics.interestedCount(profile),
-      this.deps.statistics.publications(propertyId, range),
-      window(shiftDay(to, -14)),
-      window(shiftDay(to, -29)),
-      window(since),
-    ]);
+    const [activity, byChannel, interested, publications, last15, last30, sinceCreation] =
+      await Promise.all([
+        this.deps.statistics.monthly(propertyId, range),
+        this.deps.statistics.inquiriesByChannel(propertyId, range),
+        this.deps.statistics.interestedCount(profile),
+        this.deps.statistics.publications(propertyId, range),
+        window(shiftDay(to, -14)),
+        window(shiftDay(to, -29)),
+        window(since),
+      ]);
     // Todos los meses del período, para el gráfico: los que no tuvieron movimiento van en cero.
     const byMonth = new Map(activity.map((row) => [row.month, row]));
     const last = monthOf(startOfDay(to));
@@ -91,6 +93,7 @@ export class GetOwnerReport {
       to,
       publications,
       ...totals(activity),
+      inquiriesByChannel: byChannel,
       interested,
       portalViews: publications.reduce((total, p) => total + p.views, 0),
       portalContacts: publications.reduce((total, p) => total + p.contacts, 0),

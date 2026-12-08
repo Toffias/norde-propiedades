@@ -8,6 +8,7 @@ import { RegisterContact } from '@norde/core/clients';
 import {
   InMemoryClientsUnitOfWork,
   InMemoryInquiryPropertyLookup,
+  InMemorySavedSearchLocations,
   seedClient,
 } from '@norde/core/clients/testing';
 import {
@@ -23,11 +24,17 @@ import {
 } from '@norde/core/conversations/testing';
 import { FindPropertyByPortalAd } from '@norde/core/portals';
 import { InMemoryPortalAdLookup } from '@norde/core/portals/testing';
-import { GetOfferAvailability, GetPropertyDetail, SearchProperties } from '@norde/core/properties';
+import {
+  GetOfferAvailability,
+  GetPropertyDetail,
+  SearchLocations,
+  SearchProperties,
+} from '@norde/core/properties';
 import {
   aPropertyMediaRecord,
   aPropertyRecord,
   InMemoryPropertySearchQuery,
+  StubPropertyCatalogQuery,
 } from '@norde/core/properties/testing';
 import { Actor } from '@norde/core/shared';
 import { FixedClock, SequentialIdGenerator } from '@norde/core/shared/testing';
@@ -59,6 +66,15 @@ const reply = (text: string, extras: { buttons?: string[]; photoPropertyId?: str
   );
 const SESSION = '00000000-0000-4000-8000-0000000000a1';
 const HOUR = 3_600_000;
+const MATADEROS_ID = '00000000-0000-7000-8000-0000000000b1';
+const MATADEROS = {
+  id: MATADEROS_ID,
+  kind: 'neighborhood' as const,
+  name: 'Mataderos',
+  parentId: undefined,
+  ancestors: ['Argentina', 'Capital Federal'],
+};
+
 const actor = Actor.system('agent-ia', [
   'properties:read',
   'clients:create',
@@ -121,6 +137,10 @@ function setup(
   const properties = new InMemoryPropertySearchQuery([palermo]);
   const ads = new InMemoryPortalAdLookup();
 
+  const catalog = new StubPropertyCatalogQuery();
+
+  catalog.locationRows = [MATADEROS];
+
   const assistant = createCustomerAssistant({
     model: { instance: model },
     maxMemoryItems: 60,
@@ -133,9 +153,11 @@ function setup(
     getOfferAvailability: new GetOfferAvailability({ properties }),
     contact: { contactPageUrl: 'https://norde.com.ar/contacto', whatsapp: '+54 9 11 0000-0000' },
     findPropertyByPortalAd: new FindPropertyByPortalAd({ ads }),
+    searchLocations: new SearchLocations({ catalog }),
     registerContact: new RegisterContact({
       uow: clients,
       properties: new InMemoryInquiryPropertyLookup(),
+      locations: new InMemorySavedSearchLocations(new Map([[MATADEROS_ID, 'Mataderos']])),
       ids,
       clock,
     }),
@@ -323,6 +345,7 @@ describe('WebChatTurnHandler', () => {
             propertyId: palermo.id,
             notes: 'Quiere visitarla',
             noMatchingStock: false,
+            locationIds: null,
           },
           { callId: 'c1' },
         ),
@@ -366,6 +389,7 @@ describe('WebChatTurnHandler', () => {
           propertyId: null,
           notes: null,
           noMatchingStock: false,
+          locationIds: null,
         },
         { callId },
       );
@@ -403,6 +427,7 @@ describe('WebChatTurnHandler', () => {
             propertyId: null,
             notes: null,
             noMatchingStock: false,
+            locationIds: null,
           },
           { callId: 'c1' },
         ),

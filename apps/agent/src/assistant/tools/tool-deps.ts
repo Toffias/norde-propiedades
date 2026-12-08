@@ -1,6 +1,6 @@
 import type { RegisterContact } from '@norde/core/clients';
 import type { FindPropertyByPortalAd } from '@norde/core/portals';
-import type { GetPropertyDetail, SearchProperties } from '@norde/core/properties';
+import type { GetPropertyDetail, SearchLocations, SearchProperties } from '@norde/core/properties';
 import type { Actor } from '@norde/core/shared';
 
 /** Casos de uso que llaman las tools, con el actor del agente (`system:agent-ia`). */
@@ -13,6 +13,8 @@ export interface AssistantToolDeps {
   readonly getPropertyDetail: Pick<GetPropertyDetail, 'execute'>;
   readonly findPropertyByPortalAd: Pick<FindPropertyByPortalAd, 'execute'>;
   readonly registerContact: Pick<RegisterContact, 'execute'>;
+  /** Catálogo de ubicaciones: la zona de la búsqueda que queda en el contacto. */
+  readonly searchLocations: Pick<SearchLocations, 'execute'>;
 }
 
 /** Un error que no debería pasar nunca (permisos mal configurados, por ejemplo). */

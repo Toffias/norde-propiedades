@@ -29,7 +29,9 @@ import { assignmentState } from '../inquiry-assignment';
 import { receiveInquiryIn } from '../inquiry-intake';
 import { inquiryTarget } from '../inquiry-support';
 import type { ClientsTransaction, ClientsUnitOfWork } from '../ports/clients-transaction';
+import { recordContactSearch } from '../contact-search';
 import type { InquiryPropertyLookup } from '../ports/inquiry-property-lookup';
+import type { SavedSearchLocations } from '../ports/saved-search-locations';
 
 export type RegisterContactError =
   | ForbiddenError
@@ -45,7 +47,8 @@ export type RegisterContactError =
  * contactarse.
  *
  * Además deja la consulta en la bandeja (#45), una por oportunidad: pendiente si la oportunidad no
- * tiene agente (asignarla le pone uno), o ya asignada a su agente si lo tiene.
+ * tiene agente (asignarla le pone uno), o ya asignada a su agente si lo tiene. Si el cliente contó
+ * qué busca, esa búsqueda queda en el contacto, atada a la oportunidad (`recordContactSearch`).
  *
  * En el chat del sitio el teléfono y el email los escribe el visitante (#221): si apuntan a un
  * cliente que no llegó por esa charla, o la charla ya registró a otro, no se toca ningún cliente y
@@ -56,6 +59,8 @@ export class RegisterContact {
     private readonly deps: {
       readonly uow: ClientsUnitOfWork;
       readonly properties: InquiryPropertyLookup;
+      /** Para verificar las ubicaciones de la búsqueda que trae el agente. */
+      readonly locations: SavedSearchLocations;
       readonly ids: IdGenerator;
       readonly clock: Clock;
     },
@@ -93,6 +98,12 @@ export class RegisterContact {
     const property =
       propertyId === undefined ? undefined : await this.deps.properties.facts(propertyId);
     const now = this.deps.clock.now();
+    // Solo las que existen en el catálogo: un ID inventado no entra en la búsqueda del contacto.
+    const requestedLocations = data.opportunity.searchLocationIds ?? [];
+    const locationIds =
+      requestedLocations.length === 0
+        ? []
+        : [...(await this.deps.locations.labels(requestedLocations, actor)).keys()];
 
     return this.deps.uow.run(
       async (tx): Promise<Result<RegisterContactOutput, RegisterContactError>> => {
@@ -151,6 +162,18 @@ export class RegisterContact {
         );
         if (recorded.isErr()) return err(recorded.error);
         const { client, opportunity, clientCreated, opportunityCreated } = recorded.value;
+        await recordContactSearch(
+          tx,
+          actor,
+          { ids: this.deps.ids, now },
+          {
+            client,
+            opportunity,
+            type: data.opportunity.type,
+            search: data.opportunity.search,
+            locationIds,
+          },
+        );
 
         const inbox = await receiveInquiryIn(
           tx,

@@ -32,6 +32,7 @@ import { createClientsUnitOfWork } from './clients-unit-of-work';
 
 // La propiedad consultada no importa acá: la consulta del agente entra sin etiquetas ni sucursal.
 const noProperties = { facts: () => Promise.resolve(undefined) };
+const noLocations = { labels: () => Promise.resolve(new Map<string, never>()) };
 
 const db = useTestDatabase();
 const clock = new FixedClock('2026-03-01T10:00:00Z');
@@ -47,7 +48,13 @@ function unwrap<T, E>(result: Result<T, E>): T {
 
 async function registerAna() {
   return registeredContact(
-    await new RegisterContact({ uow, properties: noProperties, ids, clock }).execute(
+    await new RegisterContact({
+      uow,
+      properties: noProperties,
+      locations: noLocations,
+      ids,
+      clock,
+    }).execute(
       {
         channel: 'whatsapp',
         channelExternalId: '5491166899124',

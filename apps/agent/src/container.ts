@@ -3,7 +3,11 @@
 // en segundo plano (relay del outbox y jobs) corren en apps/gestion (ADR 0021).
 
 import { errorSummary } from '@norde/agent-kit';
-import { RegisterContact, type InquiryPropertyLookup } from '@norde/core/clients';
+import {
+  RegisterContact,
+  type InquiryPropertyLookup,
+  type SavedSearchLocations,
+} from '@norde/core/clients';
 import {
   RecordAiLimitHit,
   RecordAiUsage,
@@ -20,6 +24,7 @@ import {
   GetOfferAvailability,
   GetPropertyDetail,
   GetPropertySummaries,
+  SearchLocations,
   SearchProperties,
 } from '@norde/core/properties';
 import { Actor } from '@norde/core/shared';
@@ -30,6 +35,7 @@ import {
   DrizzleDirectory,
   DrizzlePanelPropertyListQuery,
   DrizzlePortalAdLookup,
+  DrizzlePropertyCatalogQuery,
   DrizzlePropertySearchQuery,
   DrizzleUserAccessQuery,
   MetaWhatsAppMessenger,
@@ -109,9 +115,11 @@ export function createContainer(
   const getPropertyDetail = new GetPropertyDetail({ properties });
   const getOfferAvailability = new GetOfferAvailability({ properties });
   const findPropertyByPortalAd = new FindPropertyByPortalAd({ ads: new DrizzlePortalAdLookup(db) });
+  const searchLocations = new SearchLocations({ catalog: new DrizzlePropertyCatalogQuery(db) });
   const registerContact = new RegisterContact({
     uow: createClientsUnitOfWork(db, { ids, clock }),
     properties: inquiryPropertyLookup(db),
+    locations: catalogLocations(searchLocations),
     ids,
     clock,
   });
@@ -209,6 +217,7 @@ export function createContainer(
           },
           findPropertyByPortalAd,
           registerContact,
+          searchLocations,
         });
   const budget = new DailyBudget(env.AGENT_DAILY_BUDGET_USD, {
     inputPerMillion: env.OPENAI_PRICE_INPUT_PER_MTOK,
@@ -369,6 +378,25 @@ function inquiryPropertyLookup(db: Database): InquiryPropertyLookup {
         neighborhood: row.neighborhood,
         developmentId: row.developmentId,
       };
+    },
+  };
+}
+
+/** Las ubicaciones de la búsqueda que trae el agente que existen en el catálogo de properties. */
+function catalogLocations(searchLocations: SearchLocations): SavedSearchLocations {
+  return {
+    async labels(ids, actor) {
+      const page = await searchLocations.execute(
+        { ids: [...ids], pageSize: Math.max(ids.length, 1) },
+        actor,
+      );
+      if (page.isErr()) return new Map();
+      return new Map(
+        page.value.items.map((location) => [
+          location.id,
+          { id: location.id, name: location.name, hint: location.place || undefined },
+        ]),
+      );
     },
   };
 }

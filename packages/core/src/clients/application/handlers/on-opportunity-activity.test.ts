@@ -5,6 +5,7 @@ import { FixedClock, SequentialIdGenerator } from '../../../shared/testing';
 import {
   InMemoryClientsUnitOfWork,
   InMemoryInquiryPropertyLookup,
+  InMemorySavedSearchLocations,
   RecordingTeamNotifier,
 } from '../../testing';
 import { RegisterContact } from '../commands/register-contact';
@@ -21,6 +22,7 @@ async function setup() {
   const registered = await new RegisterContact({
     uow,
     properties: new InMemoryInquiryPropertyLookup(),
+    locations: new InMemorySavedSearchLocations(),
     ids: new SequentialIdGenerator(),
     clock: new FixedClock('2026-03-01T10:00:00Z'),
   }).execute(

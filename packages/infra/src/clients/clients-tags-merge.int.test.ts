@@ -39,6 +39,7 @@ import { DrizzleClientTagRepository } from './drizzle-client-tag-repositories';
 
 // La propiedad consultada no importa acá: la consulta del agente entra sin etiquetas ni sucursal.
 const noProperties = { facts: () => Promise.resolve(undefined) };
+const noLocations = { labels: () => Promise.resolve(new Map<string, never>()) };
 
 const db = useTestDatabase();
 const clock = new FixedClock('2026-03-01T10:00:00Z');
@@ -324,6 +325,7 @@ describe('MergeClients (Postgres)', () => {
     const registered = await new RegisterContact({
       uow,
       properties: noProperties,
+      locations: noLocations,
       ids,
       clock,
     }).execute(

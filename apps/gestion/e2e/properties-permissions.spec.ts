@@ -23,8 +23,8 @@ test.describe('agente', () => {
 
     await expect(page.getByRole('link', { name: 'P-013', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Borrar' })).toHaveCount(0);
-    await page.getByRole('button', { name: /^Más filtros/ }).click();
-    await expect(page.getByText('Qué ver')).toHaveCount(0);
+    // "Más filtros" solo trae la papelera: quien no puede verla no tiene el botón.
+    await expect(page.getByRole('button', { name: /^Más filtros/ })).toHaveCount(0);
   });
 
   test('edita la propiedad que capta, pero no las de otros', async ({ page }) => {

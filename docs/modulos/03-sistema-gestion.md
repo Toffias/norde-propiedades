@@ -1071,7 +1071,7 @@ Al editar, el contacto se carga (si se reservó sin él) o se cambia; quien edit
 **Listado `/reservas`** (menú Cartera → Reservas, con `reservations:read`): todas las reservas, activas, caídas y firmadas, incluidas las de propiedades en la papelera. Lo ve todo el que ve reservas, de cualquier agente o sucursal.
 
 - Columnas: propiedad (código, tipo y dirección), cliente y operación, estado (el motivo de la caída al pasar el mouse), agente y gerente, valor, comisión, fecha de reserva y fecha estimada de firma. Cada fila abre la pestaña Reservas de la propiedad.
-- Filtros: estado, operación, tipo de propiedad y, en "Más filtros", agente, gerente, sucursal (la de la reserva), fecha de reserva y fecha estimada de firma (desde/hasta, días de Buenos Aires, inclusive). Paginado en la base, ordenable por fecha de reserva (de fábrica, la más nueva primero) o de firma (las que no tienen fecha, al final).
+- Filtros: estado, operación, tipo de propiedad, agente y fecha de reserva, siempre visibles, y, en "Más filtros", gerente, sucursal (la de la reserva) y fecha estimada de firma (desde/hasta, días de Buenos Aires, inclusive). Paginado en la base, ordenable por fecha de reserva (de fábrica, la más nueva primero) o de firma (las que no tienen fecha, al final).
 - **Exportar a Excel** (`reservations:export`; de fábrica, gerente y administrador): todas las que cumplen los filtros, hasta 10.000, con todas las columnas más las fechas de firma y caída, el motivo y las notas. Se arma por lotes y queda en la auditoría (`reservation.exported`, con los filtros y la cantidad).
 - **Imprimir**: la página que se está viendo, sin el menú, los filtros ni la paginación, siempre en tema claro. Para imprimir más filas, se agranda el tamaño de página.
 
@@ -1151,7 +1151,7 @@ La issue #12 se parte en tres etapas: (1) listado, alta, edición, estados y pap
 ### 6.1 Listado (`/tasaciones`)
 
 - Grilla paginada en el servidor: código (`TAS0001`, numeración propia de las tasaciones), tipo y dirección, solicitante, estado, productor y tasador, sucursal, visita y alta. Ordena por código, visita o alta.
-- Filtros: estado agrupado como en Tokko (**Pendientes** = solicitada o con visita agendada, **Tasadas**, **Descartadas**, **Ingresadas** = convertidas en propiedad), tipo de propiedad y, en "Más filtros", productor, tasador, sucursal, fecha de alta y fecha de visita.
+- Filtros: estado agrupado como en Tokko (**Pendientes** = solicitada o con visita agendada, **Tasadas**, **Descartadas**, **Ingresadas** = convertidas en propiedad), tipo de propiedad, tasador, fecha de alta y fecha de visita, siempre visibles, y, en "Más filtros", productor y sucursal.
 - **Quién ve qué**: cada uno ve las tasaciones que produce o que tiene asignadas como tasador. Con "Ver tasaciones de otros" (`appraisals:read-others`, gerencia) ve todas. Una tasación que no ve no existe para él, tampoco en la ficha.
 - Papelera con restaurar, con `appraisals:delete`.
 - **Exportar a Excel** (#175), con "Exportar tasaciones" (`appraisals:export`): las que cumplen los filtros aplicados y el usuario puede ver, por lotes y hasta 10.000. Lleva las columnas de Tokko (código, estado, tipo, dirección, solicitante, productor, tasador, sucursal, alta y última modificación) más ambientes, superficies, visita y los valores tasados de venta y alquiler (moneda, desde y hasta), que Tokko no exporta. Queda en la auditoría con el filtro y la cantidad.

@@ -37,6 +37,15 @@ describe('visibleNavigation', () => {
     ]);
   });
 
+  it('lists Alquileres and Caja in Comercial', () => {
+    const groups = visibleNavigation(['/', '/alquileres', '/caja']);
+
+    expect(groups.map((group) => [group.label, group.items.map((e) => e.label)])).toEqual([
+      ['General', ['Inicio']],
+      ['Comercial', ['Alquileres', 'Caja']],
+    ]);
+  });
+
   it('keeps only the Mi empresa groups with an allowed section, leading to the first one', () => {
     const groups = visibleNavigation(['/', '/mi-empresa', '/mi-empresa/roles']);
     const company = groups.flatMap((group) => group.items).find((e) => e.href === '/mi-empresa');

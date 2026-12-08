@@ -6,12 +6,14 @@ import {
   CalendarCheckIcon,
   HomeIcon,
   InboxIcon,
+  KeyRoundIcon,
   LandmarkIcon,
   MegaphoneIcon,
   NewspaperIcon,
   SettingsIcon,
   TargetIcon,
   UsersIcon,
+  WalletIcon,
 } from 'lucide-react';
 
 import { COMPANY_NAV_ITEMS, companyNavItems } from './company-navigation';
@@ -33,6 +35,8 @@ export const PANEL_NAVIGATION: readonly NavGroup[] = [
       { href: '/oportunidades', label: 'Oportunidades', icon: TargetIcon },
       { href: '/contactos', label: 'Contactos', icon: UsersIcon },
       { href: '/consultas', label: 'Consultas', icon: InboxIcon },
+      { href: '/alquileres', label: 'Alquileres', icon: KeyRoundIcon },
+      { href: '/caja', label: 'Caja', icon: WalletIcon },
     ],
   },
   {

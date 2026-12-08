@@ -92,6 +92,11 @@ export interface DataTableProps<T extends DataTableRow> {
   readonly selection?: DataTableSelection;
   readonly onSelectionChange?: (selection: DataTableSelection) => void;
   /**
+   * Ofrecer "seleccionar los N que cumplen el filtro" (por defecto, sí). Sin esto, la selección es
+   * siempre por IDs: para acciones que necesitan las filas elegidas, no el filtro.
+   */
+  readonly selectAllMatching?: boolean;
+  /**
    * Acciones masivas sobre la selección; se muestran cuando hay algo marcado. `clearSelection`
    * desmarca todo (ej. después de aplicar un cambio).
    */
@@ -157,6 +162,7 @@ export function DataTable<T extends DataTableRow>({
   empty,
   selection = EMPTY_SELECTION,
   onSelectionChange,
+  selectAllMatching = true,
   bulkActions,
   onRowClick,
 }: DataTableProps<T>) {
@@ -230,7 +236,7 @@ export function DataTable<T extends DataTableRow>({
                 ? '1 seleccionado'
                 : `${count} seleccionados`}
           </span>
-          {canSelectAllMatching(selection, pageRowIds, total) && (
+          {selectAllMatching && canSelectAllMatching(selection, pageRowIds, total) && (
             <Button
               type="button"
               variant="link"

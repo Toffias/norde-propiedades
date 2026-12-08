@@ -66,6 +66,49 @@ describe('NominatimGeocoder', () => {
     );
   });
 
+  it('asks for the address details and maps them to the parts of the place', async () => {
+    const { geocoder, requests } = setup(() =>
+      Response.json([
+        {
+          ...FOUND[0],
+          address: {
+            house_number: '1834',
+            road: 'Gurruchaga',
+            suburb: 'Palermo',
+            city: 'Buenos Aires',
+            state: 'Ciudad Autónoma de Buenos Aires',
+            country: 'Argentina',
+          },
+        },
+      ]),
+    );
+
+    const result = await geocoder.locate(REQUEST);
+
+    expect(result.isOk() && result.value).toEqual({
+      latitude: -34.5871234,
+      longitude: -58.4298765,
+      place: {
+        neighborhood: 'Palermo',
+        locality: 'Buenos Aires',
+        district: undefined,
+        province: 'Ciudad Autónoma de Buenos Aires',
+        country: 'Argentina',
+      },
+    });
+    const url = new URL(requests[0]?.url ?? '');
+    expect(url.searchParams.get('addressdetails')).toBe('1');
+  });
+
+  it('keeps the coordinates when the address details are not understood', async () => {
+    const { geocoder } = setup(() => Response.json([{ ...FOUND[0], address: 'nope' }]));
+    const result = await geocoder.locate(REQUEST);
+    expect(result.isOk() && result.value).toMatchObject({
+      latitude: -34.5871234,
+      place: undefined,
+    });
+  });
+
   it('returns nothing when the address is not found', async () => {
     const { geocoder } = setup(() => Response.json([]));
     const result = await geocoder.locate({ ...REQUEST, streetNumber: undefined });

@@ -109,6 +109,35 @@ export type CreatePropertyValues = z.output<typeof CreatePropertyInputSchema>;
 export const GEOCODING_OUTCOMES = ['manual', 'found', 'not_found', 'failed'] as const;
 export type GeocodingOutcome = (typeof GEOCODING_OUTCOMES)[number];
 
+/** La dirección que se está cargando en el alta, para sugerir el resto mientras se escribe. */
+export const SuggestPropertyAddressInputSchema = z.object({
+  street: z.string().trim().min(3).max(120),
+  streetNumber: OptionalText(20),
+});
+export type SuggestPropertyAddressInput = z.input<typeof SuggestPropertyAddressInputSchema>;
+
+/**
+ * Lo que se sugiere a partir de la calle y la altura: la dirección para publicar (redondeada), las
+ * coordenadas y la ubicación (del catálogo si está; si no, los textos que informó el mapa).
+ */
+export interface PropertyAddressSuggestion {
+  /** "Miralla al 800". */
+  readonly publishAddress: string;
+  /** `found`: se ubicó en el mapa; `not_found` / `failed`: solo hay dirección para publicar. */
+  readonly outcome: Exclude<GeocodingOutcome, 'manual'>;
+  readonly coordinates: { readonly latitude: number; readonly longitude: number } | undefined;
+  /** El nivel más preciso del catálogo que coincide (el barrio o, si no está, la localidad). */
+  readonly location:
+    { readonly id: string; readonly name: string; readonly place: string } | undefined;
+  /** Barrio, localidad, provincia y país según el mapa, para cargarlos a mano si no hay catálogo. */
+  readonly place: {
+    readonly neighborhood: string;
+    readonly city: string;
+    readonly province: string;
+    readonly country: string;
+  };
+}
+
 export const PropertyIdInputSchema = z.object({ propertyId: z.uuid() });
 export type PropertyIdInput = z.input<typeof PropertyIdInputSchema>;
 

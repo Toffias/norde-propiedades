@@ -40,7 +40,11 @@ import type {
   DevelopmentListItem,
   DevelopmentListQuery,
 } from '../application/ports/development-list-query';
-import type { GeocodingFailedError, Geocoder } from '../application/ports/geocoder';
+import type {
+  GeocodedAddress,
+  GeocodingFailedError,
+  Geocoder,
+} from '../application/ports/geocoder';
 import type {
   DownloadedPhoto,
   TokkoApiDevelopment,
@@ -1271,10 +1275,9 @@ export class FakeGeocoder implements Geocoder {
   readonly requests: Parameters<Geocoder['locate']>[0][] = [];
 
   constructor(
-    private readonly answer: Result<
-      { readonly latitude: number; readonly longitude: number } | undefined,
-      GeocodingFailedError
-    > = ok(undefined),
+    private readonly answer: Result<GeocodedAddress | undefined, GeocodingFailedError> = ok(
+      undefined,
+    ),
   ) {}
 
   locate(request: Parameters<Geocoder['locate']>[0]) {

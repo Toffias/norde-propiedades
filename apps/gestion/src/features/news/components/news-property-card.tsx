@@ -154,16 +154,17 @@ export function NewsPropertyCard({
     <article className="flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xs">
       <Link
         href={entityUrl(card)}
-        className="relative block aspect-[16/9] bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+        className="relative block aspect-[16/9] shrink-0 overflow-hidden bg-muted focus-visible:outline-2 focus-visible:outline-ring"
         tabIndex={-1}
         aria-hidden
       >
         <PropertyPhoto
           propertyId={card.entityId}
           cover={header.cover}
-          className="size-full object-cover"
+          // Absoluta: la foto se recorta al 16:9 de la card en vez de estirarla con su alto.
+          className="absolute inset-0 size-full object-cover"
           fallback={
-            <span className="flex size-full items-center justify-center text-muted-foreground">
+            <span className="absolute inset-0 flex items-center justify-center text-muted-foreground">
               <BuildingIcon className="size-7" />
             </span>
           }

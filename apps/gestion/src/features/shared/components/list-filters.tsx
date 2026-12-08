@@ -1,6 +1,7 @@
 'use client';
 
 import { Checkbox } from '@norde/ui/components/checkbox';
+import { DateRangePicker } from '@norde/ui/components/date-range-picker';
 import { Input } from '@norde/ui/components/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@norde/ui/components/popover';
 import {
@@ -227,4 +228,34 @@ export function options<T extends string>(
   labels: Readonly<Record<T, string>>,
 ): { readonly value: string; readonly label: string }[] {
   return values.map((value) => ({ value, label: labels[value] }));
+}
+
+/**
+ * Rango de fechas siempre visible en el toolbar (`?createdFrom=...&createdTo=...`): sin rango
+ * muestra el nombre del filtro y, con rango, el nombre antes de las fechas.
+ */
+export function FilterDateRange({
+  label,
+  from,
+  to,
+  className = 'w-full sm:w-auto sm:min-w-[170px]',
+}: {
+  readonly label: string;
+  readonly from: { readonly param: string; readonly value: string };
+  readonly to: { readonly param: string; readonly value: string };
+  readonly className?: string;
+}) {
+  const { setParams } = useListNavigation();
+  return (
+    <DateRangePicker
+      label={label}
+      labelInValue
+      placeholder={label}
+      value={{ from: from.value, to: to.value }}
+      onChange={(range) => {
+        setParams({ [from.param]: range.from, [to.param]: range.to });
+      }}
+      className={cn('h-9 bg-card', className)}
+    />
+  );
 }

@@ -79,6 +79,8 @@ export interface DateRangePickerProps {
   readonly placeholder?: string;
   /** Nombre accesible del botón (ej. "Recibida"): se le suma el rango elegido. */
   readonly label: string;
+  /** Muestra el `label` antes del rango elegido, para distinguirlo en un toolbar sin rótulos. */
+  readonly labelInValue?: boolean;
   readonly id?: string;
   readonly className?: string;
   readonly align?: 'start' | 'center' | 'end';
@@ -93,6 +95,7 @@ export function DateRangePicker({
   onChange,
   placeholder = 'Cualquier fecha',
   label,
+  labelInValue = false,
   id,
   className,
   align = 'start',
@@ -154,7 +157,9 @@ export function DateRangePicker({
           )}
         >
           <CalendarIcon className="h-4 w-4 text-muted-foreground" aria-hidden />
-          <span className="truncate">{text ?? placeholder}</span>
+          <span className="truncate">
+            {text === undefined ? placeholder : labelInValue ? `${label}: ${text}` : text}
+          </span>
         </Button>
       </PopoverTrigger>
       <PopoverContent align={align} className="flex w-auto max-w-[95vw] flex-col p-0 sm:flex-row">

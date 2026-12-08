@@ -301,6 +301,8 @@ export {
   CONDITIONS,
   CUSTOM_ATTRIBUTE_KINDS,
   DISPOSITIONS,
+  PARKING_KINDS,
+  sumSurfaces,
   ORIENTATIONS,
   type Condition,
   type CoveredExceedsTotalError,

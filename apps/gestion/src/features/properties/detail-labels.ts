@@ -2,6 +2,7 @@ import type {
   ConditionValue,
   CustomAttributeKindValue,
   DispositionValue,
+  ParkingKindValue,
   OrientationValue,
   PropertyDocumentKindValue,
   PropertyDocumentStatusValue,
@@ -63,6 +64,12 @@ export const DISPOSITION_LABELS: Readonly<Record<DispositionValue, string>> = {
   back: 'Contrafrente',
   internal: 'Interno',
   lateral: 'Lateral',
+};
+
+export const PARKING_KIND_LABELS: Readonly<Record<ParkingKindValue, string>> = {
+  covered: 'Cubierta',
+  uncovered: 'Descubierta',
+  none: 'No tiene',
 };
 
 export const CUSTOM_ATTRIBUTE_KIND_LABELS: Readonly<Record<CustomAttributeKindValue, string>> = {
@@ -145,6 +152,8 @@ export const HISTORY_ACTION_LABELS: Readonly<Record<string, string>> = {
 /** Nombre de cada campo del historial. Los de las filas hijas (`media.<id>.campo`) usan el último tramo. */
 export const HISTORY_FIELD_LABELS: Readonly<Record<string, string>> = {
   ...ATTRIBUTE_LABELS,
+  parkingKind: 'Cochera',
+  surfaceUncoveredM2: 'Superficie descubierta',
   code: 'Código',
   propertyType: 'Tipo',
   status: 'Estado',

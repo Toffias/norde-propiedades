@@ -4,6 +4,7 @@ import {
   CONDITION_VALUES,
   DISPOSITION_VALUES,
   ORIENTATION_VALUES,
+  PARKING_KIND_VALUES,
   UpdatePropertyCharacteristicsInputSchema,
   UpdatePropertyDealInputSchema,
   UpdatePropertyFeaturesInputSchema,
@@ -28,8 +29,8 @@ import {
   SelectValue,
 } from '@norde/ui/components/select';
 import { HandshakeIcon, ListChecksIcon, RulerIcon, SlidersHorizontalIcon } from 'lucide-react';
-import { useId, useState, type SyntheticEvent } from 'react';
-import { useForm, type FieldPath } from 'react-hook-form';
+import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react';
+import { useForm, useWatch, type FieldPath } from 'react-hook-form';
 
 import { EMPTY_VALUE, formatMoney } from '../../../../lib/format';
 import { contractResolver } from '../../../../lib/form';
@@ -39,7 +40,12 @@ import {
   updatePropertyDealAction,
   updatePropertyFeaturesAction,
 } from '../../detail-actions';
-import { CONDITION_LABELS, DISPOSITION_LABELS, ORIENTATION_LABELS } from '../../detail-labels';
+import {
+  CONDITION_LABELS,
+  DISPOSITION_LABELS,
+  ORIENTATION_LABELS,
+  PARKING_KIND_LABELS,
+} from '../../detail-labels';
 import { ATTRIBUTE_LABELS, FEATURE_KIND_LABELS } from '../../labels';
 import {
   AmountField,
@@ -88,13 +94,36 @@ const COUNT_FIELDS = [
   'ageYears',
 ] as const satisfies readonly CharacteristicsKey[];
 const SURFACE_FIELDS = [
-  'surfaceTotalM2',
   'surfaceCoveredM2',
   'surfaceSemiCoveredM2',
+  'surfaceUncoveredM2',
+  'surfaceTotalM2',
   'surfaceLandM2',
   'frontM',
   'depthM',
 ] as const satisfies readonly CharacteristicsKey[];
+
+/** La superficie descubierta (#268) no es un atributo configurable: va con la cubierta. */
+type SurfaceField = (typeof SURFACE_FIELDS)[number];
+type VisibleSurface = Exclude<SurfaceField, 'surfaceUncoveredM2'>;
+const visibilityOf = (key: SurfaceField): VisibleSurface =>
+  key === 'surfaceUncoveredM2' ? 'surfaceCoveredM2' : key;
+
+const SURFACE_LABELS: Readonly<Record<SurfaceField, string>> = {
+  ...ATTRIBUTE_LABELS,
+  surfaceUncoveredM2: 'Superficie descubierta',
+};
+
+/** El valor de un campo numérico del formulario: un número o nada. */
+function meters(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+/** "Cubierta + semicubierta + descubierta", en centésimos (los metros van con dos decimales). */
+function surfaceSum(parts: readonly (number | undefined)[]): number | undefined {
+  if (parts.every((part) => part === undefined)) return undefined;
+  return parts.reduce<number>((sum, part) => sum + Math.round((part ?? 0) * 100), 0) / 100;
+}
 
 export function CharacteristicsSection({
   detail,
@@ -111,8 +140,16 @@ export function CharacteristicsSection({
       label: ATTRIBUTE_LABELS[key],
       value: count(c[key], key === 'ageYears' ? ' años' : ''),
     })),
-    ...SURFACE_FIELDS.filter((key) => shown(visible, key)).map((key) => ({
-      label: ATTRIBUTE_LABELS[key],
+    ...(shown(visible, 'parkingSpaces')
+      ? [
+          {
+            label: 'Cochera',
+            value: c.parkingKind ? PARKING_KIND_LABELS[c.parkingKind] : EMPTY_VALUE,
+          },
+        ]
+      : []),
+    ...SURFACE_FIELDS.filter((key) => shown(visible, visibilityOf(key))).map((key) => ({
+      label: SURFACE_LABELS[key],
       value: count(c[key], key === 'frontM' || key === 'depthM' ? ' m' : ' m²'),
     })),
     ...(shown(visible, 'orientation')
@@ -166,16 +203,50 @@ function CharacteristicsForm({
     resolver: contractResolver(UpdatePropertyCharacteristicsInputSchema),
     defaultValues: { propertyId: detail.id, ...c },
   });
-  const field = (key: (typeof COUNT_FIELDS)[number] | (typeof SURFACE_FIELDS)[number]) =>
-    shown(visible, key) && (
+  const [covered, semiCovered, uncovered, parkingKind] = useWatch({
+    control: form.control,
+    name: ['surfaceCoveredM2', 'surfaceSemiCoveredM2', 'surfaceUncoveredM2', 'parkingKind'],
+  });
+  // La total se calcula sola al cambiar cubierta, semicubierta o descubierta (#268); se puede
+  // corregir a mano después. Al abrir el formulario se respeta la que estaba cargada.
+  const sum = surfaceSum([meters(covered), meters(semiCovered), meters(uncovered)]);
+  const opened = useRef(true);
+  useEffect(() => {
+    if (opened.current) {
+      opened.current = false;
+      return;
+    }
+    if (sum !== undefined) form.setValue('surfaceTotalM2', sum, { shouldDirty: true });
+  }, [sum, form]);
+  // Sin cochera, no hay cantidad que cargar.
+  useEffect(() => {
+    if (parkingKind === 'none') form.setValue('parkingSpaces', 0, { shouldDirty: true });
+  }, [parkingKind, form]);
+
+  const numberField = (
+    field: (typeof COUNT_FIELDS)[number] | SurfaceField,
+    attribute: PropertyAttributeValue,
+    label: string,
+  ) =>
+    shown(visible, attribute) && (
       <NumberField
-        key={key}
+        key={field}
         control={form.control}
-        name={key satisfies FieldPath<UpdatePropertyCharacteristicsInput>}
-        label={ATTRIBUTE_LABELS[key]}
-        step={COUNT_FIELDS.some((count) => count === key) ? '1' : '0.01'}
+        name={field satisfies FieldPath<UpdatePropertyCharacteristicsInput>}
+        label={label}
+        step={COUNT_FIELDS.some((count) => count === field) ? '1' : '0.01'}
+        {...(field === 'surfaceTotalM2'
+          ? { description: 'Se calcula sola: cubierta + semicubierta + descubierta.' }
+          : {})}
       />
     );
+  const countField = (field: (typeof COUNT_FIELDS)[number]) =>
+    field === 'parkingSpaces'
+      ? parkingKind !== 'none' && numberField(field, field, 'Cantidad de cocheras')
+      : numberField(field, field, ATTRIBUTE_LABELS[field]);
+  const surfaceField = (field: SurfaceField) =>
+    numberField(field, visibilityOf(field), SURFACE_LABELS[field]);
+
   return (
     <Form {...form}>
       <form
@@ -187,8 +258,22 @@ function CharacteristicsForm({
           );
         })}
       >
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">{COUNT_FIELDS.map(field)}</div>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">{SURFACE_FIELDS.map(field)}</div>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+          {shown(visible, 'parkingSpaces') && (
+            <SelectField
+              control={form.control}
+              name="parkingKind"
+              label="Cochera"
+              options={PARKING_KIND_VALUES}
+              labels={PARKING_KIND_LABELS}
+              empty="Sin dato"
+            />
+          )}
+          {COUNT_FIELDS.map(countField)}
+        </div>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+          {SURFACE_FIELDS.map(surfaceField)}
+        </div>
         <div className="grid gap-4 sm:grid-cols-3">
           {shown(visible, 'orientation') && (
             <SelectField

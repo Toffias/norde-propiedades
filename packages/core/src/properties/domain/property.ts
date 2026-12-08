@@ -664,8 +664,8 @@ export class Property extends AggregateRoot<PropertyId, PropertyEvent> {
     if (this.isDeleted) return err({ type: 'PropertyInTrash' });
     const valid = validateCharacteristics(characteristics);
     if (valid.isErr()) return err(valid.error);
-    if (sameValue(this.#state.characteristics, characteristics)) return ok(false);
-    this.#state = { ...this.#state, characteristics, updatedAt: now };
+    if (sameValue(this.#state.characteristics, valid.value)) return ok(false);
+    this.#state = { ...this.#state, characteristics: valid.value, updatedAt: now };
     return ok(true);
   }
 

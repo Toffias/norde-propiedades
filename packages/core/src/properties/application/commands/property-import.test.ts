@@ -320,7 +320,7 @@ describe('Tokko properties import', () => {
     expect(ctx.uow.owners.rows.size).toBe(0);
   });
 
-  it('imports a unit code with a space and drops a total smaller than its parts, warning', async () => {
+  it('imports a unit code with a space and replaces a total smaller than its parts with their sum, warning', async () => {
     const ctx = setup();
     await importRows(ctx, [
       {
@@ -333,8 +333,9 @@ describe('Tokko properties import', () => {
     ]);
 
     const unidad = byCode(ctx, 'NBU12345-AP1234567');
+    // Sin la total de Tokko, se completa con la suma de las partes (#268).
     expect(unidad?.characteristics).toMatchObject({
-      surfaceTotalM2: undefined,
+      surfaceTotalM2: 54.9,
       surfaceCoveredM2: 44.3,
       surfaceSemiCoveredM2: 10.6,
     });

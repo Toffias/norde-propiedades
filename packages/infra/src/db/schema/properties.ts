@@ -176,6 +176,8 @@ export const properties = coreSchema.table(
     bathrooms: integer('bathrooms'),
     toilets: integer('toilets'),
     parkingSpaces: integer('parking_spaces'),
+    /** `covered` / `uncovered` / `none` (#268). */
+    parkingKind: text('parking_kind'),
     ageYears: integer('age_years'),
     orientation: text('orientation'),
     condition: text('condition'),
@@ -183,6 +185,11 @@ export const properties = coreSchema.table(
     surfaceTotalM2: numeric('surface_total_m2', { precision: 10, scale: 2, mode: 'number' }),
     surfaceCoveredM2: numeric('surface_covered_m2', { precision: 10, scale: 2, mode: 'number' }),
     surfaceSemiCoveredM2: numeric('surface_semi_covered_m2', {
+      precision: 10,
+      scale: 2,
+      mode: 'number',
+    }),
+    surfaceUncoveredM2: numeric('surface_uncovered_m2', {
       precision: 10,
       scale: 2,
       mode: 'number',

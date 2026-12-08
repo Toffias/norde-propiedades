@@ -505,6 +505,13 @@
       "when": 1796705902948,
       "tag": "0071_opportunity_circuit",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1796743310503,
+      "tag": "0072_properties_parking_kind_uncovered",
+      "breakpoints": true
     }
   ]
 }

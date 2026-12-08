@@ -5,6 +5,7 @@ import type {
   GridColumnValue,
   PanelPropertyRow,
   PropertyLayoutValue,
+  PortalRequiredFieldValue,
   PropertyType,
 } from '@norde/core/properties/contracts';
 import { useMemo } from 'react';
@@ -36,6 +37,8 @@ export interface PropertiesViewProps {
   readonly gridColumns: readonly GridColumnValue[];
   /** Tipos habilitados en Mi empresa: los que ofrece el alta. */
   readonly enabledTypes: readonly PropertyType[];
+  /** Lo que los portales exigen por tipo (#268): el alta lo marca "(obligatorio)". */
+  readonly portalRequired: Readonly<Record<PropertyType, readonly PortalRequiredFieldValue[]>>;
   readonly favoriteIds: readonly string[];
   readonly favoriteSearches: readonly FavoriteSearchRow[];
 }
@@ -104,7 +107,11 @@ export function PropertiesView(props: PropertiesViewProps) {
         </ListNavigationProvider>
       )}
       {permissions.create && (
-        <PropertySheet navigation={navigation} enabledTypes={props.enabledTypes} />
+        <PropertySheet
+          navigation={navigation}
+          enabledTypes={props.enabledTypes}
+          portalRequired={props.portalRequired}
+        />
       )}
     </>
   );

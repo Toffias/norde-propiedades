@@ -1,5 +1,6 @@
 import { accessScope, canActOn, OWNERSHIP_RULES } from '@norde/core/identity';
 import { canSeePortals } from '@norde/core/portals';
+import { portalRequiredFieldsForType } from '@norde/core/properties';
 import {
   ListAttachmentsQuerySchema,
   ListPropertyHistoryQuerySchema,
@@ -199,7 +200,8 @@ async function renderTab(
         properties.getPropertyConfiguration.execute(actor),
         ...(['service', 'room', 'amenity'] as const).map((kind) =>
           properties.listFeatures.execute(
-            { kind, state: 'active', pageSize: FEATURES_PAGE, sort: 'position' },
+            // En orden alfabético (#268).
+            { kind, state: 'active', pageSize: FEATURES_PAGE, sort: 'name' },
             actor,
           ),
         ),
@@ -219,6 +221,7 @@ async function renderTab(
           )}
           showCustomAttributes={companyFeatures().customAttributes}
           showInternalExtras={propertyInternalExtrasEnabled()}
+          portalRequired={portalRequiredFieldsForType(detail.propertyType)}
         />
       );
     }

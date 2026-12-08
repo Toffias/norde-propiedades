@@ -31,6 +31,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { Control, FieldPath, FieldValues } from 'react-hook-form';
+import type { ReactNode } from 'react';
 
 /** Tamaños de letra que ofrece el editor. Tienen que entrar en el rango que admite el core. */
 const FONT_SIZES = [
@@ -246,11 +247,14 @@ export function RichTextField<T extends FieldValues>({
   control,
   name,
   label,
+  ariaLabel,
   description,
 }: {
   readonly control: Control<T>;
   readonly name: FieldPath<T>;
-  readonly label: string;
+  readonly label: ReactNode;
+  /** Nombre del editor para lectores de pantalla, si la etiqueta no es solo texto. */
+  readonly ariaLabel?: string;
   readonly description?: string;
 }) {
   return (
@@ -265,7 +269,7 @@ export function RichTextField<T extends FieldValues>({
               value={typeof field.value === 'string' ? field.value : ''}
               onChange={field.onChange}
               onBlur={field.onBlur}
-              label={label}
+              label={ariaLabel ?? (typeof label === 'string' ? label : '')}
               invalid={fieldState.invalid}
             />
           </FormControl>

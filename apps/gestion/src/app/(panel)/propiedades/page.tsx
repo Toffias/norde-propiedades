@@ -7,6 +7,7 @@ import {
   type PropertyType,
 } from '@norde/core/properties/contracts';
 import { accessScope, OWNERSHIP_RULES } from '@norde/core/identity';
+import { portalRequiredFieldsByKind } from '@norde/core/properties';
 import { MAX_FILTER_VALUES } from '@norde/core/shared/contracts';
 import { Card } from '@norde/ui/components/card';
 import { DataTableError } from '@norde/ui/components/data-table';
@@ -127,6 +128,7 @@ export default async function PropertiesPage({
             locationOptions={locationOptions}
             gridColumns={gridColumns}
             enabledTypes={enabledTypes}
+            portalRequired={portalRequiredFieldsByKind()}
             favoriteIds={favorites?.isOk() === true ? [...favorites.value] : []}
             favoriteSearches={searches}
             permissions={{

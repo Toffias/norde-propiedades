@@ -2,6 +2,7 @@ import type { SourceAppraisal } from '@norde/core/appraisals/contracts';
 import type {
   FeatureRow,
   PanelPropertyDetail,
+  PortalRequiredFieldValue,
   PropertyAttributeValue,
 } from '@norde/core/properties/contracts';
 
@@ -30,6 +31,7 @@ export function DetailSections({
   catalogTruncated,
   showCustomAttributes,
   showInternalExtras,
+  portalRequired,
 }: {
   readonly detail: PanelPropertyDetail;
   readonly sourceAppraisal: SourceAppraisal | undefined;
@@ -41,16 +43,28 @@ export function DetailSections({
   readonly showCustomAttributes: boolean;
   /** Comisión, tasadores, mantenimiento y llaves: ocultos mientras Norde no los use (#268). */
   readonly showInternalExtras: boolean;
+  /** Lo que los portales exigen para este tipo (#268): "(obligatorio)" y aviso al guardar. */
+  readonly portalRequired: readonly PortalRequiredFieldValue[];
 }) {
   const canEdit = permissions.edit;
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <OperationsSection detail={detail} canEdit={canEdit} showCommission={showInternalExtras} />
+      <OperationsSection
+        detail={detail}
+        canEdit={canEdit}
+        showCommission={showInternalExtras}
+        portalRequired={portalRequired}
+      />
       <DealSection detail={detail} canEdit={canEdit} visible={visibleAttributes} />
       <div className="lg:col-span-2">
-        <CharacteristicsSection detail={detail} canEdit={canEdit} visible={visibleAttributes} />
+        <CharacteristicsSection
+          detail={detail}
+          canEdit={canEdit}
+          visible={visibleAttributes}
+          portalRequired={portalRequired}
+        />
       </div>
-      <LocationSection detail={detail} canEdit={canEdit} />
+      <LocationSection detail={detail} canEdit={canEdit} portalRequired={portalRequired} />
       <MapSection detail={detail} />
       <InternalSection
         detail={detail}
@@ -67,7 +81,7 @@ export function DetailSections({
         truncated={catalogTruncated}
       />
       <div className="lg:col-span-2">
-        <DescriptionSection detail={detail} canEdit={canEdit} />
+        <DescriptionSection detail={detail} canEdit={canEdit} portalRequired={portalRequired} />
       </div>
       {showCustomAttributes && <CustomAttributesSection detail={detail} canEdit={canEdit} />}
     </div>

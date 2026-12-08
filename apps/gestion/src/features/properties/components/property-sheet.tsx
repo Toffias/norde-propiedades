@@ -7,6 +7,7 @@ import {
   type CreatePropertyInput,
   type CreatePropertyValues,
   type GeocodingOutcome,
+  type PortalRequiredFieldValue,
   type PropertyAddressSuggestion,
   type PropertyType,
 } from '@norde/core/properties/contracts';
@@ -53,6 +54,7 @@ import {
 } from '../actions';
 import { CURRENCY_LABELS, OPERATION_LABELS, PROPERTY_TYPE_LABELS } from '../labels';
 import { useIdempotencyKey } from '../../shared/hooks/use-idempotency-key';
+import { RequiredLabel, usePortalRequiredConfirm } from './portal-required';
 
 type PropertyValues = CreatePropertyInput;
 
@@ -123,9 +125,11 @@ const GEOCODING_NOTICE: Readonly<Record<GeocodingOutcome, string | undefined>> =
 export function PropertySheet({
   navigation,
   enabledTypes,
+  portalRequired,
 }: {
   readonly navigation: PanelNavigation;
   readonly enabledTypes: readonly PropertyType[];
+  readonly portalRequired: Readonly<Record<PropertyType, readonly PortalRequiredFieldValue[]>>;
 }) {
   const { panel, close } = navigation;
   return (
@@ -136,7 +140,13 @@ export function PropertySheet({
       title="Nueva propiedad"
       description="Lo indispensable para tenerla en la cartera. El resto se completa en la ficha."
     >
-      {panel?.kind === 'new' && <NewPropertyForm onDone={close} enabledTypes={enabledTypes} />}
+      {panel?.kind === 'new' && (
+        <NewPropertyForm
+          onDone={close}
+          enabledTypes={enabledTypes}
+          portalRequired={portalRequired}
+        />
+      )}
     </EntitySheet>
   );
 }
@@ -144,9 +154,11 @@ export function PropertySheet({
 function NewPropertyForm({
   onDone,
   enabledTypes,
+  portalRequired,
 }: {
   readonly onDone: () => void;
   readonly enabledTypes: readonly PropertyType[];
+  readonly portalRequired: Readonly<Record<PropertyType, readonly PortalRequiredFieldValue[]>>;
 }) {
   const [error, setError] = useState<string | undefined>();
   // Por buscador (catálogo de ubicaciones) o a mano, como en Tokko.
@@ -158,8 +170,24 @@ function NewPropertyForm({
     defaultValues: { ...INITIAL_VALUES, propertyType: enabledTypes[0] ?? 'apartment' },
   });
 
+  const required = usePortalRequiredConfirm();
+  const [submitting, setSubmitting] = useState(false);
+
+  /** Lo exigido por los portales que quedó vacío en el alta (precio y coordenadas). */
+  function missingForPortals(values: CreatePropertyValues): PortalRequiredFieldValue[] {
+    const wanted = new Set(portalRequired[values.propertyType]);
+    return [
+      ...(wanted.has('price') && values.price === undefined ? (['price'] as const) : []),
+      ...(wanted.has('coordinates') && values.latitude === undefined
+        ? (['coordinates'] as const)
+        : []),
+    ];
+  }
+
   async function submit(values: CreatePropertyValues) {
+    if (submitting) return;
     setError(undefined);
+    setSubmitting(true);
     try {
       const result = await createPropertyAction({ ...values, idempotencyKey: idempotency.key });
       if (!result.ok) {
@@ -177,11 +205,17 @@ function NewPropertyForm({
       else router.push(`/propiedades/${result.propertyId}` as Route);
     } catch {
       setError(UNEXPECTED_ERROR_MESSAGE);
+    } finally {
+      setSubmitting(false);
     }
   }
 
-  const pending = form.formState.isSubmitting;
+  // El guardado puede esperar la confirmación del aviso de portales: se sigue aparte del formulario.
+  const pending = submitting;
   const currency = useWatch({ control: form.control, name: 'currency' });
+  const propertyType = useWatch({ control: form.control, name: 'propertyType' });
+  const isRequired = (field: PortalRequiredFieldValue) =>
+    portalRequired[propertyType].includes(field);
   const street = useWatch({ control: form.control, name: 'street' });
   const streetNumber = useWatch({ control: form.control, name: 'streetNumber' });
   const [suggest, setSuggest] = useState<SuggestState>({ kind: 'idle' });
@@ -275,6 +309,8 @@ function NewPropertyForm({
     options: {
       readonly description?: string;
       readonly optional?: boolean;
+      /** Lo exige algún portal: "(obligatorio)" en rojo, aunque el alta lo deje vacío. */
+      readonly required?: boolean;
       readonly className?: string;
       readonly inputMode?: 'decimal';
     } = {},
@@ -286,8 +322,10 @@ function NewPropertyForm({
         render={({ field }) => (
           <FormItem className={options.className}>
             <FormLabel>
-              {label}
-              {options.optional === true && ' (opcional)'}
+              <RequiredLabel required={options.required === true}>
+                {label}
+                {options.optional === true && ' (opcional)'}
+              </RequiredLabel>
             </FormLabel>
             <FormControl>
               <Input
@@ -349,7 +387,13 @@ function NewPropertyForm({
       <form
         className="flex min-h-0 flex-1 flex-col"
         noValidate
-        onSubmit={(event) => void form.handleSubmit(submit)(event)}
+        onSubmit={(event) =>
+          void form.handleSubmit((values) => {
+            required.guard(missingForPortals(values), () => {
+              void submit(values);
+            });
+          })(event)
+        }
       >
         <SheetBody scroll className="flex flex-col gap-5">
           <FormAlert message={error} />
@@ -362,7 +406,7 @@ function NewPropertyForm({
               <AmountField
                 control={form.control}
                 name="price"
-                label="Precio (opcional)"
+                label={<RequiredLabel required={isRequired('price')}>Precio</RequiredLabel>}
                 prefix={CURRENCY_SYMBOL[currency]}
                 description="Lo podés cargar después."
               />
@@ -431,7 +475,11 @@ function NewPropertyForm({
                 name="locationId"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Barrio, localidad o provincia</FormLabel>
+                    <FormLabel>
+                      <RequiredLabel required={isRequired('location')}>
+                        Barrio, localidad o provincia
+                      </RequiredLabel>
+                    </FormLabel>
                     <FormControl>
                       <EntityPicker
                         // Se vuelve a montar cuando el mapa sugiere otra ubicación, para mostrarla.
@@ -492,12 +540,12 @@ function NewPropertyForm({
                   'Vacío: tipo, operación y barrio, por ejemplo "Departamento en venta en Palermo".',
               })}
               {textField('latitude', 'Latitud', {
-                optional: true,
+                required: isRequired('coordinates'),
                 inputMode: 'decimal',
                 description: 'Para el mapa. Se completa sola con la dirección.',
               })}
               {textField('longitude', 'Longitud', {
-                optional: true,
+                required: isRequired('coordinates'),
                 inputMode: 'decimal',
                 description: 'Por ejemplo -58.4321.',
               })}
@@ -514,6 +562,7 @@ function NewPropertyForm({
           </Button>
         </SheetFooter>
       </form>
+      {required.dialog}
     </Form>
   );
 }

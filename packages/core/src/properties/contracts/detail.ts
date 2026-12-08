@@ -33,6 +33,19 @@ export type ConditionValue = (typeof CONDITION_VALUES)[number];
 
 export const DISPOSITION_VALUES = ['front', 'back', 'internal', 'lateral'] as const;
 export type DispositionValue = (typeof DISPOSITION_VALUES)[number];
+/** Los datos que algún portal exige para publicar (#268): el panel los marca "(obligatorio)". */
+export const PORTAL_REQUIRED_FIELD_VALUES = [
+  'price',
+  'location',
+  'coordinates',
+  'description',
+  'surfaceTotalM2',
+  'surfaceCoveredM2',
+  'rooms',
+  'bedrooms',
+  'bathrooms',
+] as const;
+export type PortalRequiredFieldValue = (typeof PORTAL_REQUIRED_FIELD_VALUES)[number];
 /** Cochera cubierta, descubierta o sin cochera (#268). */
 export const PARKING_KIND_VALUES = ['covered', 'uncovered', 'none'] as const;
 export type ParkingKindValue = (typeof PARKING_KIND_VALUES)[number];

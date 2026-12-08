@@ -11,6 +11,7 @@ import {
   type FeatureKindValue,
   type FeatureRow,
   type PanelPropertyDetail,
+  type PortalRequiredFieldValue,
   type PropertyAttributeValue,
   type UpdatePropertyCharacteristicsInput,
   type UpdatePropertyDealInput,
@@ -28,7 +29,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@norde/ui/components/select';
-import { HandshakeIcon, ListChecksIcon, RulerIcon, SlidersHorizontalIcon } from 'lucide-react';
+import {
+  HandshakeIcon,
+  ListChecksIcon,
+  Loader2Icon,
+  RulerIcon,
+  SearchIcon,
+  SlidersHorizontalIcon,
+} from 'lucide-react';
 import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react';
 import { useForm, useWatch, type FieldPath } from 'react-hook-form';
 
@@ -40,6 +48,7 @@ import {
   updatePropertyDealAction,
   updatePropertyFeaturesAction,
 } from '../../detail-actions';
+import { searchFeatureIdsAction } from '../../catalog-actions';
 import {
   CONDITION_LABELS,
   DISPOSITION_LABELS,
@@ -61,6 +70,7 @@ import {
   InlineSection,
   type InlineFormControls,
 } from '../../../shared/components/inline-section';
+import { RequiredLabel, usePortalRequiredConfirm } from '../portal-required';
 import { centsToAmount } from './sections-listing';
 
 const numberFormat = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
@@ -129,10 +139,12 @@ export function CharacteristicsSection({
   detail,
   canEdit,
   visible,
+  portalRequired,
 }: {
   readonly detail: PanelPropertyDetail;
   readonly canEdit: boolean;
   readonly visible: readonly PropertyAttributeValue[];
+  readonly portalRequired: readonly PortalRequiredFieldValue[];
 }) {
   const c = detail.characteristics;
   const facts = [
@@ -183,21 +195,39 @@ export function CharacteristicsSection({
       canEdit={canEdit}
       view={<Facts items={facts} columns={3} />}
       form={(controls) => (
-        <CharacteristicsForm detail={detail} visible={visible} controls={controls} />
+        <CharacteristicsForm
+          detail={detail}
+          visible={visible}
+          controls={controls}
+          portalRequired={portalRequired}
+        />
       )}
     />
   );
 }
 
+/** Los campos de características que algún portal exige (#268). */
+const REQUIRED_CHARACTERISTICS = [
+  'surfaceTotalM2',
+  'surfaceCoveredM2',
+  'rooms',
+  'bedrooms',
+  'bathrooms',
+] as const satisfies readonly (PortalRequiredFieldValue & CharacteristicsKey)[];
+
 function CharacteristicsForm({
   detail,
   visible,
   controls,
+  portalRequired,
 }: {
   readonly detail: PanelPropertyDetail;
   readonly visible: readonly PropertyAttributeValue[];
   readonly controls: InlineFormControls;
+  readonly portalRequired: readonly PortalRequiredFieldValue[];
 }) {
+  const required = usePortalRequiredConfirm();
+  const isRequired = (field: string) => portalRequired.some((wanted) => wanted === field);
   const c = detail.characteristics;
   const form = useForm<UpdatePropertyCharacteristicsInput>({
     resolver: contractResolver(UpdatePropertyCharacteristicsInputSchema),
@@ -233,7 +263,7 @@ function CharacteristicsForm({
         key={field}
         control={form.control}
         name={field satisfies FieldPath<UpdatePropertyCharacteristicsInput>}
-        label={label}
+        label={<RequiredLabel required={isRequired(field)}>{label}</RequiredLabel>}
         step={COUNT_FIELDS.some((count) => count === field) ? '1' : '0.01'}
         {...(field === 'surfaceTotalM2'
           ? { description: 'Se calcula sola: cubierta + semicubierta + descubierta.' }
@@ -252,10 +282,21 @@ function CharacteristicsForm({
       <form
         className="flex flex-col gap-4"
         onSubmit={submitWith(form, (values) => {
-          controls.save(
-            () => updatePropertyCharacteristicsAction(values),
-            'Características guardadas.',
+          // Lo exigido que no se muestra para este tipo no se reclama.
+          const missing = REQUIRED_CHARACTERISTICS.filter(
+            (field) =>
+              isRequired(field) &&
+              shown(visible, field) &&
+              meters(values[field]) === undefined &&
+              // La total se completa sola con las partes.
+              !(field === 'surfaceTotalM2' && sum !== undefined),
           );
+          required.guard(missing, () => {
+            controls.save(
+              () => updatePropertyCharacteristicsAction(values),
+              'Características guardadas.',
+            );
+          });
         })}
       >
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
@@ -316,6 +357,7 @@ function CharacteristicsForm({
         </div>
         <InlineFormActions controls={controls} />
       </form>
+      {required.dialog}
     </Form>
   );
 }
@@ -510,6 +552,17 @@ function FeaturesForm({
     defaultValues: { propertyId: detail.id, featureIds: detail.features.map((f) => f.id) },
   });
   const hidden = detail.features.filter((feature) => !catalog.some((row) => row.id === feature.id));
+  const search = useFeatureSearch();
+  const groups = kinds.map((kind) => ({
+    kind,
+    options: [
+      ...catalog.filter((row) => row.kind === kind),
+      ...hidden.filter((feature) => feature.kind === kind),
+    ]
+      // Lo que busca la base: lo que no coincide se oculta, pero queda marcado si lo estaba.
+      .filter((row) => search.matches === undefined || search.matches.has(row.id))
+      .map((row) => ({ value: row.id, label: row.name })),
+  }));
   return (
     <Form {...form}>
       <form
@@ -518,18 +571,41 @@ function FeaturesForm({
           controls.save(() => updatePropertyFeaturesAction(values), 'Catálogo guardado.');
         })}
       >
-        {kinds.map((kind) => (
-          <ChecklistField
-            key={kind}
-            control={form.control}
-            name="featureIds"
-            label={FEATURE_KIND_LABELS[kind]}
-            options={[
-              ...catalog.filter((row) => row.kind === kind),
-              ...hidden.filter((feature) => feature.kind === kind),
-            ].map((row) => ({ value: row.id, label: row.name }))}
+        <div className="relative">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            type="search"
+            aria-label="Buscar servicios, ambientes y adicionales"
+            placeholder="Buscar, por ejemplo pileta"
+            className="pl-8"
+            value={search.text}
+            onChange={(event) => {
+              search.setText(event.target.value);
+            }}
+            onKeyDown={(event) => {
+              // Enter busca; no guarda el formulario.
+              if (event.key === 'Enter') event.preventDefault();
+            }}
           />
-        ))}
+          {search.loading && (
+            <Loader2Icon className="absolute top-1/2 right-2.5 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />
+          )}
+        </div>
+        {groups.every((group) => group.options.length === 0) && (
+          <p className="text-sm text-muted-foreground">Nada coincide con la búsqueda.</p>
+        )}
+        {groups.map(
+          ({ kind, options }) =>
+            options.length > 0 && (
+              <ChecklistField
+                key={kind}
+                control={form.control}
+                name="featureIds"
+                label={FEATURE_KIND_LABELS[kind]}
+                options={options}
+              />
+            ),
+        )}
         {truncated && (
           <p className="text-xs text-muted-foreground">
             Se muestran los primeros 100 ítems de cada tipo del catálogo de Mi empresa.
@@ -539,6 +615,45 @@ function FeaturesForm({
       </form>
     </Form>
   );
+}
+
+/** Cuánto se espera después de la última tecla para buscar en el catálogo. */
+const FEATURE_SEARCH_DELAY_MS = 300;
+
+/**
+ * El buscador de la tarjeta de servicios, ambientes y adicionales: el texto y los IDs que coinciden
+ * (`undefined` sin búsqueda). La búsqueda la hace la base, como en todo selector con buscador.
+ */
+function useFeatureSearch() {
+  const [text, setText] = useState('');
+  // La última respuesta, con el texto que la pidió: lo demás se deriva de ella.
+  const [answer, setAnswer] = useState<{
+    readonly query: string;
+    readonly ids: ReadonlySet<string> | undefined;
+  }>({ query: '', ids: undefined });
+  const query = text.trim();
+  useEffect(() => {
+    if (query === '') return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      searchFeatureIdsAction(query)
+        .then((result) => {
+          // Si la búsqueda falla, se muestra todo: el formulario sigue sirviendo.
+          const ids = result.ok && result.ids !== undefined ? new Set(result.ids) : undefined;
+          if (!cancelled) setAnswer({ query, ids });
+        })
+        .catch(() => {
+          if (!cancelled) setAnswer({ query, ids: undefined });
+        });
+    }, FEATURE_SEARCH_DELAY_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [query]);
+  const matches = query === '' ? undefined : answer.ids;
+  const loading = query !== '' && answer.query !== query;
+  return { text, setText, matches, loading };
 }
 
 // ---------- Atributos personalizados ----------

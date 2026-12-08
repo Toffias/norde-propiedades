@@ -275,7 +275,7 @@ test.describe('alta', () => {
   test('muestra el precio con puntos de miles mientras se escribe', async ({ page }) => {
     await page.goto('/propiedades?panel=new');
     const sheet = page.getByRole('dialog', { name: 'Nueva propiedad' });
-    const price = sheet.getByLabel('Precio (opcional)');
+    const price = sheet.getByLabel('Precio (obligatorio)');
 
     await price.pressSequentially('1500000');
     await expect(price).toHaveValue('1.500.000');

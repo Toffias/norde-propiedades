@@ -52,7 +52,7 @@ export async function createProperty(
 
   await page.goto('/propiedades?panel=new');
   const sheet = page.getByRole('dialog', { name: 'Nueva propiedad' });
-  if (input.price !== undefined) await sheet.getByLabel('Precio (opcional)').fill(input.price);
+  if (input.price !== undefined) await sheet.getByLabel('Precio (obligatorio)').fill(input.price);
   await sheet.getByLabel('Calle', { exact: true }).fill(street);
   await sheet.getByLabel('Altura (opcional)').fill('1234');
   await sheet.getByRole('button', { name: 'Cargar la ubicación a mano' }).click();
@@ -60,9 +60,14 @@ export async function createProperty(
   await sheet.getByLabel('Localidad', { exact: true }).fill('Ciudad de Buenos Aires');
   await sheet.getByLabel('Provincia', { exact: true }).fill('Buenos Aires');
   await sheet.getByLabel('Título para portales (opcional)').fill(title);
-  await sheet.getByLabel('Latitud (opcional)').fill('-34.5875');
-  await sheet.getByLabel('Longitud (opcional)').fill('-58.4321');
+  await sheet.getByLabel('Latitud (obligatorio)').fill('-34.5875');
+  await sheet.getByLabel('Longitud (obligatorio)').fill('-58.4321');
   await sheet.getByRole('button', { name: 'Crear propiedad' }).click();
+  // Sin precio, el alta avisa que los portales lo exigen (#268) y se sigue igual.
+  if (input.price === undefined) {
+    const warning = page.getByRole('dialog', { name: 'Faltan datos para los portales' });
+    await warning.getByRole('button', { name: 'Avanzar igual' }).click();
+  }
 
   const toast = page.getByText(/^Propiedad \S+ creada como borrador$/);
   await expect(toast).toBeVisible();

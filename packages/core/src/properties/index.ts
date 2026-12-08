@@ -106,6 +106,13 @@ export {
 export { Coordinates, type InvalidCoordinatesError } from './domain/coordinates';
 export { propertySlug, suggestPortalTitle, suggestPublishAddress } from './domain/listing-text';
 export {
+  PORTAL_REQUIRED_FIELDS,
+  portalRequiredFields,
+  portalRequiredFieldsByKind,
+  portalRequiredFieldsForType,
+  type PortalRequiredField,
+} from './domain/portal-requirements';
+export {
   Location,
   LOCATION_KINDS,
   LOCATION_KIND_LABELS,

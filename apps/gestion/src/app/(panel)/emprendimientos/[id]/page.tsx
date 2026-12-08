@@ -161,7 +161,8 @@ async function renderTab(
       const features = await Promise.all(
         (['service', 'amenity'] as const).map((kind) =>
           properties.listFeatures.execute(
-            { kind, state: 'active', pageSize: FEATURES_PAGE, sort: 'position' },
+            // En orden alfabético (#268).
+            { kind, state: 'active', pageSize: FEATURES_PAGE, sort: 'name' },
             actor,
           ),
         ),

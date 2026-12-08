@@ -41,6 +41,34 @@ import { CATALOG_ERROR_MESSAGES, type CatalogError } from './messages';
 
 const COMPANY_PATH = '/mi-empresa';
 const PICKER_PAGE_SIZE = 20;
+/** Tope de ítems por tipo que devuelve el buscador de la tarjeta de servicios y adicionales. */
+const FEATURE_SEARCH_PAGE_SIZE = 100;
+
+/**
+ * Buscador de la tarjeta "Servicios, ambientes y adicionales" de la ficha (#268): los IDs de los
+ * ítems activos que coinciden con el texto, de los tres tipos. La búsqueda la hace la base.
+ */
+export async function searchFeatureIdsAction(
+  q: string,
+): Promise<ActionResult & { readonly ids?: readonly string[] }> {
+  const { actor } = await requireSession();
+  const text = q.trim().slice(0, 60);
+  if (text === '') return { ...ACTION_OK, ids: [] };
+  const pages = await Promise.all(
+    (['service', 'room', 'amenity'] as const).map((kind) =>
+      getContainer().properties.listFeatures.execute(
+        { kind, q: text, state: 'active', pageSize: FEATURE_SEARCH_PAGE_SIZE, sort: 'name' },
+        actor,
+      ),
+    ),
+  );
+  const failed = pages.find((page) => page.isErr());
+  if (failed?.isErr()) return actionFailed(messageForError(failed.error, CATALOG_ERROR_MESSAGES));
+  return {
+    ...ACTION_OK,
+    ids: pages.flatMap((page) => (page.isOk() ? page.value.items.map((row) => row.id) : [])),
+  };
+}
 
 /** Valida con el contract, corre el caso de uso y revalida Mi empresa (y el buscador). */
 async function runCatalog<S extends z.ZodType>(

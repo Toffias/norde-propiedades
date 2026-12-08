@@ -690,6 +690,8 @@ export const savedSearches = coreSchema.table(
       .on(t.operation, t.currency)
       .where(sql`auto_send and deleted_at is null`),
     index('saved_searches_location_ids_idx').using('gin', t.locationIds),
+    // Pantalla Búsquedas (Comercial): filtro por tipos de propiedad.
+    index('saved_searches_property_types_idx').using('gin', t.propertyTypes),
     index('saved_searches_updated_idx').on(t.updatedAt).where(notDeleted),
     // Interesados de una propiedad (ficha, #6): por operación, los más recientes primero.
     index('saved_searches_operation_updated_idx')

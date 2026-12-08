@@ -1,4 +1,4 @@
-import type { PropertyInterestProfile } from '@norde/core/clients';
+import type { PropertyInterestProfile, SavedSearchFilter } from '@norde/core/clients';
 import type { VisibilityFilter } from '@norde/core/identity';
 import { and, eq, isNull, or, sql, type SQL } from 'drizzle-orm';
 
@@ -44,6 +44,46 @@ export function matchingSavedSearches(profile: PropertyInterestProfile): SQL {
       locations,
       rooms,
     ) ?? sql`false`
+  );
+}
+
+/** Rango de precio del filtro contra el de la búsqueda: se superponen, en la misma moneda. */
+function priceOverlaps(price: SavedSearchFilter['price']): SQL | undefined {
+  if (price === undefined) return undefined;
+  const noRange = sql`(${savedSearches.currency} is null or (${savedSearches.minPriceCents} is null and ${savedSearches.maxPriceCents} is null))`;
+  const belowMax =
+    price.maxCents === undefined
+      ? sql`true`
+      : sql`(${savedSearches.minPriceCents} is null or ${savedSearches.minPriceCents} <= ${price.maxCents})`;
+  const aboveMin =
+    price.minCents === undefined
+      ? sql`true`
+      : sql`(${savedSearches.maxPriceCents} is null or ${savedSearches.maxPriceCents} >= ${price.minCents})`;
+  return sql`(${noRange} or (${savedSearches.currency} = ${price.currency} and ${belowMax} and ${aboveMin}))`;
+}
+
+/**
+ * Búsquedas activas (sin borrar ni dadas de baja, de clientes activos) compatibles con el filtro de
+ * la pantalla Búsquedas. Replica `savedSearchMatchesFilter` del dominio de clients.
+ */
+export function savedSearchesMatchingFilter(filter: SavedSearchFilter): SQL {
+  return (
+    and(
+      isNull(savedSearches.deletedAt),
+      isNull(savedSearches.unsubscribedAt),
+      isNull(clients.deletedAt),
+      filter.operation === undefined ? undefined : eq(savedSearches.operation, filter.operation),
+      filter.propertyTypes.length === 0
+        ? undefined
+        : sql`(cardinality(${savedSearches.propertyTypes}) = 0 or ${savedSearches.propertyTypes} && ${sql.param([...filter.propertyTypes])}::text[])`,
+      filter.locationIds.length === 0
+        ? undefined
+        : sql`(cardinality(${savedSearches.locationIds}) = 0 or ${savedSearches.locationIds} && ${sql.param([...filter.locationIds])}::uuid[])`,
+      filter.roomsUpTo === undefined
+        ? undefined
+        : sql`(${savedSearches.minRooms} is null or ${savedSearches.minRooms} <= ${filter.roomsUpTo})`,
+      priceOverlaps(filter.price),
+    ) ?? sql`true`
   );
 }
 

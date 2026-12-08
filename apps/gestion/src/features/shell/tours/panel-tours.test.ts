@@ -32,7 +32,8 @@ describe('PANEL_TOURS', () => {
       .flatMap((step) => (step.target === undefined ? [] : [step.target]))
       .filter((target) => !anchors.has(target));
     expect(missing).toEqual([]);
-  });
+    // Lee cientos de archivos: con todos los tests del monorepo en paralelo tarda más de 5 s.
+  }, 30_000);
 
   it('gives each screen a single tour', () => {
     const paths = PANEL_TOURS.flatMap((tour) => tour.paths);

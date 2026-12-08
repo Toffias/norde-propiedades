@@ -488,6 +488,14 @@ export class DrizzleHomeDashboardQuery implements HomeDashboardQuery {
           name: developments.name,
           address: developments.publishAddress,
           constructionStatus: developments.constructionStatus,
+          // Portada o primera foto (índice `media_items_development_position_idx`).
+          cover: sql<unknown>`(
+            select json_build_object('mediaId', m.id, 'hasThumbnail', m.variants ? 'thumbnail')
+            from ${mediaItems} m
+            where m.development_id = ${developments}.id and m.kind = 'photo'
+            order by m.is_cover desc, m.position asc
+            limit 1
+          )`,
           availableUnits,
           agentId: developments.producerUserId,
           updatedAt: developments.updatedAt,
@@ -510,6 +518,7 @@ export class DrizzleHomeDashboardQuery implements HomeDashboardQuery {
           row.constructionStatus === null
             ? undefined
             : ConstructionStatus.parse(row.constructionStatus),
+        cover: CoverRow.parse(row.cover) ?? undefined,
         availableUnits: row.availableUnits,
         agentId: row.agentId ?? undefined,
         updatedAt: row.updatedAt,

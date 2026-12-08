@@ -87,12 +87,28 @@ const DEVELOPMENT_COLUMNS: readonly DataTableColumn<AvailableDevelopmentRow>[] =
     cell: (row) => (
       <Link
         href={`/emprendimientos/${row.id}` as Route}
-        className="flex min-w-0 flex-col underline-offset-4 hover:underline"
+        className="group flex min-w-0 items-center gap-3"
       >
-        <span className="font-medium">{row.name}</span>
-        <span className="truncate text-xs text-muted-foreground">
-          {row.code}
-          {row.address === undefined ? '' : ` · ${row.address}`}
+        <PropertyPhoto
+          propertyId={row.id}
+          owner="development"
+          cover={row.cover}
+          className="size-10 shrink-0 rounded-md bg-muted object-cover"
+          fallback={
+            <span
+              className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground"
+              aria-hidden
+            >
+              <Building2Icon className="size-4" />
+            </span>
+          }
+        />
+        <span className="flex min-w-0 flex-col">
+          <span className="font-medium underline-offset-4 group-hover:underline">{row.name}</span>
+          <span className="truncate text-xs text-muted-foreground">
+            {row.code}
+            {row.address === undefined ? '' : ` · ${row.address}`}
+          </span>
         </span>
       </Link>
     ),

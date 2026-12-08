@@ -8,6 +8,7 @@ import { RegisterContact } from '@norde/core/clients';
 import {
   InMemoryClientsUnitOfWork,
   InMemoryInquiryPropertyLookup,
+  InMemorySavedSearchLocations,
 } from '@norde/core/clients/testing';
 import {
   RecordAiLimitHit,
@@ -23,11 +24,17 @@ import {
 } from '@norde/core/conversations/testing';
 import { FindPropertyByPortalAd } from '@norde/core/portals';
 import { InMemoryPortalAdLookup } from '@norde/core/portals/testing';
-import { GetOfferAvailability, GetPropertyDetail, SearchProperties } from '@norde/core/properties';
+import {
+  GetOfferAvailability,
+  GetPropertyDetail,
+  SearchLocations,
+  SearchProperties,
+} from '@norde/core/properties';
 import {
   aPropertyMediaRecord,
   aPropertyRecord,
   InMemoryPropertySearchQuery,
+  StubPropertyCatalogQuery,
 } from '@norde/core/properties/testing';
 import { Actor, ok } from '@norde/core/shared';
 import { FixedClock, SequentialIdGenerator } from '@norde/core/shared/testing';
@@ -64,6 +71,15 @@ const reply = (text: string, extras: { buttons?: string[]; photoPropertyId?: str
   );
 const PHONE = '5491166899124';
 const HOUR = 3_600_000;
+const MATADEROS_ID = '00000000-0000-7000-8000-0000000000b1';
+const MATADEROS = {
+  id: MATADEROS_ID,
+  kind: 'neighborhood' as const,
+  name: 'Mataderos',
+  parentId: undefined,
+  ancestors: ['Argentina', 'Capital Federal'],
+};
+
 const actor = Actor.system('agent-ia', [
   'properties:read',
   'clients:create',
@@ -130,6 +146,10 @@ function setup(
   const logs: string[] = [];
   let transcriptions = 0;
 
+  const catalog = new StubPropertyCatalogQuery();
+
+  catalog.locationRows = [MATADEROS];
+
   const assistant = createCustomerAssistant({
     model: { instance: model },
     maxMemoryItems: 60,
@@ -143,9 +163,11 @@ function setup(
     getOfferAvailability: new GetOfferAvailability({ properties }),
     contact: { contactPageUrl: 'https://norde.com.ar/contacto', whatsapp: '+54 9 11 0000-0000' },
     findPropertyByPortalAd: new FindPropertyByPortalAd({ ads }),
+    searchLocations: new SearchLocations({ catalog }),
     registerContact: new RegisterContact({
       uow: clients,
       properties: new InMemoryInquiryPropertyLookup(),
+      locations: new InMemorySavedSearchLocations(new Map([[MATADEROS_ID, 'Mataderos']])),
       ids,
       clock,
     }),
@@ -424,6 +446,7 @@ describe('WhatsAppTurnHandler', () => {
             propertyId: palermo.id,
             notes: 'Quiere visitar el sábado a la mañana',
             noMatchingStock: false,
+            locationIds: null,
           },
           { callId: 'c2' },
         ),
@@ -452,6 +475,55 @@ describe('WhatsAppTurnHandler', () => {
       'clients.opportunity_created',
     );
     expect(ctx.messenger.sent.at(-1)?.message).toMatchObject({ type: 'text' });
+  });
+
+  it('saves what the client is looking for in the contact, with the zone of the catalog', async () => {
+    const ctx = setup();
+    ctx.model.enqueue(
+      [
+        functionCall(
+          'search_properties',
+          { ...NO_FILTERS, operation: 'sale', location: 'Mataderos', minRooms: 2, maxRooms: 2 },
+          { callId: 'c1' },
+        ),
+      ],
+      [
+        functionCall('search_locations', { name: 'Mataderos' }, { callId: 'c2' }),
+        functionCall(
+          'register_client',
+          {
+            type: 'sale',
+            intent: 'contact',
+            name: null,
+            email: null,
+            phone: null,
+            propertyId: null,
+            notes: 'Busca un 2 ambientes en Mataderos para comprar',
+            noMatchingStock: true,
+            locationIds: [MATADEROS_ID, 'mataderos'],
+          },
+          { callId: 'c3' },
+        ),
+      ],
+      [reply('Un asesor te va a escribir con opciones en Mataderos.')],
+    );
+
+    await ctx.handler.handle([ctx.inbound('busco un 2 ambientes en mataderos para comprar')]);
+
+    const [client] = [...ctx.clients.clients.rows.values()];
+    const [opportunity] = [...ctx.clients.opportunities.rows.values()];
+    const [search] = [...ctx.clients.savedSearches.rows.values()];
+    expect(search).toMatchObject({
+      clientId: client?.id,
+      opportunityId: opportunity?.id,
+      name: undefined,
+      operation: 'sale',
+      propertyTypes: [],
+      locationIds: [MATADEROS_ID],
+      minRooms: 2,
+      autoSend: false,
+    });
+    expect(ctx.toolErrors).toEqual([]);
   });
 
   it('answers a flagged message with a fixed text, without calling the model', async () => {
@@ -649,6 +721,7 @@ describe('WhatsAppTurnHandler', () => {
             propertyId: 'la que me pasaste',
             notes: 'Quiere visitar el sábado',
             noMatchingStock: false,
+            locationIds: null,
           },
           { callId: 'c1' },
         ),

@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { CONTACT_CHANNEL_VALUES } from './contact-channels';
 
 import { OPPORTUNITY_INTENT_VALUES, OPPORTUNITY_TYPE_VALUES } from './opportunity-values';
+import { MAX_SAVED_SEARCH_LOCATION_COUNT } from './saved-searches';
 
 export * from './opportunity-values';
 
@@ -35,6 +36,11 @@ export const RegisterContactInputSchema = z.object({
     intent: z.enum(OPPORTUNITY_INTENT_VALUES),
     propertyId: z.uuid().optional(),
     search: OpportunitySearchSchema.optional(),
+    /**
+     * Ubicaciones del catálogo que el agente encontró para la zona de `search.location`: con ellas
+     * la búsqueda que queda en el contacto se cruza con el stock.
+     */
+    searchLocationIds: z.array(z.uuid()).max(MAX_SAVED_SEARCH_LOCATION_COUNT).optional(),
     /** Resumen para el asesor. */
     note: z.string().trim().min(1).max(2000).optional(),
     /** Norde no tiene hoy nada para ofrecerle: "Aplica a otra inmobiliaria". */

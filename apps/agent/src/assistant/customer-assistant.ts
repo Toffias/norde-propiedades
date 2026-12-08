@@ -14,6 +14,7 @@ import { unverifiedAmounts } from './price-guard';
 import { compactToolOutput } from './tool-memory';
 import { getPropertyTool } from './tools/property-detail.tools';
 import { registerClientTool } from './tools/register-client.tool';
+import { searchLocationsTool } from './tools/search-locations.tool';
 import { searchPropertiesTool } from './tools/search-properties.tool';
 import type { AssistantToolDeps } from './tools/tool-deps';
 import type { CustomerTurnContext } from './turn-context';
@@ -51,7 +52,12 @@ export class CustomerAssistant {
       name: AGENT_NAME,
       model: options.model,
       instructions: (context) => buildInstructions(context, options.contact),
-      tools: [searchPropertiesTool(options), getPropertyTool(options), registerClientTool(options)],
+      tools: [
+        searchPropertiesTool(options),
+        getPropertyTool(options),
+        searchLocationsTool(options),
+        registerClientTool(options),
+      ],
       outputSchema: CustomerReplySchema,
       promptCacheKey: PROMPT_CACHE_KEY,
       maxMemoryItems: options.maxMemoryItems,

@@ -221,7 +221,7 @@ export function BulkEmailDialog({
           </DialogDescription>
         </DialogHeader>
         <FormAlert message={error} />
-        <div className="flex flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-col gap-1">
             <p className="text-sm font-medium">
               Para (CCO):{' '}
@@ -350,7 +350,7 @@ export function BulkWhatsappDialog({
           </DialogDescription>
         </DialogHeader>
         <FormAlert message={error} />
-        <div className="flex flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
           <PropertyList properties={properties} />
           <QuickReplyField id={id} draft={draft} />
           <MessageField

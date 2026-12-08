@@ -58,7 +58,8 @@ Roles propuestos (a validar con Norde):
 - Se auditan el ingreso, el ingreso fallido (contra el usuario, sin guardar el email) y la salida.
 - Sin alta pública: los usuarios los da de alta un administrador desde Mi empresa (#3). El primero se crea con `pnpm user:create-admin` (producción) o `pnpm db:seed` (desarrollo, un usuario por rol).
 - Sin recupero de contraseña por mail por ahora: la blanquea un administrador.
-- El menú lateral se contrae a íconos (la preferencia queda guardada) y en mobile se abre como panel. Los módulos que todavía no tienen pantalla figuran deshabilitados ("Próximamente").
+- El menú lateral se contrae a íconos (la preferencia queda guardada) y en mobile se abre como panel.
+- **Alquileres** (`/alquileres`, `rentals:read`) y **Caja** (`/caja`, `cash:read`) ya están en el grupo Comercial, sin contenido: muestran "Sección en desarrollo" a quien tiene el permiso y "No podés ver esta sección" al resto. Así los roles ya definen quién va a verlas; cuando se construyan, el permiso lo chequea su caso de uso.
 - El menú (y las secciones de Mi empresa) muestra solo las pantallas que el usuario puede abrir, según el mismo permiso que chequea el caso de uso de cada una (`features/shell/route-access.ts`, #245). Es solo presentación: la autorización la sigue decidiendo el caso de uso. Si igual se entra por URL a una pantalla sin permiso, se ve el encabezado y el aviso "No podés ver esta sección", igual en todas.
 - El gerente ve el historial de cambios de todo (`audit:read-others`, migración `0068`), no solo el de lo suyo.
 

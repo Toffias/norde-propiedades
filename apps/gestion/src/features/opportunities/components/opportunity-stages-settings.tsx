@@ -1,7 +1,9 @@
 'use client';
 
 import {
+  CIRCUIT_STATUS_VALUES,
   CreateOpportunityStageInputSchema,
+  MAX_RESPONSE_HOURS_VALUE,
   OPPORTUNITY_STATUS_LABELS,
   OPPORTUNITY_STATUS_VALUES,
   type CreateOpportunityStageInput,
@@ -26,7 +28,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@norde/ui/components/select';
-import { EyeIcon, EyeOffIcon, PencilIcon, PlusIcon } from 'lucide-react';
+import { AlarmClockIcon, EyeIcon, EyeOffIcon, PencilIcon, PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 
@@ -52,6 +54,9 @@ export const STAGE_PANEL_TAB = 'estado';
 
 const DEFAULT_COLOR = '#3b82f6';
 
+/** Ganada y perdida cierran: no tienen plazo (#272). */
+const CLOSING_CATEGORIES: readonly string[] = ['won', 'lost'];
+
 interface PendingAction {
   readonly copy: ConfirmActionCopy;
   readonly run: () => Promise<ActionResult>;
@@ -72,9 +77,14 @@ function StageForm({
       name: stage?.name ?? '',
       color: stage?.color ?? DEFAULT_COLOR,
       category: stage?.category ?? 'new',
+      responseHours: stage?.responseHours === null ? '' : String(stage?.responseHours ?? ''),
     },
   });
   const color = useWatch({ control: form.control, name: 'color' });
+  const category = useWatch({ control: form.control, name: 'category' });
+  const hasDeadline = !CLOSING_CATEGORIES.includes(category);
+  // Un estado nuevo se crea en el circuito de Norde (#272); uno existente muestra la suya.
+  const categories = stage === undefined ? CIRCUIT_STATUS_VALUES : OPPORTUNITY_STATUS_VALUES;
 
   return (
     <SheetForm
@@ -86,6 +96,7 @@ function StageForm({
               stageId: stage.id,
               name: values.name,
               color: values.color,
+              responseHours: values.responseHours,
             })
       }
       done={stage === undefined ? 'Estado creado' : 'Estado actualizado'}
@@ -144,9 +155,9 @@ function StageForm({
                 </SelectTrigger>
               </FormControl>
               <SelectContent>
-                {OPPORTUNITY_STATUS_VALUES.map((category) => (
-                  <SelectItem key={category} value={category}>
-                    {OPPORTUNITY_STATUS_LABELS[category]}
+                {categories.map((value) => (
+                  <SelectItem key={value} value={value}>
+                    {OPPORTUNITY_STATUS_LABELS[value]}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -160,6 +171,41 @@ function StageForm({
           </FormItem>
         )}
       />
+      {hasDeadline && (
+        <FormField
+          control={form.control}
+          name="responseHours"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Plazo (horas)</FormLabel>
+              <FormControl>
+                <Input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={MAX_RESPONSE_HOURS_VALUE}
+                  step={1}
+                  placeholder="Sin plazo"
+                  className="w-32"
+                  readOnly={readOnly}
+                  name={field.name}
+                  ref={field.ref}
+                  onBlur={field.onBlur}
+                  value={hoursText(field.value)}
+                  onChange={(event) => {
+                    field.onChange(event.target.value);
+                  }}
+                />
+              </FormControl>
+              <FormDescription>
+                Si una oportunidad asignada pasa este tiempo en el estado, se le avisa a su asesor
+                en la campana. Vacío: sin aviso.
+              </FormDescription>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+      )}
     </SheetForm>
   );
 }
@@ -241,7 +287,19 @@ export function OpportunityStagesSettings({
               {stage.name}
             </span>
             <Badge variant="secondary">{OPPORTUNITY_STATUS_LABELS[stage.category]}</Badge>
-            {!stage.isActive && <Badge variant="outline">Inactivo</Badge>}
+            {stage.responseHours !== null && (
+              <Badge variant="outline" className="gap-1" title="Plazo antes de avisar al asesor">
+                <AlarmClockIcon className="h-3 w-3" aria-hidden />
+                {stage.responseHours} h
+              </Badge>
+            )}
+            {!stage.isActive && (
+              <Badge variant="outline">
+                {stage.replacedById === null
+                  ? 'Inactivo'
+                  : `Retirado → ${stages.find((s) => s.id === stage.replacedById)?.name ?? 'otro estado'}`}
+              </Badge>
+            )}
             <RowActions className="ml-auto">
               <RowAction
                 icon={PencilIcon}
@@ -287,4 +345,10 @@ export function OpportunityStagesSettings({
       />
     </div>
   );
+}
+
+/** El plazo del campo como texto: lo tipeado, el número guardado o vacío. */
+function hoursText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  return typeof value === 'number' ? String(value) : '';
 }

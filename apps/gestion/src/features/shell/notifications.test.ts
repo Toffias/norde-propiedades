@@ -1,7 +1,13 @@
 import type { NotificationRow } from '@norde/core/notifications/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { badgeCount, notificationHref, notificationText } from './notifications';
+import {
+  badgeCount,
+  buenosAiresDay,
+  notificationHref,
+  notificationText,
+  shouldAutoOpenNotices,
+} from './notifications';
 
 const CLIENT_ID = '00000000-0000-7000-8000-0000000000c1';
 const row: NotificationRow = {
@@ -58,5 +64,41 @@ describe('badgeCount', () => {
   it('caps the badge at 99+', () => {
     expect(badgeCount(7)).toBe('7');
     expect(badgeCount(100)).toBe('99+');
+  });
+});
+
+describe('overdue opportunity notice', () => {
+  it('asks to move the opportunity and goes to the opportunities tab of the contact', () => {
+    const overdue = { ...row, type: 'opportunity.overdue' as const };
+    expect(notificationText(overdue)).toBe(
+      'Venció el plazo de la oportunidad de Ana Pérez: movela de estado',
+    );
+    expect(notificationText({ ...overdue, client: undefined })).toBe(
+      'Venció el plazo de la oportunidad de un contacto que ya no existe: movela de estado',
+    );
+    expect(notificationHref(overdue)).toBe(`/contactos/${CLIENT_ID}?tab=oportunidades`);
+  });
+});
+
+describe('shouldAutoOpenNotices', () => {
+  it('opens once a day, only with unread notices', () => {
+    expect(shouldAutoOpenNotices({ unread: 2, lastShownDay: null, today: '2026-12-07' })).toBe(
+      true,
+    );
+    expect(
+      shouldAutoOpenNotices({ unread: 2, lastShownDay: '2026-12-06', today: '2026-12-07' }),
+    ).toBe(true);
+    expect(
+      shouldAutoOpenNotices({ unread: 2, lastShownDay: '2026-12-07', today: '2026-12-07' }),
+    ).toBe(false);
+    expect(shouldAutoOpenNotices({ unread: 0, lastShownDay: null, today: '2026-12-07' })).toBe(
+      false,
+    );
+  });
+
+  it('counts the day in Buenos Aires', () => {
+    // 01:30 UTC del 8 es todavía el 7 en Buenos Aires (UTC-3).
+    expect(buenosAiresDay(new Date('2026-12-08T01:30:00Z'))).toBe('2026-12-07');
+    expect(buenosAiresDay(new Date('2026-12-08T03:30:00Z'))).toBe('2026-12-08');
   });
 });

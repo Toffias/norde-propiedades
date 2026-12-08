@@ -9,6 +9,7 @@ import type {
 import type {
   CloseReasonInactiveError,
   CloseRequiresReasonError,
+  InvalidRemapStageError,
   OpportunityAgent,
   StageInactiveError,
 } from '../domain/opportunity';
@@ -31,6 +32,7 @@ import {
   findOpportunity,
   moveOpportunity,
   reassignOpportunityTo,
+  remapOpportunity,
   resolveOpportunityFilter,
 } from './opportunity-support';
 import type { ClientAgents } from './ports/client-agents';
@@ -50,21 +52,32 @@ type ParsedFilter = z.output<typeof OpportunityBulkFilterSchema>;
 export type ResolvedBulkAction =
   | { readonly kind: 'change_stage'; readonly stage: StageRef }
   | { readonly kind: 'close'; readonly reason: CloseReasonRef; readonly stage: StageRef }
-  | { readonly kind: 'reassign'; readonly agent: OpportunityAgent };
+  | { readonly kind: 'reassign'; readonly agent: OpportunityAgent }
+  | { readonly kind: 'remap'; readonly stage: StageRef };
 
 export type ResolveBulkActionError =
   | OpportunityStageNotFoundError
+  | InvalidRemapStageError
   | StageInactiveError
   | CloseRequiresReasonError
   | CloseReasonNotFoundError
   | CloseReasonInactiveError
   | AgentNotFoundError;
 
-/** Cambiar el estado o cerrar pide poder editar al menos las suyas; reasignar, su permiso. */
+/**
+ * Cambiar el estado o cerrar pide poder editar al menos las suyas; reasignar, su permiso; pasar
+ * las de un estado retirado (#272), poder configurar la empresa.
+ */
 export function canRunBulkAction(actor: Actor, kind: ParsedAction['kind']): boolean {
-  return kind === 'reassign'
-    ? actor.can('opportunities:reassign')
-    : accessScope(actor, OWNERSHIP_RULES.opportunitiesUpdate) !== undefined;
+  switch (kind) {
+    case 'reassign':
+      return actor.can('opportunities:reassign');
+    case 'remap':
+      return actor.can('settings:update');
+    case 'change_stage':
+    case 'close':
+      return accessScope(actor, OWNERSHIP_RULES.opportunitiesUpdate) !== undefined;
+  }
 }
 
 /** Busca el estado, el motivo o el agente de la acción, que valen para toda la selección. */
@@ -97,6 +110,14 @@ export async function resolveBulkAction(
       const agent = await resolveAgent(deps.agents, action.agentId ?? undefined);
       if (agent.isErr()) return err(agent.error);
       return ok({ kind: 'reassign', agent: agent.value });
+    }
+    case 'remap': {
+      const stage = await deps.uow.run((tx) => findStage(tx, action.stageId));
+      if (!stage) return err({ type: 'StageNotFound' });
+      if (!stage.isActive || !isOpenStatus(stage.category)) {
+        return err({ type: 'InvalidRemapStage' });
+      }
+      return ok({ kind: 'remap', stage: stage.ref() });
     }
   }
 }
@@ -134,10 +155,12 @@ export async function applyBulkBatch(
       skip(id, 'not_found');
       continue;
     }
+    // Pasar las de un estado retirado lo hace quien configura la empresa: todas las que ve.
     const allowed =
-      action.kind === 'reassign'
+      action.kind === 'remap' ||
+      (action.kind === 'reassign'
         ? canReassignOpportunity(actor, opportunity.ownership)
-        : canUpdateOpportunity(actor, opportunity.ownership);
+        : canUpdateOpportunity(actor, opportunity.ownership));
     if (!allowed) {
       skip(id, 'forbidden');
       continue;
@@ -189,6 +212,11 @@ async function applyOne(
       );
       if (changed.isErr()) return 'closed';
       return changed.value ? 'updated' : 'unchanged';
+    }
+    case 'remap': {
+      const remapped = await remapOpportunity(tx, opportunity, action.stage, actor, context);
+      if (remapped.isErr()) return 'invalid_transition';
+      return remapped.value ? 'updated' : 'unchanged';
     }
   }
 }

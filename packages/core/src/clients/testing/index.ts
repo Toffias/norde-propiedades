@@ -202,6 +202,7 @@ import {
   type OpportunityCloseReasonId,
 } from '../domain/opportunity-close-reason';
 import { NO_RULES, type OpportunityRules } from '../domain/opportunity-settings';
+import type { TokkoStateMapping } from '../domain/tokko-opportunity';
 import { OpportunityStage, type OpportunityStageId } from '../domain/opportunity-stage';
 import { isOpenStatus, type OpportunityStatus } from '../domain/opportunity-status';
 
@@ -362,6 +363,8 @@ export const DEFAULT_STAGES: readonly {
   { name: 'Ganada', category: 'won', color: '#22c55e' },
   { name: 'Perdida', category: 'lost', color: '#ef4444' },
   { name: 'Aplica a otra inmobiliaria', category: 'referred_to_partner', color: '#64748b' },
+  // Al final, para no correr los índices de los anteriores (`stageFixtureId(7)`).
+  { name: 'Interesado', category: 'interested', color: '#10b981' },
 ];
 
 export function stageFixtureId(index: number): OpportunityStageId {
@@ -383,6 +386,8 @@ export class InMemoryOpportunityStageRepository implements OpportunityStageRepos
         ...stage,
         position: index,
         isActive: true,
+        responseHours: undefined,
+        replacedById: undefined,
         createdAt: FIXTURE_TIME,
         updatedAt: FIXTURE_TIME,
       });
@@ -448,8 +453,16 @@ export class InMemoryOpportunityCloseReasonRepository implements OpportunityClos
   }
 }
 
+/** El mapeador de Tokko de fábrica (como el seed de la migración). */
+export const DEFAULT_TOKKO_STATES: readonly TokkoStateMapping[] = [
+  { name: 'Pendiente contactar', stageId: stageFixtureId(0) },
+  { name: 'Tomar acción', stageId: stageFixtureId(1) },
+  { name: 'Cerrado', stageId: undefined },
+];
+
 export class InMemoryOpportunitySettingsRepository implements OpportunitySettingsRepository {
   rules: OpportunityRules = NO_RULES;
+  tokkoStates: readonly TokkoStateMapping[] = DEFAULT_TOKKO_STATES;
 
   get() {
     return Promise.resolve(this.rules);
@@ -457,6 +470,15 @@ export class InMemoryOpportunitySettingsRepository implements OpportunitySetting
 
   save(rules: OpportunityRules) {
     this.rules = rules;
+    return Promise.resolve();
+  }
+
+  getTokkoStates() {
+    return Promise.resolve([...this.tokkoStates]);
+  }
+
+  saveTokkoStates(states: readonly TokkoStateMapping[]) {
+    this.tokkoStates = [...states];
     return Promise.resolve();
   }
 }
@@ -1346,6 +1368,7 @@ export class InMemoryClientsUnitOfWork implements ClientsUnitOfWork {
       stages: new Map(this.stages.rows),
       closeReasons: new Map(this.closeReasons.rows),
       rules: this.opportunitySettings.rules,
+      tokkoStates: this.opportunitySettings.tokkoStates,
       tags: new Map(this.tags.rows),
       tagGroups: new Map(this.tagGroups.rows),
       records: new Map(this.records.counts),
@@ -1379,6 +1402,7 @@ export class InMemoryClientsUnitOfWork implements ClientsUnitOfWork {
       restore(this.stages.rows, backup.stages);
       restore(this.closeReasons.rows, backup.closeReasons);
       this.opportunitySettings.rules = backup.rules;
+      this.opportunitySettings.tokkoStates = backup.tokkoStates;
       restore(this.tags.rows, backup.tags);
       restore(this.tagGroups.rows, backup.tagGroups);
       restore(this.records.counts, backup.records);
@@ -1873,6 +1897,7 @@ export function aPipelineItem(
     agentId: AGENT_ID,
     branchId: BRANCH_ID,
     statusChangedAt: new Date('2026-02-25T10:00:00Z'),
+    overdueAt: undefined,
     lastNote: undefined,
     referral: { partnerName: undefined, referredAt: undefined, result: undefined },
     createdAt: new Date('2026-02-01T10:00:00Z'),

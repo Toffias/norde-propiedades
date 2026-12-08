@@ -19,6 +19,7 @@ import {
   tokkoOrigin,
   type TokkoCloseReason,
   type TokkoOpportunityState,
+  type TokkoStateMapping,
 } from '../domain/tokko-opportunity';
 
 import { toProfile } from './client-support';
@@ -223,15 +224,19 @@ export interface ImportedOpportunity {
   readonly updatedDate: string | undefined;
 }
 
-/** Sin estado de la oportunidad, la fila no trae oportunidad. */
+/**
+ * Sin estado de la oportunidad, la fila no trae oportunidad. El estado se traduce con el mapeador
+ * de estados de Tokko (#272).
+ */
 export function readImportOpportunity(
   cells: readonly (string | undefined)[],
   mapping: ImportMapping,
+  tokkoStates: readonly TokkoStateMapping[],
 ): Result<ImportedOpportunity | undefined, RowProblem> {
   const rawState = cellValue(cells, mapping, 'opportunityStatus');
   if (rawState === undefined) return ok(undefined);
-  const state = tokkoOpportunityState(rawState);
-  if (state === undefined) return err(problem('invalid_value', 'opportunityStatus'));
+  const state = tokkoOpportunityState(tokkoStates, rawState);
+  if (state === undefined) return err(problem('unmapped_state', 'opportunityStatus'));
 
   const dates: Partial<Record<'createdDate' | 'updatedDate', string>> = {};
   for (const field of ['createdDate', 'updatedDate'] as const) {

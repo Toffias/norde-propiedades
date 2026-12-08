@@ -173,7 +173,7 @@ describe('GetClientDetail', () => {
       can: { update: false, reassign: false, moveTo: [], closeWith: [] },
     });
     expect(records.openStatuses).toEqual([
-      ['new', 'contacted', 'visiting', 'negotiating', 'referred_to_partner'],
+      ['new', 'contacted', 'interested', 'visiting', 'negotiating', 'referred_to_partner'],
     ]);
   });
 

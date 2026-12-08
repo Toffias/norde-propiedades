@@ -132,6 +132,9 @@ import {
   CreateOpportunityStage,
   DeactivateCloseReason,
   DeactivateOpportunityStage,
+  FlagOverdueOpportunities,
+  RetireOpportunityStage,
+  UpdateOpportunityTokkoStates,
   GetOpportunityConfiguration,
   ReactivateCloseReason,
   ReactivateOpportunityStage,
@@ -462,6 +465,7 @@ import {
   DrizzleAiMonitoringQuery,
   DrizzleAuditLog,
   DrizzleClientListQuery,
+  DrizzleOpportunityDeadlineQuery,
   DrizzleOpportunityPipelineQuery,
   DrizzleInquiryInboxQuery,
   DrizzleInquiryMatchQuery,
@@ -595,6 +599,7 @@ import {
   pullPortalLeads,
   reconcilePortalListings,
   purgeExpiredSearchSubscriptions,
+  flagOverdueOpportunities,
   sendFollowUpDigests,
 } from './jobs/event-subscriptions';
 import { checkExhaustedOutbox } from './jobs/outbox-health';
@@ -744,6 +749,7 @@ const SCHEDULER_ACTOR = Actor.system('scheduler', [
   'opportunities:run-bulk',
   'clients:match-follow-ups',
   'clients:send-follow-ups',
+  'opportunities:flag-overdue',
   'inquiries:route',
 ]);
 /**
@@ -1753,6 +1759,9 @@ function createClientsUseCases(
     deactivateCloseReason: new DeactivateCloseReason({ uow, clock }),
     reactivateCloseReason: new ReactivateCloseReason({ uow, clock }),
     updateOpportunitySettings: new UpdateOpportunitySettings({ uow, clock }),
+    // Mapeador de estados (#272)
+    retireOpportunityStage: new RetireOpportunityStage({ uow, pipeline, ids, clock }),
+    updateOpportunityTokkoStates: new UpdateOpportunityTokkoStates({ uow, clock }),
     // Pipeline de oportunidades (#9, etapa 2)
     listOpportunities: new ListOpportunities({ uow, pipeline, agents, listings, clock }),
     listOpportunityHistory: new ListOpportunityHistory({ uow, records, agents }),
@@ -2497,6 +2506,19 @@ function createJobsRuntime(env: Env, logger: Logger): JobsRuntime {
     run: async () => {
       await sendFollowUpDigests(followUpDigests, SCHEDULER_ACTOR, logger);
       await purgeExpiredSearchSubscriptions(purgeSubscriptions, SCHEDULER_ACTOR, logger);
+    },
+  });
+  // Las oportunidades que pasaron el plazo de su estado (#272): avisa al asesor en la campana.
+  const overdueOpportunities = new FlagOverdueOpportunities({
+    uow: createClientsUnitOfWork(db, deps),
+    deadlines: new DrizzleOpportunityDeadlineQuery(db),
+    clock,
+  });
+  bus.schedule({
+    name: 'clients.flag-overdue-opportunities',
+    cron: '*/15 * * * *',
+    run: async () => {
+      await flagOverdueOpportunities(overdueOpportunities, SCHEDULER_ACTOR, logger);
     },
   });
   // `outbox` e `idempotency_keys` solo crecen: lo viejo se borra de madrugada.

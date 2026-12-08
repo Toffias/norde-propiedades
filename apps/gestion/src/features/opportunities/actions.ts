@@ -7,18 +7,23 @@ import {
   OpportunityStageIdInputSchema,
   ReorderCloseReasonsInputSchema,
   ReorderOpportunityStagesInputSchema,
+  RetireOpportunityStageInputSchema,
   UpdateCloseReasonInputSchema,
   UpdateOpportunitySettingsInputSchema,
   UpdateOpportunityStageInputSchema,
+  UpdateTokkoStatesInputSchema,
   type CloseReasonIdInput,
   type CreateCloseReasonInput,
   type CreateOpportunityStageInput,
   type OpportunityStageIdInput,
   type ReorderCloseReasonsInput,
   type ReorderOpportunityStagesInput,
+  type RetireOpportunityStageInput,
+  type RetireOpportunityStageOutput,
   type UpdateCloseReasonInput,
   type UpdateOpportunitySettingsInput,
   type UpdateOpportunityStageInput,
+  type UpdateTokkoStatesInput,
 } from '@norde/core/clients/contracts';
 import { revalidatePath } from 'next/cache';
 
@@ -36,9 +41,11 @@ import {
   REACTIVATE_STAGE_ERROR_MESSAGES,
   REORDER_REASONS_ERROR_MESSAGES,
   REORDER_STAGES_ERROR_MESSAGES,
+  RETIRE_STAGE_ERROR_MESSAGES,
   UPDATE_REASON_ERROR_MESSAGES,
   UPDATE_RULES_ERROR_MESSAGES,
   UPDATE_STAGE_ERROR_MESSAGES,
+  UPDATE_TOKKO_STATES_ERROR_MESSAGES,
 } from './messages';
 
 const SETTINGS_PATH = '/mi-empresa/oportunidades';
@@ -99,6 +106,44 @@ export async function deactivateOpportunityStageAction(
   );
   if (result.isErr()) {
     return actionFailed(messageForError(result.error, DEACTIVATE_STAGE_ERROR_MESSAGES));
+  }
+  revalidatePath(SETTINGS_PATH);
+  return ACTION_OK;
+}
+
+/** Mapeador de estados (#272): retira el estado y pasa sus oportunidades al reemplazo (job). */
+export async function retireOpportunityStageAction(
+  input: RetireOpportunityStageInput,
+): Promise<
+  | { readonly ok: true; readonly value: RetireOpportunityStageOutput }
+  | Extract<ActionResult, { readonly ok: false }>
+> {
+  const { actor } = await requireSession();
+  const parsed = RetireOpportunityStageInputSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: RETIRE_STAGE_ERROR_MESSAGES.InvalidInput };
+
+  const result = await getContainer().clients.retireOpportunityStage.execute(parsed.data, actor);
+  if (result.isErr()) {
+    return { ok: false, message: messageForError(result.error, RETIRE_STAGE_ERROR_MESSAGES) };
+  }
+  revalidatePath(SETTINGS_PATH);
+  return { ok: true, value: result.value };
+}
+
+/** Mapeador de estados de Tokko (#272). */
+export async function updateTokkoStatesAction(
+  input: UpdateTokkoStatesInput,
+): Promise<ActionResult> {
+  const { actor } = await requireSession();
+  const parsed = UpdateTokkoStatesInputSchema.safeParse(input);
+  if (!parsed.success) return actionFailed(UPDATE_TOKKO_STATES_ERROR_MESSAGES.InvalidInput);
+
+  const result = await getContainer().clients.updateOpportunityTokkoStates.execute(
+    parsed.data,
+    actor,
+  );
+  if (result.isErr()) {
+    return actionFailed(messageForError(result.error, UPDATE_TOKKO_STATES_ERROR_MESSAGES));
   }
   revalidatePath(SETTINGS_PATH);
   return ACTION_OK;

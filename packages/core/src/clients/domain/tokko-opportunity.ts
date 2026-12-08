@@ -1,25 +1,78 @@
+import { err, ok, type Result } from '../../shared/domain/result';
+
 import type { ContactChannel } from './contact-channel';
 import { normalizeName } from './duplicate-check';
 import type { OpportunityType } from './opportunity';
 import type { CloseReasonRating } from './opportunity-close-reason';
-import type { OpportunityStatus } from './opportunity-status';
+import type { OpportunityStage, OpportunityStageId } from './opportunity-stage';
+import { isOpenStatus } from './opportunity-status';
 
 // Cómo se traduce la oportunidad que trae la exportación de contactos de Tokko (en Tokko el
-// contacto es la oportunidad). Decidido con Norde el 2026-10-20 (`docs/negocio/decisiones.md`).
+// contacto es la oportunidad). Decidido con Norde el 2026-10-20 (`docs/negocio/decisiones.md`);
+// el estado sale del mapeador de Mi empresa (#272).
 
-/** El estado de Tokko: abierto en una categoría de Norde, o cerrado (con un motivo). */
+/**
+ * Una equivalencia del mapeador de estados (#272): el estado como lo exporta Tokko y el estado de
+ * Norde al que pasa. Sin estado de Norde, la oportunidad llega cerrada, con el motivo de Tokko.
+ */
+export interface TokkoStateMapping {
+  readonly name: string;
+  readonly stageId: OpportunityStageId | undefined;
+}
+
+/** Cuántos estados de Tokko puede tener el mapeador. */
+export const MAX_TOKKO_STATES = 30;
+
+const MAX_TOKKO_STATE_NAME_LENGTH = 60;
+
+/** El estado de Tokko: abierto en un estado de Norde, o cerrado (con un motivo). */
 export type TokkoOpportunityState =
-  { readonly closed: false; readonly category: OpportunityStatus } | { readonly closed: true };
+  { readonly closed: false; readonly stageId: OpportunityStageId } | { readonly closed: true };
 
-const STATES: Readonly<Record<string, TokkoOpportunityState>> = {
-  'pendiente contactar': { closed: false, category: 'new' },
-  'tomar accion': { closed: false, category: 'contacted' },
-  cerrado: { closed: true },
-};
+/** `undefined` si el mapeador no tiene ese estado de Tokko. */
+export function tokkoOpportunityState(
+  states: readonly TokkoStateMapping[],
+  raw: string,
+): TokkoOpportunityState | undefined {
+  const key = normalizeName(raw);
+  const mapping = states.find((state) => normalizeName(state.name) === key);
+  if (mapping === undefined) return undefined;
+  return mapping.stageId === undefined
+    ? { closed: true }
+    : { closed: false, stageId: mapping.stageId };
+}
 
-/** `undefined` si Tokko trae un estado que no se conoce. */
-export function tokkoOpportunityState(raw: string): TokkoOpportunityState | undefined {
-  return STATES[normalizeName(raw)];
+export interface InvalidTokkoStatesError {
+  readonly type: 'InvalidTokkoStates';
+  readonly reason: 'too_many' | 'empty_name' | 'duplicate_name' | 'invalid_stage';
+}
+
+/**
+ * Valida el mapeador: hasta `MAX_TOKKO_STATES`, nombres únicos (sin tildes ni mayúsculas) y cada
+ * uno a un estado activo y abierto, o cerrado. Devuelve los nombres limpios.
+ */
+export function checkTokkoStates(
+  states: readonly TokkoStateMapping[],
+  stages: readonly OpportunityStage[],
+): Result<TokkoStateMapping[], InvalidTokkoStatesError> {
+  const invalid = (reason: InvalidTokkoStatesError['reason']) =>
+    err({ type: 'InvalidTokkoStates' as const, reason });
+  if (states.length > MAX_TOKKO_STATES) return invalid('too_many');
+  const seen = new Set<string>();
+  const cleaned: TokkoStateMapping[] = [];
+  for (const state of states) {
+    const name = state.name.trim().replace(/\s+/g, ' ').slice(0, MAX_TOKKO_STATE_NAME_LENGTH);
+    const key = normalizeName(name);
+    if (key === '') return invalid('empty_name');
+    if (seen.has(key)) return invalid('duplicate_name');
+    seen.add(key);
+    if (state.stageId !== undefined) {
+      const stage = stages.find((s) => s.id === state.stageId);
+      if (!stage?.isActive || !isOpenStatus(stage.category)) return invalid('invalid_stage');
+    }
+    cleaned.push({ name, stageId: state.stageId });
+  }
+  return ok(cleaned);
 }
 
 /** Un motivo de cierre de Norde: se busca por nombre y, si no está, se crea con esa calificación. */

@@ -32,6 +32,7 @@ import { maskPhone } from '../domain/contact-masking';
 import {
   REFERRAL_RESULTS,
   type CloseOpportunityError,
+  type InvalidRemapStageError,
   type MoveToStageError,
   type Opportunity,
   type OpportunityAgent,
@@ -88,6 +89,7 @@ export function opportunityAuditState(opportunity: Opportunity): AuditState {
     branchId: s.branchId,
     closeReasonId: s.closeReasonId,
     closedAt: s.closedAt?.toISOString(),
+    overdueAt: s.overdueAt?.toISOString(),
     partnerName: s.referral.partnerName,
     referredAt: s.referral.referredAt?.toISOString().slice(0, 10),
     referralResult: s.referral.result,
@@ -224,6 +226,36 @@ export async function moveOpportunity(
     auditAction(
       actor,
       opportunityTarget('opportunity.status_changed', opportunity),
+      diffChanges(before, opportunityAuditState(opportunity)),
+    ),
+  );
+  return ok(true);
+}
+
+/**
+ * La pasa al reemplazo de su estado retirado (#272), aunque esté cerrada, y la guarda: historial,
+ * eventos, actividad del cliente y auditoría. Devuelve si cambió.
+ */
+export async function remapOpportunity(
+  tx: ClientsTransaction,
+  opportunity: Opportunity,
+  stage: StageRef,
+  actor: Actor,
+  context: OpportunityChangeContext,
+): Promise<Result<boolean, InvalidRemapStageError>> {
+  const before = opportunityAuditState(opportunity);
+  const from = stagePositionOf(opportunity);
+  const remapped = opportunity.remapToStage(stage, {
+    id: nextId<'OpportunityStatusChange'>(context.ids),
+    now: context.now,
+  });
+  if (remapped.isErr()) return err(remapped.error);
+  if (!remapped.value) return ok(false);
+  await saveOpportunity(tx, opportunity, actor, context.ids, context.now, from);
+  await tx.audit.record(
+    auditAction(
+      actor,
+      opportunityTarget('opportunity.remapped', opportunity),
       diffChanges(before, opportunityAuditState(opportunity)),
     ),
   );
@@ -382,6 +414,7 @@ export async function toPipelineRows(
       statusChangedAt: item.statusChangedAt,
       daysInStage: stageTenure([{ changedAt: item.statusChangedAt }], item.createdAt, context.now)
         .days,
+      overdue: open && item.overdueAt !== undefined,
       lastNote: item.lastNote,
       referral: item.status === 'referred_to_partner' ? referralView(item.referral) : undefined,
       createdAt: item.createdAt,

@@ -22,8 +22,17 @@ export function configTarget(entityType: string, action: string, entityId: strin
 }
 
 export function stageAuditState(stage: OpportunityStage): AuditState {
-  const { name, color, position, category, isActive } = stage.toSnapshot();
-  return { name, color, position, category, isActive };
+  const { name, color, position, category, isActive, responseHours, replacedById } =
+    stage.toSnapshot();
+  return {
+    name,
+    color,
+    position,
+    category,
+    isActive,
+    responseHours: responseHours ?? null,
+    replacedById: replacedById ?? null,
+  };
 }
 
 export function closeReasonAuditState(reason: OpportunityCloseReason): AuditState {

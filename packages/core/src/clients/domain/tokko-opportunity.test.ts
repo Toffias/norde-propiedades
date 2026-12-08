@@ -3,22 +3,106 @@ import { describe, expect, it } from 'vitest';
 import { parseId } from '../../shared';
 
 import { Opportunity } from './opportunity';
+import { OpportunityStage } from './opportunity-stage';
 import {
+  checkTokkoStates,
+  MAX_TOKKO_STATES,
   tokkoCloseReason,
   tokkoOpportunityState,
   tokkoOpportunityType,
   tokkoOrigin,
 } from './tokko-opportunity';
 
+function id<T extends string>(n: number) {
+  const parsed = parseId<T>(`00000000-0000-7000-8000-${String(n).padStart(12, '0')}`);
+  if (parsed.isErr()) throw new Error('Invalid test id');
+  return parsed.value;
+}
+
 describe('tokkoOpportunityState', () => {
-  it('opens "Pendiente contactar" as new, "Tomar Accion" as contacted, and closes "Cerrado"', () => {
-    expect(tokkoOpportunityState('Pendiente contactar')).toEqual({
+  const pending = id<'OpportunityStage'>(11);
+  const contacted = id<'OpportunityStage'>(12);
+  const states = [
+    { name: 'Pendiente contactar', stageId: pending },
+    { name: 'Tomar acción', stageId: contacted },
+    { name: 'Cerrado', stageId: undefined },
+  ];
+
+  it('translates with the mapper, ignoring accents, case and spaces; without a stage it closes', () => {
+    expect(tokkoOpportunityState(states, 'Pendiente contactar')).toEqual({
       closed: false,
-      category: 'new',
+      stageId: pending,
     });
-    expect(tokkoOpportunityState('Tomar Acción')).toEqual({ closed: false, category: 'contacted' });
-    expect(tokkoOpportunityState(' CERRADO ')).toEqual({ closed: true });
-    expect(tokkoOpportunityState('Archivado')).toBeUndefined();
+    expect(tokkoOpportunityState(states, 'Tomar Accion')).toEqual({
+      closed: false,
+      stageId: contacted,
+    });
+    expect(tokkoOpportunityState(states, ' CERRADO ')).toEqual({ closed: true });
+  });
+
+  it('does not know a state that is not in the mapper', () => {
+    expect(tokkoOpportunityState(states, 'Archivado')).toBeUndefined();
+    expect(tokkoOpportunityState([], 'Cerrado')).toBeUndefined();
+  });
+});
+
+describe('checkTokkoStates', () => {
+  const T0 = new Date('2026-01-01T00:00:00Z');
+  const stage = (index: number, category: 'new' | 'won', isActive = true) => {
+    const created = OpportunityStage.create({
+      id: id<'OpportunityStage'>(index),
+      name: `Estado ${index}`,
+      color: '#000000',
+      category,
+      existingCount: 0,
+      now: T0,
+    });
+    if (created.isErr()) throw new Error('stage');
+    const value = created.value;
+    if (!isActive) value.deactivate({ activeInCategory: 2, usedByRule: false }, T0);
+    return value;
+  };
+  const open = stage(21, 'new');
+  const inactive = stage(22, 'new', false);
+  const closed = stage(23, 'won');
+  const stages = [open, inactive, closed];
+  const reason = (states: Parameters<typeof checkTokkoStates>[0]) => {
+    const result = checkTokkoStates(states, stages);
+    return result.isErr() ? result.error.reason : undefined;
+  };
+
+  it('cleans the names and accepts an open active stage or none (closed)', () => {
+    const result = checkTokkoStates(
+      [
+        { name: '  Tomar   acción ', stageId: open.id },
+        { name: 'Cerrado', stageId: undefined },
+      ],
+      stages,
+    );
+    expect(result.isOk() && result.value).toEqual([
+      { name: 'Tomar acción', stageId: open.id },
+      { name: 'Cerrado', stageId: undefined },
+    ]);
+  });
+
+  it('rejects empty or repeated names, inactive or closed stages, and too many states', () => {
+    expect(reason([{ name: '  ', stageId: undefined }])).toBe('empty_name');
+    expect(
+      reason([
+        { name: 'Tomar acción', stageId: open.id },
+        { name: 'TOMAR ACCION', stageId: undefined },
+      ]),
+    ).toBe('duplicate_name');
+    expect(reason([{ name: 'Viejo', stageId: inactive.id }])).toBe('invalid_stage');
+    expect(reason([{ name: 'Ganada', stageId: closed.id }])).toBe('invalid_stage');
+    expect(
+      reason(
+        Array.from({ length: MAX_TOKKO_STATES + 1 }, (_, i) => ({
+          name: `Estado ${i}`,
+          stageId: undefined,
+        })),
+      ),
+    ).toBe('too_many');
   });
 });
 
@@ -91,11 +175,6 @@ describe('tokkoOpportunityType', () => {
 });
 
 describe('Opportunity.imported', () => {
-  const id = <T extends string>(n: number) => {
-    const parsed = parseId<T>(`00000000-0000-7000-8000-${String(n).padStart(12, '0')}`);
-    if (parsed.isErr()) throw new Error('Invalid test id');
-    return parsed.value;
-  };
   const created = new Date('2024-02-01T03:00:00Z');
   const closed = new Date('2024-03-10T03:00:00Z');
   const base = {
@@ -108,6 +187,7 @@ describe('Opportunity.imported', () => {
     note: 'Quedó en avisar',
     createdAt: created,
     statusChangedAt: closed,
+    importedAt: new Date('2026-10-20T12:00:00Z'),
   };
   const lost = { id: id<'OpportunityStage'>(4), category: 'lost' as const, isActive: true };
   const negative = {

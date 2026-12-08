@@ -482,9 +482,63 @@ describe('Tokko opportunities import', () => {
 
     expect(ctx.uow.clients.rows.size).toBe(0);
     expect(ctx.uow.imports.problems.filter((p) => p.importId === started.importId)).toEqual([
-      expect.objectContaining({ rowNumber: 2, code: 'invalid_value', field: 'opportunityStatus' }),
+      expect.objectContaining({ rowNumber: 2, code: 'unmapped_state', field: 'opportunityStatus' }),
       expect.objectContaining({ rowNumber: 3, code: 'invalid_value', field: 'createdDate' }),
     ]);
+  });
+
+  it('uses the state mapper of Mi empresa, and starts the deadline at the import (#272)', async () => {
+    const ctx = setup();
+    const interested = stageFixtureId(7);
+    ctx.uow.opportunitySettings.tokkoStates = [
+      ...ctx.uow.opportunitySettings.tokkoStates,
+      { name: 'Con interés', stageId: interested },
+    ];
+    unwrap(
+      await importOpportunities(ctx, [
+        ['1', 'Ana', '5491100000001', '01-02-2024', '10-03-2024', 'Con Interes', '-', '', ''],
+      ]),
+    );
+
+    expect(opportunityOf(ctx, 'Ana')).toMatchObject({
+      status: 'interested',
+      stageId: interested,
+      statusChangedAt: new Date('2024-03-10T03:00:00Z'),
+      assignedAt: clock.now(),
+    });
+  });
+
+  it('opens a positive close in the replacement of the retired "Ganada", with the reason in a note', async () => {
+    const ctx = setup();
+    const won = await ctx.uow.stages.findById(stageFixtureId(4));
+    const interested = await ctx.uow.stages.findById(stageFixtureId(7));
+    if (!won || !interested) throw new Error('fixture');
+    won.retire(interested.ref(), { activeInCategory: 1, usedByRule: false }, clock.now());
+    await ctx.uow.stages.save(won);
+
+    unwrap(
+      await importOpportunities(ctx, [
+        [
+          '1',
+          'Ana',
+          '5491100000001',
+          '01-02-2024',
+          '10-03-2024',
+          'Cerrado',
+          'Compro con nosotros (2 amb)',
+          '',
+          '',
+        ],
+      ]),
+    );
+
+    expect(opportunityOf(ctx, 'Ana')).toMatchObject({
+      status: 'interested',
+      stageId: interested.id,
+      closeReasonId: undefined,
+      closedAt: undefined,
+      notes: [{ text: 'Cerrada en Tokko: Compró o alquiló con Norde. 2 amb' }],
+    });
   });
 
   it('does not create an opportunity for a contact that already existed', async () => {

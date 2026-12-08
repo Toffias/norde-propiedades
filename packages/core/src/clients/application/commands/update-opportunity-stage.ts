@@ -23,7 +23,10 @@ import type { ClientsUnitOfWork } from '../ports/clients-transaction';
 export type UpdateOpportunityStageError =
   ForbiddenError | InvalidInputError | OpportunityStageNotFoundError;
 
-/** Renombra o recolorea un estado. Las oportunidades que lo tienen lo muestran con el cambio. */
+/**
+ * Renombra, recolorea o cambia el plazo de un estado (#272). Las oportunidades que lo tienen lo
+ * muestran con el cambio; el plazo nuevo vale para las que todavía no vencieron.
+ */
 export class UpdateOpportunityStage {
   constructor(private readonly deps: { readonly uow: ClientsUnitOfWork; readonly clock: Clock }) {}
 
@@ -35,7 +38,7 @@ export class UpdateOpportunityStage {
 
     const parsed = UpdateOpportunityStageInputSchema.safeParse(input);
     if (!parsed.success) return err(invalidInput(parsed.error));
-    const { stageId, name, color } = parsed.data;
+    const { stageId, name, color, responseHours } = parsed.data;
     const now = this.deps.clock.now();
 
     return this.deps.uow.run(async (tx): Promise<Result<void, UpdateOpportunityStageError>> => {
@@ -43,7 +46,7 @@ export class UpdateOpportunityStage {
       if (!stage) return err({ type: 'StageNotFound' });
 
       const before = stageAuditState(stage);
-      if (!stage.update({ name, color }, now)) return ok(undefined);
+      if (!stage.update({ name, color, responseHours }, now)) return ok(undefined);
       const entry = auditUpdated(
         actor,
         configTarget('opportunity_stage', 'opportunity_stage.updated', stage.id),

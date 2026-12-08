@@ -60,6 +60,7 @@ const BULK_ACTION_LABELS: Readonly<Record<string, string>> = {
   change_stage: 'Cambio de estado',
   close: 'Cierre',
   reassign: 'Reasignación',
+  remap: 'Paso de un estado retirado',
 };
 
 const FAILURE_MESSAGES: Readonly<Record<string, string>> = {

@@ -12,6 +12,11 @@ export type OpportunityBulkOperationId = Id<'OpportunityBulkOperation'>;
 export const BULK_SYNC_LIMIT = 100;
 /** Cuántas puede tocar una acción masiva como mucho. */
 export const MAX_BULK_OPPORTUNITIES = 2000;
+/**
+ * Pasar las de un estado retirado a su reemplazo (#272) mueve todo el estado, con lo importado de
+ * Tokko: el tope es más alto.
+ */
+export const MAX_REMAP_OPPORTUNITIES = 50_000;
 /** El detalle de las que no se pudieron cambiar se corta acá; el total sí se informa. */
 export const MAX_BULK_SKIPPED_DETAIL = 20;
 
@@ -19,7 +24,9 @@ export const MAX_BULK_SKIPPED_DETAIL = 20;
 export type OpportunityBulkAction =
   | { readonly kind: 'change_stage'; readonly stageId: string }
   | { readonly kind: 'close'; readonly closeReasonId: string }
-  | { readonly kind: 'reassign'; readonly agentId: string | null };
+  | { readonly kind: 'reassign'; readonly agentId: string | null }
+  /** Del mapeador de estados (#272): pasa a `stageId` aunque esté cerrada, sin transiciones. */
+  | { readonly kind: 'remap'; readonly stageId: string };
 
 /**
  * Las marcadas (por ID) o todas las que cumplen el filtro del pipeline. El filtro se guarda tal
@@ -124,11 +131,16 @@ export function emptyBulkTotals(total: number): OpportunityBulkTotals {
   return { total, processed: 0, updated: 0, unchanged: 0, skippedCount: 0, skipped: [] };
 }
 
-/** Una selección puede tocar como mucho `MAX_BULK_OPPORTUNITIES`. */
-export function checkBulkSize(total: number): Result<number, TooManyOpportunitiesError> {
-  return total > MAX_BULK_OPPORTUNITIES
-    ? err({ type: 'TooManyOpportunities', max: MAX_BULK_OPPORTUNITIES, total })
-    : ok(total);
+/**
+ * Una selección puede tocar como mucho `MAX_BULK_OPPORTUNITIES` (`MAX_REMAP_OPPORTUNITIES` al
+ * retirar un estado).
+ */
+export function checkBulkSize(
+  total: number,
+  kind?: OpportunityBulkAction['kind'],
+): Result<number, TooManyOpportunitiesError> {
+  const max = kind === 'remap' ? MAX_REMAP_OPPORTUNITIES : MAX_BULK_OPPORTUNITIES;
+  return total > max ? err({ type: 'TooManyOpportunities', max, total }) : ok(total);
 }
 
 /** Hasta `BULK_SYNC_LIMIT` se hace en el request; más, como job. */
@@ -162,7 +174,7 @@ export class OpportunityBulkOperation extends AggregateRoot<
     readonly requestedBy: string;
     readonly now: Date;
   }): Result<OpportunityBulkOperation, TooManyOpportunitiesError> {
-    const size = checkBulkSize(input.total);
+    const size = checkBulkSize(input.total, input.action.kind);
     if (size.isErr()) return err(size.error);
     const operation = new OpportunityBulkOperation(input.id, {
       action: input.action,

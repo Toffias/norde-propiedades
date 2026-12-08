@@ -72,6 +72,8 @@ export const IMPORT_PROBLEM_CODES = [
   'invalid_value',
   'already_imported',
   'erased',
+  /** El estado de Tokko no está en el mapeador de estados de Mi empresa (#272). */
+  'unmapped_state',
 ] as const;
 export type ImportProblemCode = (typeof IMPORT_PROBLEM_CODES)[number];
 

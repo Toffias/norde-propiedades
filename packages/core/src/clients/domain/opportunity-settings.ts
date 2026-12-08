@@ -69,15 +69,16 @@ export function isStageUsedByRules(rules: OpportunityRules, stageId: Opportunity
 
 /**
  * El estado en el que nace una oportunidad. Si Norde no tiene stock para ofrecerle, el primero de
- * "Aplica a otra inmobiliaria"; si no, el de la regla "al crear" (si sigue activo) o el primero
- * de "nuevo".
+ * "Aplica a otra inmobiliaria" (si sigue activo: Norde lo puede retirar, #272); si no, el de la
+ * regla "al crear" (si sigue activo) o el primero de "nuevo".
  */
 export function initialStage(
   stages: readonly OpportunityStage[],
   rules: OpportunityRules,
   noMatchingStock: boolean,
 ): OpportunityStage | undefined {
-  if (noMatchingStock) return firstActiveStageOf(stages, 'referred_to_partner');
+  const referred = noMatchingStock ? firstActiveStageOf(stages, 'referred_to_partner') : undefined;
+  if (referred) return referred;
   const configured = stages.find((s) => s.id === rules.onCreate && s.isActive);
   return configured ?? firstActiveStageOf(stages, 'new');
 }

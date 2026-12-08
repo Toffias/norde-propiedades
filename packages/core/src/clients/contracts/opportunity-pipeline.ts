@@ -134,6 +134,8 @@ export interface OpportunityPipelineRow {
   /** Desde cuándo está en el estado actual, y cuántos días completos van (vigencia). */
   readonly statusChangedAt: Date;
   readonly daysInStage: number;
+  /** Pasó el plazo de su estado sin moverse (#272). */
+  readonly overdue: boolean;
   /** La última nota del contacto, recortada. */
   readonly lastNote: string | undefined;
   /** Solo en "Aplica a otra inmobiliaria": a qué socia se derivó y cómo terminó. */

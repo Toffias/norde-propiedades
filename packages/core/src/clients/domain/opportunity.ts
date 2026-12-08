@@ -113,6 +113,11 @@ export interface CloseStageMismatchError {
   readonly type: 'CloseStageMismatch';
 }
 
+/** Un estado retirado se reemplaza por uno activo y abierto (#272). */
+export interface InvalidRemapStageError {
+  readonly type: 'InvalidRemapStage';
+}
+
 /** Lo importado de otro sistema tiene que llegar a un estado válido: cerrado con su motivo. */
 export interface InvalidImportedOpportunityError {
   readonly type: 'InvalidImportedOpportunity';
@@ -145,6 +150,13 @@ export interface OpportunitySnapshot {
   readonly agentId: string | undefined;
   readonly branchId: string | undefined;
   readonly statusChangedAt: Date;
+  /**
+   * Cuándo la recibió su agente actual (#272). Con `statusChangedAt` arma el plazo: corre desde lo
+   * último de los dos. Sin agente, no hay plazo.
+   */
+  readonly assignedAt: Date | undefined;
+  /** Cuándo pasó el plazo de su estado actual; se limpia al cambiar de estado o de agente. */
+  readonly overdueAt: Date | undefined;
   readonly closedAt: Date | undefined;
   readonly closeReasonId: OpportunityCloseReasonId | undefined;
   readonly referral: OpportunityReferral;
@@ -160,6 +172,22 @@ const MAX_NOTE_LENGTH = 2000;
 function note(text: string | undefined, now: Date): OpportunityNote[] {
   const trimmed = text?.trim().slice(0, MAX_NOTE_LENGTH);
   return trimmed ? [{ text: trimmed, createdAt: now }] : [];
+}
+
+/**
+ * Cuándo vence el plazo de su estado (#272): `responseHours` desde que llegó al estado o desde que
+ * la recibió su agente, lo último de los dos. Sin agente o sin plazo, no vence.
+ */
+export function deadlineOf(
+  opportunity: {
+    readonly statusChangedAt: Date;
+    readonly assignedAt: Date | undefined;
+  },
+  responseHours: number | undefined,
+): Date | undefined {
+  if (opportunity.assignedAt === undefined || responseHours === undefined) return undefined;
+  const start = Math.max(opportunity.statusChangedAt.getTime(), opportunity.assignedAt.getTime());
+  return new Date(start + responseHours * 60 * 60 * 1000);
 }
 
 function strongestIntent(a: OpportunityIntent, b: OpportunityIntent): OpportunityIntent {
@@ -209,6 +237,8 @@ export class Opportunity extends AggregateRoot<OpportunityId, OpportunityEvent> 
       agentId: input.agent.agentId,
       branchId: input.agent.branchId,
       statusChangedAt: input.now,
+      assignedAt: input.agent.agentId === undefined ? undefined : input.now,
+      overdueAt: undefined,
       closedAt: undefined,
       closeReasonId: undefined,
       referral: NO_REFERRAL,
@@ -260,6 +290,8 @@ export class Opportunity extends AggregateRoot<OpportunityId, OpportunityEvent> 
     readonly createdAt: Date;
     /** Cuándo llegó a su estado (para una cerrada, cuándo se cerró). */
     readonly statusChangedAt: Date;
+    /** Cuándo se importó: el plazo de una abierta corre desde ahí, no desde su fecha en Tokko. */
+    readonly importedAt: Date;
   }): Result<Opportunity, InvalidImportedOpportunityError> {
     const closed = !isOpenStatus(input.stage.category);
     const invalid = (reason: InvalidImportedOpportunityError['reason']) =>
@@ -282,6 +314,8 @@ export class Opportunity extends AggregateRoot<OpportunityId, OpportunityEvent> 
       agentId: input.agent.agentId,
       branchId: input.agent.branchId,
       statusChangedAt: changedAt,
+      assignedAt: input.agent.agentId === undefined ? undefined : input.importedAt,
+      overdueAt: undefined,
       closedAt: closed ? changedAt : undefined,
       closeReasonId: input.closeReason?.id,
       referral: NO_REFERRAL,
@@ -335,6 +369,14 @@ export class Opportunity extends AggregateRoot<OpportunityId, OpportunityEvent> 
 
   get propertyId(): string | undefined {
     return this.#state.propertyId;
+  }
+
+  get agentId(): string | undefined {
+    return this.#state.agentId;
+  }
+
+  get overdueAt(): Date | undefined {
+    return this.#state.overdueAt;
   }
 
   get referral(): OpportunityReferral {
@@ -426,6 +468,49 @@ export class Opportunity extends AggregateRoot<OpportunityId, OpportunityEvent> 
     return ok(undefined);
   }
 
+  /**
+   * La pasa al estado que reemplaza al suyo, que se retiró con el mapeador (#272). No recorre las
+   * transiciones y vale también para una cerrada: se reabre, sin motivo. Devuelve si cambió.
+   */
+  remapToStage(stage: StageRef, change: StageChange): Result<boolean, InvalidRemapStageError> {
+    if (!stage.isActive || !isOpenStatus(stage.category)) {
+      return err({ type: 'InvalidRemapStage' });
+    }
+    if (stage.id === this.#state.stageId) return ok(false);
+    this.#state = { ...this.#state, closedAt: undefined, closeReasonId: undefined };
+    this.#applyStage(stage, change, undefined);
+    return ok(true);
+  }
+
+  /**
+   * Si pasó el plazo de su estado (`responseHours` del estado actual), la marca vencida y le avisa
+   * al asesor. Una vez por estado y por asignación; una cerrada o sin agente, no. Devuelve si la
+   * marcó.
+   */
+  markOverdue(responseHours: number | undefined, now: Date): boolean {
+    const agentId = this.#state.agentId;
+    if (!this.isOpen() || agentId === undefined || this.#state.overdueAt !== undefined) {
+      return false;
+    }
+    const stageId = this.#state.stageId;
+    if (stageId === undefined) return false;
+    const deadline = deadlineOf(this.#state, responseHours);
+    if (deadline === undefined || deadline > now) return false;
+    this.#state = { ...this.#state, overdueAt: now };
+    this.record({
+      type: 'clients.opportunity_overdue',
+      aggregateId: this.id,
+      occurredAt: now,
+      payload: {
+        opportunityId: this.id,
+        clientId: this.#state.clientId,
+        agentId,
+        stageId,
+      },
+    });
+    return true;
+  }
+
   #applyStage(
     stage: StageRef,
     change: StageChange,
@@ -438,6 +523,7 @@ export class Opportunity extends AggregateRoot<OpportunityId, OpportunityEvent> 
       stageId: stage.id,
       status: stage.category,
       statusChangedAt: change.now,
+      overdueAt: undefined,
       closedAt: closing ? change.now : this.#state.closedAt,
       closeReasonId: closing ? closeReasonId : this.#state.closeReasonId,
       updatedAt: change.now,
@@ -479,10 +565,18 @@ export class Opportunity extends AggregateRoot<OpportunityId, OpportunityEvent> 
     if (!this.isOpen()) return err({ type: 'OpportunityClosed' });
     const from = this.#state.agentId;
     if (from === agent.agentId && this.#state.branchId === agent.branchId) return ok(false);
+    const newAgent = from !== agent.agentId;
     this.#state = {
       ...this.#state,
       agentId: agent.agentId,
       branchId: agent.branchId,
+      // El plazo vuelve a correr para el agente nuevo (si cambió solo la sucursal, sigue igual).
+      assignedAt: newAgent
+        ? agent.agentId === undefined
+          ? undefined
+          : now
+        : this.#state.assignedAt,
+      overdueAt: newAgent ? undefined : this.#state.overdueAt,
       updatedAt: now,
     };
     this.record({

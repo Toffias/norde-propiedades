@@ -2,6 +2,7 @@ import {
   CLOSE_REASON_RATINGS,
   MAX_CLOSE_REASONS,
   MAX_OPPORTUNITY_STAGES,
+  MAX_TOKKO_STATES,
   NO_RULES,
   OPPORTUNITY_STATUSES,
   OpportunityCloseReason,
@@ -12,6 +13,7 @@ import {
   type OpportunitySettingsRepository,
   type OpportunityStageId,
   type OpportunityStageRepository,
+  type TokkoStateMapping,
 } from '@norde/core/clients';
 import { parseId } from '@norde/core/shared';
 import { asc, eq } from 'drizzle-orm';
@@ -38,6 +40,9 @@ function toStage(row: typeof opportunityStages.$inferSelect): OpportunityStage {
     position: row.position,
     category: CategorySchema.parse(row.category),
     isActive: row.isActive,
+    responseHours: row.responseHours ?? undefined,
+    replacedById:
+      row.replacedById === null ? undefined : storedId<'OpportunityStage'>(row.replacedById),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   });
@@ -72,6 +77,8 @@ export class DrizzleOpportunityStageRepository implements OpportunityStageReposi
       color: s.color,
       position: s.position,
       isActive: s.isActive,
+      responseHours: s.responseHours ?? null,
+      replacedById: s.replacedById ?? null,
       updatedAt: s.updatedAt,
       updatedBy: actorId,
     };
@@ -139,6 +146,11 @@ export class DrizzleOpportunityCloseReasonRepository implements OpportunityClose
   }
 }
 
+/** El mapeador como lo guarda la columna jsonb `tokko_states`. */
+const TokkoStatesSchema = z
+  .array(z.object({ name: z.string(), stageId: z.uuid().nullable() }))
+  .max(MAX_TOKKO_STATES);
+
 function stageIdOrUndefined(value: string | null): OpportunityStageId | undefined {
   return value === null ? undefined : storedId<'OpportunityStage'>(value);
 }
@@ -170,6 +182,34 @@ export class DrizzleOpportunitySettingsRepository implements OpportunitySettings
       stageAfterMessageId: rules.afterMessage ?? null,
       stageAfterLikeId: rules.afterLike ?? null,
       stageAfterDislikeId: rules.afterDislike ?? null,
+      updatedAt: now,
+      updatedBy: actorId,
+    };
+    await this.db
+      .insert(opportunitySettings)
+      .values({ id: true, createdAt: now, createdBy: actorId, ...values })
+      .onConflictDoUpdate({ target: opportunitySettings.id, set: values });
+  }
+
+  async getTokkoStates(): Promise<TokkoStateMapping[]> {
+    const [row] = await this.db
+      .select({ tokkoStates: opportunitySettings.tokkoStates })
+      .from(opportunitySettings)
+      .limit(1);
+    if (!row) return [];
+    return TokkoStatesSchema.parse(row.tokkoStates).map((state) => ({
+      name: state.name,
+      stageId: stageIdOrUndefined(state.stageId),
+    }));
+  }
+
+  async saveTokkoStates(
+    states: readonly TokkoStateMapping[],
+    actorId: string,
+    now: Date,
+  ): Promise<void> {
+    const values = {
+      tokkoStates: states.map((state) => ({ name: state.name, stageId: state.stageId ?? null })),
       updatedAt: now,
       updatedBy: actorId,
     };

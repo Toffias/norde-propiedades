@@ -613,6 +613,8 @@ export class DrizzleOpportunityRepository implements OpportunityRepository {
       search: s.search === undefined ? null : toJsonb(s.search),
       notes: toJsonb(s.notes),
       statusChangedAt: s.statusChangedAt,
+      assignedAt: s.assignedAt ?? null,
+      overdueAt: s.overdueAt ?? null,
       closedAt: s.closedAt ?? null,
       closeReasonId: s.closeReasonId ?? null,
       partnerName: s.referral.partnerName ?? null,
@@ -678,6 +680,8 @@ function toOpportunity(row: typeof opportunities.$inferSelect): Opportunity {
     branchId: row.branchId ?? undefined,
     // Las anteriores al backfill no la tenían: cuenta desde la última actualización.
     statusChangedAt: row.statusChangedAt ?? row.updatedAt,
+    assignedAt: row.assignedAt ?? undefined,
+    overdueAt: row.overdueAt ?? undefined,
     closedAt: row.closedAt ?? undefined,
     closeReasonId:
       row.closeReasonId === null

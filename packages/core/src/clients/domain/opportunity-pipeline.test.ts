@@ -121,8 +121,12 @@ describe('OpportunityStage', () => {
   it('reports whether an update changed anything', () => {
     const stage = aStage('new', { name: 'Nuevo' });
 
-    expect(stage.update({ name: 'Nuevo', color: '#3b82f6' }, T1)).toBe(false);
-    expect(stage.update({ name: 'Sin contactar', color: '#3b82f6' }, T1)).toBe(true);
+    expect(stage.update({ name: 'Nuevo', color: '#3b82f6', responseHours: undefined }, T1)).toBe(
+      false,
+    );
+    expect(
+      stage.update({ name: 'Sin contactar', color: '#3b82f6', responseHours: undefined }, T1),
+    ).toBe(true);
     expect(stage.name).toBe('Sin contactar');
   });
 

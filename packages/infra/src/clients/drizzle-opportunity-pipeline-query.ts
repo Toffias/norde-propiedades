@@ -69,6 +69,7 @@ const rowColumns = {
   agentId: opportunities.agentId,
   branchId: opportunities.branchId,
   statusChangedAt: opportunities.statusChangedAt,
+  overdueAt: opportunities.overdueAt,
   partnerName: opportunities.partnerName,
   referredAt: opportunities.referredAt,
   referralResult: opportunities.referralResult,
@@ -147,6 +148,7 @@ export class DrizzleOpportunityPipelineQuery implements OpportunityPipelineQuery
           agentId: undefinedIfNull(row.agentId),
           branchId: undefinedIfNull(row.branchId),
           statusChangedAt: row.statusChangedAt ?? row.createdAt,
+          overdueAt: undefinedIfNull(row.overdueAt),
           lastNote: notes.get(row.clientId),
           referral: {
             partnerName: undefinedIfNull(row.partnerName),

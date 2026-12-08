@@ -498,6 +498,13 @@
       "when": 1796692312843,
       "tag": "0070_properties_rooms_index",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1796705902948,
+      "tag": "0071_opportunity_circuit",
+      "breakpoints": true
     }
   ]
 }

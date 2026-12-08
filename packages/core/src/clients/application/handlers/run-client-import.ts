@@ -30,8 +30,18 @@ import {
 import { ClientTag } from '../../domain/client-tag';
 import { Opportunity } from '../../domain/opportunity';
 import { closingStatusFor, OpportunityCloseReason } from '../../domain/opportunity-close-reason';
-import { firstActiveStageOf } from '../../domain/opportunity-stage';
-import { tokkoOpportunityType, type CloseReasonTarget } from '../../domain/tokko-opportunity';
+import {
+  firstActiveStageOf,
+  resolveStageFor,
+  type OpportunityStage,
+  type OpportunityStageId,
+} from '../../domain/opportunity-stage';
+import { isOpenStatus } from '../../domain/opportunity-status';
+import {
+  tokkoOpportunityType,
+  type CloseReasonTarget,
+  type TokkoStateMapping,
+} from '../../domain/tokko-opportunity';
 import { normalizeName } from '../../domain/duplicate-check';
 import { createClientIn } from '../client-creation';
 import {
@@ -125,13 +135,15 @@ export class RunClientImport {
     if (sheet.isErr()) return this.fail(job, 'unreadable_file', runner);
     if (sheet.value.rowCount > MAX_IMPORT_ROWS) return this.fail(job, 'too_many_rows', runner);
 
+    // El mapeador de estados de Tokko (#272), el mismo para toda la corrida.
+    const tokkoStates = await this.deps.uow.run((tx) => tx.opportunitySettings.getTokkoStates());
     let index = 0;
     for await (const row of sheet.value.rows()) {
       const rowIndex = index;
       index += 1;
       if (job.wasProcessed(rowIndex)) continue;
       await this.deps.uow.run(async (tx) => {
-        const outcome = await this.importRow(tx, runner, job, row);
+        const outcome = await this.importRow(tx, runner, job, row, tokkoStates);
         job.recordRow(outcome, this.deps.clock.now());
         await tx.imports.save(job, actor.id);
       });
@@ -158,6 +170,7 @@ export class RunClientImport {
     runner: Actor,
     job: ClientImport,
     row: SpreadsheetRow,
+    tokkoStates: readonly TokkoStateMapping[],
   ): Promise<ImportRowOutcome> {
     const problem = (code: ImportProblemCode, field: ImportField | undefined, clientId?: string) =>
       tx.imports.addProblem(
@@ -177,7 +190,7 @@ export class RunClientImport {
       return 'failed';
     }
     const { externalId, agentName, tagNames } = extras.value;
-    const opportunity = readImportOpportunity(row.cells, job.mapping);
+    const opportunity = readImportOpportunity(row.cells, job.mapping, tokkoStates);
     if (opportunity.isErr()) {
       await problem(opportunity.error.code, opportunity.error.field);
       return 'failed';
@@ -311,7 +324,12 @@ export class RunClientImport {
     if (entry) await tx.audit.record(entry);
   }
 
-  /** La oportunidad de Tokko del contacto recién creado, en su estado y con sus fechas. */
+  /**
+   * La oportunidad de Tokko del contacto recién creado, en su estado y con sus fechas. Una abierta
+   * va al estado del mapeador (#272); una cerrada, al de la calificación de su motivo. Si ese
+   * estado se retiró, va a su reemplazo: una cerrada que cae en un estado abierto se reabre, con
+   * el motivo de Tokko en la nota.
+   */
   private async importOpportunity(
     tx: ClientsTransaction,
     runner: Actor,
@@ -319,14 +337,21 @@ export class RunClientImport {
     data: ImportedOpportunity,
     tagNames: readonly string[],
   ): Promise<void> {
+    const stages = await tx.stages.findAll();
+    const stage = data.state.closed
+      ? resolveStageFor(stages, closingStatusFor(data.closeReason?.target.rating ?? 'negative'))
+      : mappedStage(stages, data.state.stageId);
+    if (!stage) throw new Error('No active opportunity stage for the imported opportunity');
+    const closed = !isOpenStatus(stage.category);
     const reason =
-      data.closeReason && (await this.closeReason(tx, runner, data.closeReason.target));
-    const category = data.state.closed
-      ? closingStatusFor(data.closeReason?.target.rating ?? 'negative')
-      : data.state.category;
-    // Cada categoría conserva un estado activo (regla de OpportunityStage).
-    const stage = firstActiveStageOf(await tx.stages.findAll(), category);
-    if (!stage) throw new Error(`No active opportunity stage for ${category}`);
+      closed && data.closeReason
+        ? await this.closeReason(tx, runner, data.closeReason.target)
+        : undefined;
+    const reopenedNote =
+      !closed && data.state.closed && data.closeReason
+        ? `Cerrada en Tokko: ${data.closeReason.target.name}`
+        : undefined;
+    const note = [reopenedNote, data.closeReason?.note].filter(Boolean).join('. ') || undefined;
 
     const now = this.deps.clock.now();
     const createdAt = data.createdDate === undefined ? now : startOfDay(data.createdDate);
@@ -340,9 +365,10 @@ export class RunClientImport {
       closeReason: reason?.ref(),
       agent: { agentId: ownerId, branchId: ownerBranchId },
       statusChangeId: nextId<'OpportunityStatusChange'>(this.deps.ids),
-      note: data.closeReason?.note,
+      note,
       createdAt,
       statusChangedAt: data.updatedDate === undefined ? createdAt : startOfDay(data.updatedDate),
+      importedAt: now,
     });
     // El estado sale de la calificación del motivo: no puede quedar inconsistente.
     if (imported.isErr())
@@ -414,4 +440,18 @@ export class RunClientImport {
     await this.deps.storage.delete(job.storageKey);
     return ok({ status: job.status });
   }
+}
+
+/**
+ * El estado del mapeador para una abierta de Tokko: si se desactivó, su reemplazo (si se retiró)
+ * o, si no, el primero de "Pendiente contactar".
+ */
+function mappedStage(
+  stages: readonly OpportunityStage[],
+  stageId: OpportunityStageId,
+): OpportunityStage | undefined {
+  const stage = stages.find((s) => s.id === stageId);
+  if (stage?.isActive) return stage;
+  const replacement = stages.find((s) => s.id === stage?.replacedById && s.isActive);
+  return replacement ?? firstActiveStageOf(stages, 'new');
 }

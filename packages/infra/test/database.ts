@@ -16,6 +16,8 @@ export const SEEDED_STAGES = {
   won: '01920000-0000-7000-8000-000000000105',
   lost: '01920000-0000-7000-8000-000000000106',
   referred_to_partner: '01920000-0000-7000-8000-000000000107',
+  /** De la migración `0071` (#272). */
+  interested: '01920000-0000-7000-8000-000000000108',
 } as const;
 
 async function seedOpportunityStages(db: Database) {
@@ -31,6 +33,13 @@ async function seedOpportunityStages(db: Database) {
   await db.execute(
     sql`update core.opportunity_settings set stage_on_create_id = ${SEEDED_STAGES.new}`,
   );
+  // El mapeador de Tokko de la migración `0071` (#272).
+  const tokkoStates = JSON.stringify([
+    { name: 'Pendiente contactar', stageId: SEEDED_STAGES.new },
+    { name: 'Tomar acción', stageId: SEEDED_STAGES.contacted },
+    { name: 'Cerrado', stageId: null },
+  ]);
+  await db.execute(sql`update core.opportunity_settings set tokko_states = ${tokkoStates}::jsonb`);
 }
 
 /** Abre la base de tests y la vacía antes de cada test. */

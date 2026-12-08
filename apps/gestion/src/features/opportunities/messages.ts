@@ -17,7 +17,9 @@ import type {
   ReactivateOpportunityStageError,
   ReorderCloseReasonsError,
   ReorderOpportunityStagesError,
+  RetireOpportunityStageError,
   UpdateCloseReasonError,
+  UpdateOpportunityTokkoStatesError,
   UpdateOpportunitySettingsError,
   UpdateOpportunityStageError,
 } from '@norde/core/clients';
@@ -59,6 +61,35 @@ export const DEACTIVATE_STAGE_ERROR_MESSAGES = {
     `Es el único estado activo de "${OPPORTUNITY_STATUS_LABELS[category]}": creá o activá otro antes de desactivarlo.`,
   StageUsedByRule: 'Una regla automática usa este estado. Cambiá la regla antes de desactivarlo.',
 } satisfies ErrorMessages<DeactivateOpportunityStageError>;
+
+export const RETIRE_STAGE_ERROR_MESSAGES = {
+  Forbidden: FORBIDDEN,
+  InvalidInput: 'Elegí a qué estado pasan sus oportunidades.',
+  StageNotFound: STAGE_NOT_FOUND,
+  LastActiveStage: ({ category }) =>
+    `Es el único estado activo de "${OPPORTUNITY_STATUS_LABELS[category]}": no se puede retirar.`,
+  StageUsedByRule: 'Una regla automática usa este estado. Cambiá la regla antes de retirarlo.',
+  InvalidReplacementStage: 'Elegí otro estado, activo y abierto, para sus oportunidades.',
+  TooManyOpportunities: (error) =>
+    `Tiene ${error.total.toLocaleString('es-AR')} oportunidades: se pasan hasta ${error.max.toLocaleString('es-AR')} a la vez.`,
+} satisfies ErrorMessages<RetireOpportunityStageError>;
+
+export const UPDATE_TOKKO_STATES_ERROR_MESSAGES = {
+  Forbidden: FORBIDDEN,
+  InvalidInput: INVALID,
+  InvalidTokkoStates: ({ reason }) => {
+    switch (reason) {
+      case 'too_many':
+        return 'Podés tener hasta 30 estados de Tokko.';
+      case 'empty_name':
+        return 'Escribí cada estado como lo exporta Tokko.';
+      case 'duplicate_name':
+        return 'Hay un estado de Tokko repetido.';
+      case 'invalid_stage':
+        return 'Cada estado de Tokko va a un estado activo y abierto de Norde, o queda cerrado.';
+    }
+  },
+} satisfies ErrorMessages<UpdateOpportunityTokkoStatesError>;
 
 export const REACTIVATE_STAGE_ERROR_MESSAGES = {
   Forbidden: FORBIDDEN,
@@ -167,10 +198,11 @@ export const BULK_UPDATE_ERROR_MESSAGES = {
   InvalidInput: 'Revisá la acción elegida y probá de nuevo.',
   StageNotFound: STAGE_NOT_FOUND,
   StageInactive: 'Ese estado está desactivado. Elegí otro.',
-  CloseRequiresReason: 'Para pasarlas a ganada o perdida, cerralas con un motivo.',
+  CloseRequiresReason: 'Para pasarlas a un estado de cierre, cerralas con un motivo.',
   CloseReasonNotFound: REASON_NOT_FOUND,
   CloseReasonInactive: 'Ese motivo está desactivado. Elegí otro.',
   AgentNotFound: 'El agente elegido no existe o no está activo.',
+  InvalidRemapStage: 'Elegí un estado activo y abierto.',
   TooManyOpportunities: (error) =>
     `Son ${error.total.toLocaleString('es-AR')} oportunidades: se cambian hasta ${error.max.toLocaleString('es-AR')} a la vez. Filtrá un poco más.`,
 } satisfies ErrorMessages<BulkUpdateOpportunitiesError>;

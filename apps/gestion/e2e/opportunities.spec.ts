@@ -14,7 +14,7 @@ import { storageStateFor } from './support/users';
 
 test.use({ storageState: storageStateFor('admin') });
 
-/** Una oportunidad nueva, en "Nuevo", a cargo del administrador que asignó la consulta. */
+/** Una oportunidad nueva, en "Pendiente contactar", a cargo del administrador que asignó la consulta. */
 async function newOpportunity(page: Page): Promise<WebInquiry> {
   const inquiry = await sendWebInquiry(page.request);
   await assignInquiryToNewContact(page, inquiry);
@@ -78,7 +78,9 @@ test.describe('webhook de consultas de la web', () => {
 });
 
 test.describe('pipeline', () => {
-  test('asignar una consulta crea el contacto y la oportunidad en "Nuevo"', async ({ page }) => {
+  test('asignar una consulta crea el contacto y la oportunidad en "Pendiente contactar"', async ({
+    page,
+  }) => {
     const inquiry = await newOpportunity(page);
 
     await page.goto(`/oportunidades?q=${encodeURIComponent(inquiry.name)}`);
@@ -90,16 +92,16 @@ test.describe('pipeline', () => {
     await expect(page).toHaveURL(/\/contactos\/[0-9a-f-]{36}\?tab=oportunidades/);
     await expect(page.getByRole('heading', { level: 1, name: inquiry.name })).toBeVisible();
     await expect(page.getByRole('table', { name: 'Oportunidades del contacto' })).toContainText(
-      'Nuevo',
+      'Pendiente contactar',
     );
   });
 
-  test('se ve en el tablero, en la columna "Nuevo"', async ({ page }) => {
+  test('se ve en el tablero, en la columna "Pendiente contactar"', async ({ page }) => {
     const inquiry = await newOpportunity(page);
 
     await page.goto(`/oportunidades?vista=tablero&q=${encodeURIComponent(inquiry.name)}`);
 
-    const column = page.getByRole('region', { name: /^Nuevo: / });
+    const column = page.getByRole('region', { name: /^Pendiente contactar: / });
     await expect(
       column.getByRole('article', { name: `Oportunidad de ${inquiry.name}` }),
     ).toBeVisible();

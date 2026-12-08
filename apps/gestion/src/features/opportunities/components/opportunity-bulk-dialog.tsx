@@ -41,7 +41,8 @@ import {
 import { ColorDot } from './catalog-pieces';
 import type { OpportunityCatalogView } from './opportunity-actions';
 
-type Kind = OpportunityBulkActionInput['kind'];
+/** Pasar las de un estado retirado (`remap`) es del mapeador de estados, no de esta acción. */
+type Kind = Exclude<OpportunityBulkActionInput['kind'], 'remap'>;
 
 const KINDS: readonly Kind[] = ['change_stage', 'close', 'reassign'];
 

@@ -58,8 +58,18 @@ export type OpportunityImported = DomainEvent<
   OpportunityPayload & { readonly status: OpportunityStatus }
 >;
 
+/**
+ * Pasó el plazo de su estado sin que el asesor la moviera (#272): se le avisa en la campana. Se
+ * marca una vez por estado (y por asignación).
+ */
+export type OpportunityOverdue = DomainEvent<
+  'clients.opportunity_overdue',
+  OpportunityPayload & { readonly agentId: string; readonly stageId: string }
+>;
+
 export type OpportunityEvent =
   | OpportunityCreated
+  | OpportunityOverdue
   | OpportunityImported
   | OpportunityRequestAdded
   | OpportunityStatusChanged

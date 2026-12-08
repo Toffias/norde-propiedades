@@ -24,6 +24,7 @@ import type { QuickReply, QuickReplyId } from './quick-reply';
 import type { SavedSearch, SavedSearchId } from './saved-search';
 import type { SearchSubscription } from './search-subscription';
 import type { SharedListing, SharedListingId } from './shared-listing';
+import type { TokkoStateMapping } from './tokko-opportunity';
 
 /** Tope de coincidencias que devuelve una búsqueda de duplicados. */
 export const MAX_DUPLICATE_CANDIDATES = 10;
@@ -137,10 +138,13 @@ export interface OpportunityCloseReasonRepository {
   save(reason: OpportunityCloseReason, actorId: string): Promise<void>;
 }
 
-/** Las reglas automáticas de estado (fila única). */
+/** Las reglas automáticas de estado y el mapeador de estados de Tokko (fila única). */
 export interface OpportunitySettingsRepository {
   get(): Promise<OpportunityRules>;
   save(rules: OpportunityRules, actorId: string, now: Date): Promise<void>;
+  /** Como mucho `MAX_TOKKO_STATES`, en el orden en que se cargaron. */
+  getTokkoStates(): Promise<TokkoStateMapping[]>;
+  saveTokkoStates(states: readonly TokkoStateMapping[], actorId: string, now: Date): Promise<void>;
 }
 
 export interface ClientTagGroupRepository {

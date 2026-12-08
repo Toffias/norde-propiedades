@@ -60,6 +60,7 @@ import {
   opportunityTarget,
   PropertyLink,
   type OpportunityDialog,
+  OverdueBadge,
 } from './opportunity-row-pieces';
 import {
   contactHref,
@@ -174,8 +175,12 @@ function CardBody({
         <p className="line-clamp-2 text-xs text-muted-foreground italic">“{row.lastNote}”</p>
       )}
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
-        <span title={`En este estado desde el ${formatDateTime(row.statusChangedAt)}`}>
+        <span
+          className="flex items-center gap-1.5"
+          title={`En este estado desde el ${formatDateTime(row.statusChangedAt)}`}
+        >
           {daysLabel(row.daysInStage)} en el estado
+          <OverdueBadge row={row} />
         </span>
         <span title={`Actualizada el ${formatDateTime(row.updatedAt)}`}>
           Act. {formatDate(row.updatedAt)}
@@ -506,7 +511,13 @@ function BoardBody({
 
     // Se mueve en pantalla y se confirma en el servidor; si lo rechaza, vuelve a su lugar.
     const before = columns;
-    const moved = { ...row, stageId: stage.id, status: stage.category, daysInStage: 0 };
+    const moved = {
+      ...row,
+      stageId: stage.id,
+      status: stage.category,
+      daysInStage: 0,
+      overdue: false,
+    };
     setColumns((cols) => {
       const source = cols[from];
       const target = cols[stage.id];

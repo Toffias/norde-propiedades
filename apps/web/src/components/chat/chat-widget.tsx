@@ -2,6 +2,7 @@
 
 import {
   ExternalLink,
+  Lightbulb,
   Maximize2,
   Minimize2,
   MoonStar,
@@ -40,7 +41,25 @@ import { ChatText } from './chat-text';
 
 const WELCOME =
   '¡Hola! Soy el asistente virtual de Norde. Contame qué estás buscando: si querés comprar o alquilar, qué tipo de propiedad y en qué zona.';
-const SUGGESTIONS = ['Quiero comprar', 'Quiero alquilar', 'Quiero tasar mi propiedad'];
+/**
+ * Mensajes de ejemplo para el primer mensaje: cada uno cuenta todo junto (operación, tipo, zona y
+ * presupuesto), porque cada respuesta del agente tiene un costo (#265). Al tocarlos se cargan en el
+ * campo para completarlos, no se envían.
+ */
+const EXAMPLES: readonly { readonly label: string; readonly text: string }[] = [
+  {
+    label: 'Quiero comprar',
+    text: 'Quiero comprar un departamento de 2 ambientes en Liniers, hasta USD 110.000.',
+  },
+  {
+    label: 'Quiero alquilar',
+    text: 'Busco alquilar una casa de 3 ambientes en Ramos Mejía, hasta $ 850.000 por mes.',
+  },
+  {
+    label: 'Quiero tasar',
+    text: 'Quiero tasar mi PH de 3 ambientes en Mataderos para venderlo.',
+  },
+];
 const FAILED = 'No pudimos enviar tu mensaje. Revisá tu conexión y probá de nuevo.';
 /** Desde acá se muestra cuánto falta para el máximo de caracteres. */
 const COUNTER_FROM = Math.floor(CHAT_MAX_CHARS * 0.8);
@@ -312,6 +331,17 @@ export function ChatWidget({
     saveDraft(text);
   };
 
+  /** El ejemplo queda en el campo, con el cursor al final, para cambiar zona y presupuesto. */
+  const pickExample = (text: string) => {
+    changeDraft(text);
+    const input = inputRef.current;
+    if (!input) return;
+    input.focus({ preventScroll: true });
+    requestAnimationFrame(() => {
+      input.setSelectionRange(text.length, text.length);
+    });
+  };
+
   const restart = async () => {
     setEntries([]);
     changeDraft('');
@@ -336,13 +366,11 @@ export function ChatWidget({
   };
 
   const last = entries.at(-1);
-  const quickReplies = inactive
-    ? []
-    : entries.length === 0
-      ? SUGGESTIONS
-      : last?.role === 'assistant' && !last.error
-        ? last.buttons.map((button) => button.title)
-        : [];
+  const firstMessage = !inactive && entries.length === 0;
+  const quickReplies =
+    !inactive && last?.role === 'assistant' && !last.error
+      ? last.buttons.map((button) => button.title)
+      : [];
 
   return (
     <>
@@ -434,6 +462,7 @@ export function ChatWidget({
               <div className="bg-muted max-w-[85%] rounded-2xl rounded-bl-md px-3.5 py-2.5">
                 {WELCOME}
               </div>
+              {firstMessage && <FirstMessageTips onPick={pickExample} />}
               <div className={inactive ? 'space-y-3 opacity-55' : 'contents'}>
                 {entries.map((entry) =>
                   entry.role === 'visitor' ? (
@@ -589,6 +618,39 @@ export function ChatWidget({
       </div>
       {phase === 'closed' && <ChatLauncherOrbit className={ORBIT} />}
     </>
+  );
+}
+
+/**
+ * Antes del primer mensaje: un consejo discreto para contar todo en un solo mensaje y ejemplos que
+ * se cargan en el campo para completarlos.
+ */
+function FirstMessageTips({ onPick }: { readonly onPick: (text: string) => void }) {
+  return (
+    <div className="space-y-2.5 pt-1">
+      <p className="text-muted-foreground flex items-start gap-1.5 px-1 text-xs leading-snug">
+        <Lightbulb aria-hidden className="text-primary/70 mt-px size-3.5 shrink-0" />
+        <span>
+          Para una respuesta más completa, contame todo en un solo mensaje: qué buscás, si es para
+          comprar o alquilar, la zona y tu presupuesto.
+        </span>
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {EXAMPLES.map((example) => (
+          <button
+            key={example.label}
+            type="button"
+            onClick={() => {
+              onPick(example.text);
+            }}
+            title={`Usar como ejemplo: «${example.text}»`}
+            className={CHIP}
+          >
+            {example.label}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 

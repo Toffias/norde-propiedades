@@ -10,6 +10,7 @@ import {
   InMemoryPublishedDevelopmentQuery,
 } from '../../testing';
 
+import { GetFeaturedDevelopment } from './get-featured-development';
 import { GetPublishedDevelopment } from './get-published-development';
 import { ListPublishedDevelopmentLocations } from './list-published-development-locations';
 import { SearchProperties } from './search-properties';
@@ -245,5 +246,38 @@ describe('SearchProperties by development', () => {
 
     expect(page.items.map((p) => p.title)).toEqual(['Unidad 1A']);
     expect(properties.criteria[0]).toMatchObject({ developmentId });
+  });
+});
+
+describe('GetFeaturedDevelopment', () => {
+  const FEATURED = '01900000-0000-7000-8000-0000000000f1';
+
+  it('returns the featured development with its public detail', async () => {
+    const developments = new InMemoryPublishedDevelopmentQuery([
+      aPublishedDevelopmentRecord({ id: FEATURED, name: 'Torre Gurruchaga' }),
+    ]);
+    developments.featuredId = FEATURED;
+
+    const detail = unwrap(await new GetFeaturedDevelopment({ developments }).execute({}, web));
+
+    expect(detail).toMatchObject({ id: FEATURED, name: 'Torre Gurruchaga' });
+  });
+
+  it('says there is none when nothing is featured or it is no longer listed', async () => {
+    const developments = new InMemoryPublishedDevelopmentQuery([
+      aPublishedDevelopmentRecord({ id: FEATURED, status: 'loading' }),
+    ]);
+    const query = new GetFeaturedDevelopment({ developments });
+
+    expect(unwrapErr(await query.execute({}, web))).toEqual({ type: 'NoFeaturedDevelopment' });
+    developments.featuredId = FEATURED;
+    expect(unwrapErr(await query.execute({}, web))).toEqual({ type: 'NoFeaturedDevelopment' });
+  });
+
+  it('requires reading properties', async () => {
+    const developments = new InMemoryPublishedDevelopmentQuery();
+    expect(
+      unwrapErr(await new GetFeaturedDevelopment({ developments }).execute({}, nobody)),
+    ).toEqual({ type: 'Forbidden' });
   });
 });

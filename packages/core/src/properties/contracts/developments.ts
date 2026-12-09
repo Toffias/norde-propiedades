@@ -130,6 +130,13 @@ export const ChangeDevelopmentStatusInputSchema = z.object({
 });
 export type ChangeDevelopmentStatusInput = z.input<typeof ChangeDevelopmentStatusInputSchema>;
 
+/** Destacarlo en la web (saca al destacado anterior) o sacarlo de destacado. */
+export const SetDevelopmentFeaturedInputSchema = z.object({
+  ...DevelopmentId,
+  featured: z.boolean(),
+});
+export type SetDevelopmentFeaturedInput = z.input<typeof SetDevelopmentFeaturedInputSchema>;
+
 export const UpdateDevelopmentFeaturesInputSchema = z.object({
   ...DevelopmentId,
   featureIds: z.array(z.uuid()).max(MAX_DEVELOPMENT_FEATURES),
@@ -320,6 +327,8 @@ export interface DevelopmentDetail {
   readonly name: string;
   readonly developmentType: DevelopmentType | undefined;
   readonly status: DevelopmentStatusValue;
+  /** Destacado en la web: la ventana de bienvenida de la primera visita lo muestra. */
+  readonly featured: boolean;
   readonly constructionStatus: ConstructionStatusValue | undefined;
   readonly deliveryDate: string | undefined;
   readonly privateAddress: string;

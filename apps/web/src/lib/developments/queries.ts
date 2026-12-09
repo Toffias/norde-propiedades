@@ -14,8 +14,10 @@ import { toDevelopmentSearchInput, type DevelopmentFilters } from './listing-fil
 import {
   toDevelopmentCard,
   toDevelopmentDetail,
+  toFeaturedDevelopment,
   type DevelopmentCard,
   type DevelopmentDetailView,
+  type FeaturedDevelopmentView,
 } from './view';
 
 // Lecturas de emprendimientos para las páginas, con caché (ADR 0011 y 0023). Devuelven vistas ya
@@ -78,6 +80,22 @@ export const findDevelopment = unstable_cache(
     }
   },
   ['developments:detail'],
+  CACHE_OPTIONS,
+);
+
+/** El destacado de la ventana de bienvenida, o `null` si no hay ninguno que se ofrezca. */
+export const featuredDevelopment = unstable_cache(
+  async (): Promise<FeaturedDevelopmentView | null> => {
+    const result = await getContainer().developments.featured();
+    if (result.isOk()) return toFeaturedDevelopment(result.value);
+    switch (result.error.type) {
+      case 'NoFeaturedDevelopment':
+        return null;
+      case 'Forbidden':
+        throw new Error('The web actor cannot read developments');
+    }
+  },
+  ['developments:featured'],
   CACHE_OPTIONS,
 );
 

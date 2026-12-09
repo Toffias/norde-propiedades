@@ -108,6 +108,16 @@ export class DrizzleDevelopmentRepository implements DevelopmentRepository {
     return row ? this.restore(row) : undefined;
   }
 
+  /** Por `developments_featured_uq`: hay a lo sumo uno. */
+  async findFeatured(): Promise<Development | undefined> {
+    const [row] = await this.db
+      .select()
+      .from(developments)
+      .where(eq(developments.featured, true))
+      .limit(1);
+    return row ? this.restore(row) : undefined;
+  }
+
   /** Bloqueado hasta el final de la transacción: para tomar un turno de la derivación. */
   async findForUpdate(id: DevelopmentId): Promise<Development | undefined> {
     const [row] = await this.db
@@ -205,6 +215,7 @@ export class DrizzleDevelopmentRepository implements DevelopmentRepository {
       branchId: optional(row.branchId),
       chances: chanceRows.map((chance) => ({ userId: chance.userId, weight: chance.weight })),
       inquiryRouteCursor: row.inquiryRouteCursor,
+      featured: row.featured,
       deletedAt: optional(row.deletedAt),
       deletedBy: optional(row.deletedBy),
       createdAt: row.createdAt,
@@ -214,7 +225,7 @@ export class DrizzleDevelopmentRepository implements DevelopmentRepository {
 
   /**
    * El alta inserta la fila completa; después, el upsert actualiza todo lo que modela el aggregate.
-   * Lo que todavía no maneja (publicar en web, destacado) no se pisa.
+   * Lo que todavía no maneja (publicar en web) no se pisa.
    */
   async save(development: Development, actorId: string): Promise<void> {
     const s = development.toSnapshot();
@@ -242,6 +253,7 @@ export class DrizzleDevelopmentRepository implements DevelopmentRepository {
       producerUserId: s.producerUserId ?? null,
       branchId: s.branchId ?? null,
       inquiryRouteCursor: s.inquiryRouteCursor,
+      featured: s.featured,
       deletedAt: s.deletedAt ?? null,
       deletedBy: s.deletedBy ?? null,
       updatedAt: s.updatedAt,

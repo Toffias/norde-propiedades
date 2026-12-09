@@ -182,6 +182,14 @@ El sitio público de Norde Propiedades:
 
 Al abrir la web, aparece un **modal con un emprendimiento o una unidad a la venta** que Norde quiera publicitar.
 
+> **Implementado: emprendimiento destacado** (módulo 3, §4.4). `GetFeaturedDevelopment` (con caché, tags de emprendimientos y propiedades) y `FeaturedDevelopmentModal` en el layout:
+>
+> - Aparece una vez por sesión (`sessionStorage`, por emprendimiento: si cambia el destacado, se vuelve a ver), medio segundo después de la pantalla de carga. No sale en la ficha del propio emprendimiento ni en un envío (`/e/…`).
+> - **Desktop y tablet** (desde 768 px): ventana con un collage de hasta 5 fotos apiladas e inclinadas que rotan solas (y con un click), sobre el fondo del tema; a la derecha, nombre, ubicación, tipo, entrega, unidades, el comienzo de la descripción, el "desde", "Consultar por WhatsApp" y "Ver emprendimiento". La X aparece a los **2 segundos**, con un anillo que se completa; hasta entonces el click afuera no cierra. **Esc cierra siempre** (accesibilidad).
+> - **Mobile**: banner chico abajo (fotos, nombre, precio y WhatsApp), que deja libre el botón flotante. Sin interstitial.
+> - Con `prefers-reduced-motion`, sin animaciones ni rotación.
+> - Pendiente: promociones de unidades o propiedades, vigencia, imagen propia y métricas (GTM).
+
 **Se configura en el Sistema de Gestión** (ver módulo 3, sección 4.4), porque lo que se promociona es una propiedad o un emprendimiento de ahí:
 
 - Qué promocionar: un emprendimiento, una unidad o una propiedad.

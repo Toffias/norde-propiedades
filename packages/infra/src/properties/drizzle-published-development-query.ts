@@ -3,6 +3,7 @@ import {
   CURRENCIES,
   DEVELOPMENT_KINDS,
   DEVELOPMENT_STATUSES,
+  type DevelopmentStatus,
   FEATURE_KINDS,
   type LocationLevel,
   type PropertyStatus,
@@ -157,6 +158,18 @@ export class DrizzlePublishedDevelopmentQuery implements PublishedDevelopmentQue
 
   findBySlug(slug: string, unitStatuses: readonly PropertyStatus[]) {
     return this.findOne(eq(developments.slug, slug), unitStatuses);
+  }
+
+  /** Por `developments_featured_uq`: hay a lo sumo uno. */
+  findFeatured(statuses: readonly DevelopmentStatus[], unitStatuses: readonly PropertyStatus[]) {
+    return this.findOne(
+      and(
+        eq(developments.featured, true),
+        inArray(developments.status, [...statuses]),
+        isNull(developments.deletedAt),
+      ) ?? sql`false`,
+      unitStatuses,
+    );
   }
 
   /** `mediaId` ya validado como UUID por el caso de uso. */

@@ -20,6 +20,8 @@ import {
   LandmarkIcon,
   Loader2Icon,
   MoreHorizontalIcon,
+  StarIcon,
+  StarOffIcon,
   TagsIcon,
   Trash2Icon,
 } from 'lucide-react';
@@ -38,6 +40,7 @@ import {
   changeDevelopmentTagsAction,
   deleteDevelopmentAction,
   restoreDevelopmentAction,
+  setDevelopmentFeaturedAction,
 } from '../actions';
 import {
   CONSTRUCTION_STATUS_LABELS,
@@ -52,6 +55,8 @@ export interface DevelopmentDetailPermissions {
   readonly delete: boolean;
   /** Sumar unidades: crear propiedades y editar el emprendimiento. */
   readonly addUnits: boolean;
+  /** Destacarlo en la web: pide editar todos los emprendimientos (saca al destacado anterior). */
+  readonly feature: boolean;
   readonly history: boolean;
 }
 
@@ -75,6 +80,8 @@ export function DevelopmentDetailHeader({
   const [tagging, setTagging] = useState(false);
   const status = DEVELOPMENT_STATUS_DISPLAY[detail.status];
   const inTrash = detail.deletedAt !== undefined;
+  // Solo se destaca uno que se comercializa; uno ya destacado siempre se puede quitar.
+  const canFeature = permissions.feature && (detail.featured || detail.status === 'marketing');
   const place = detail.locationPath
     .map((level) => level.name)
     .slice(1)
@@ -115,6 +122,7 @@ export function DevelopmentDetailHeader({
               </StatusPill>
             )}
             {inTrash && <StatusPill tone="red">En la papelera</StatusPill>}
+            {detail.featured && <StatusPill tone="amber">Destacado en la web</StatusPill>}
           </div>
           <h1 className="mt-1 text-lg font-extrabold break-words !text-white" title={detail.name}>
             {detail.name}
@@ -197,7 +205,7 @@ export function DevelopmentDetailHeader({
                 Restaurar
               </Button>
             )}
-            {!inTrash && (permissions.edit || permissions.delete) && (
+            {!inTrash && (permissions.edit || permissions.delete || canFeature) && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
@@ -221,7 +229,51 @@ export function DevelopmentDetailHeader({
                       Gestionar etiquetas
                     </DropdownMenuItem>
                   )}
-                  {permissions.edit && permissions.delete && <DropdownMenuSeparator />}
+                  {canFeature && (
+                    <DropdownMenuItem
+                      onSelect={() => {
+                        setConfirm(
+                          detail.featured
+                            ? {
+                                copy: {
+                                  title: 'Quitar de destacado',
+                                  description: `${detail.name} deja de aparecer en la ventana de bienvenida de la web.`,
+                                  confirm: 'Quitar',
+                                  done: 'Ya no está destacado en la web',
+                                },
+                                run: () =>
+                                  setDevelopmentFeaturedAction({
+                                    developmentId: detail.id,
+                                    featured: false,
+                                  }),
+                              }
+                            : {
+                                copy: {
+                                  title: 'Destacar en la web',
+                                  description: `${detail.name} va a aparecer en una ventana de bienvenida la primera vez que alguien entra a la web en cada visita. Hay uno solo: si había otro destacado, deja de estarlo.`,
+                                  confirm: 'Destacar',
+                                  done: 'Destacado en la web',
+                                },
+                                run: () =>
+                                  setDevelopmentFeaturedAction({
+                                    developmentId: detail.id,
+                                    featured: true,
+                                  }),
+                              },
+                        );
+                      }}
+                    >
+                      {detail.featured ? (
+                        <StarOffIcon className="h-4 w-4" />
+                      ) : (
+                        <StarIcon className="h-4 w-4" />
+                      )}
+                      {detail.featured ? 'Quitar de destacado' : 'Destacar en la web'}
+                    </DropdownMenuItem>
+                  )}
+                  {(permissions.edit || canFeature) && permissions.delete && (
+                    <DropdownMenuSeparator />
+                  )}
                   {permissions.delete && (
                     <DropdownMenuItem
                       variant="destructive"

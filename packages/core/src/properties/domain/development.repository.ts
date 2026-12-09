@@ -7,6 +7,8 @@ export interface DevelopmentRepository {
   findById(id: DevelopmentId): Promise<Development | undefined>;
   /** Por su código de referencia, también los de la papelera. */
   findByCode(code: string): Promise<Development | undefined>;
+  /** El destacado en la web, si hay uno (a lo sumo uno: índice único). */
+  findFeatured(): Promise<Development | undefined>;
   /** Cuántas unidades activas (fuera de la papelera) tiene. */
   countActiveUnits(id: DevelopmentId): Promise<number>;
   /** Cuántas de esas unidades están disponibles (estado `available`). */

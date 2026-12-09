@@ -83,6 +83,10 @@ export {
   type GetPublishedDevelopmentError,
 } from './application/queries/get-published-development';
 export {
+  GetFeaturedDevelopment,
+  type GetFeaturedDevelopmentError,
+} from './application/queries/get-featured-development';
+export {
   ListPublishedDevelopmentLocations,
   type ListPublishedDevelopmentLocationsError,
 } from './application/queries/list-published-development-locations';
@@ -759,6 +763,7 @@ export {
   type DevelopmentInTrashError,
   type DevelopmentKind,
   type DevelopmentNotDeletedError,
+  type DevelopmentNotMarketingError,
   type DevelopmentSnapshot,
   type DevelopmentStatus,
   type DevelopmentUnitTemplate,
@@ -798,6 +803,10 @@ export {
   ChangeDevelopmentStatus,
   type ChangeDevelopmentStatusError,
 } from './application/commands/change-development-status';
+export {
+  SetDevelopmentFeatured,
+  type SetDevelopmentFeaturedError,
+} from './application/commands/set-development-featured';
 export {
   UpdateDevelopmentFeatures,
   type UpdateDevelopmentFeaturesError,

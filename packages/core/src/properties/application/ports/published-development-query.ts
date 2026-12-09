@@ -90,6 +90,14 @@ export interface PublishedDevelopmentQuery {
     slug: string,
     unitStatuses: readonly PropertyStatus[],
   ): Promise<PublishedDevelopmentRecord | undefined>;
+  /**
+   * El destacado en la web, si hay uno y está en un estado público (`statuses`) fuera de la
+   * papelera: lo muestra la ventana de bienvenida.
+   */
+  findFeatured(
+    statuses: readonly DevelopmentStatus[],
+    unitStatuses: readonly PropertyStatus[],
+  ): Promise<PublishedDevelopmentRecord | undefined>;
   /** El emprendimiento dueño de una foto o un plano de su galería (la ruta pública de fotos). */
   findByMediaId(
     mediaId: string,

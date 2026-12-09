@@ -78,6 +78,21 @@ async function load(id: DevelopmentId): Promise<Development> {
   return development;
 }
 
+describe('DrizzleDevelopmentRepository featured', () => {
+  it('saves and finds the featured development', async () => {
+    const development = await aDevelopment('EMP0901');
+    await aDevelopment('EMP0902');
+    expect(await repository.findFeatured()).toBeUndefined();
+
+    unwrap(development.changeStatus('marketing', LATER));
+    unwrap(development.setFeatured(true, LATER));
+    await repository.save(development, PRODUCER);
+
+    expect((await repository.findFeatured())?.id).toBe(development.id);
+    expect((await load(development.id)).featured).toBe(true);
+  });
+});
+
 describe('DrizzleDevelopmentRepository chances', () => {
   it('keeps the agents in their order and replaces them when they change', async () => {
     const development = await aDevelopment('EMP0101');

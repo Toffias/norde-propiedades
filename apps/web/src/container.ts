@@ -24,6 +24,7 @@ import {
   GetPublicPhoto,
   GetPublicPropertyMap,
   GetPublicSearchFacets,
+  GetFeaturedDevelopment,
   GetPublishedDevelopment,
   SearchProperties,
   SearchPublicLocations,
@@ -117,6 +118,8 @@ export interface DevelopmentsUseCases {
   locations(
     input: Parameters<ListPublishedDevelopmentLocations['execute']>[0],
   ): ReturnType<ListPublishedDevelopmentLocations['execute']>;
+  /** El destacado de la ventana de bienvenida. */
+  featured(): ReturnType<GetFeaturedDevelopment['execute']>;
 }
 
 /** La página de un envío de propiedades, ya con el actor de la web. */
@@ -217,6 +220,7 @@ function createContainer(): Container {
   const searchDevelopments = new SearchPublishedDevelopments({ developments });
   const developmentDetail = new GetPublishedDevelopment({ developments });
   const developmentLocations = new ListPublishedDevelopmentLocations({ developments });
+  const featuredDevelopment = new GetFeaturedDevelopment({ developments });
   const sharedListings = createSharedListings(database);
   return {
     database,
@@ -234,6 +238,7 @@ function createContainer(): Container {
       search: (input) => searchDevelopments.execute(input, WEB_ACTOR),
       detail: (input) => developmentDetail.execute(input, WEB_ACTOR),
       locations: (input) => developmentLocations.execute(input, WEB_ACTOR),
+      featured: () => featuredDevelopment.execute({}, WEB_ACTOR),
     },
     sharedListings,
     inquiries:

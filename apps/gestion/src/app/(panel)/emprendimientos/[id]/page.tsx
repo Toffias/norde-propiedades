@@ -1,4 +1,4 @@
-import { canActOn, OWNERSHIP_RULES, type SessionActor } from '@norde/core/identity';
+import { accessScope, canActOn, OWNERSHIP_RULES, type SessionActor } from '@norde/core/identity';
 import { canSeePortals } from '@norde/core/portals';
 import {
   ListAttachmentsQuerySchema,
@@ -71,6 +71,10 @@ function permissionsFor(
     edit,
     delete: actor.can('developments:delete'),
     addUnits: edit && actor.can('properties:create'),
+    // Destacar saca al destacado anterior, que puede ser de otro: pide editar todos.
+    feature:
+      detail.deletedAt === undefined &&
+      accessScope(actor, OWNERSHIP_RULES.developmentsUpdate) === 'all',
     history: canActOn(actor, OWNERSHIP_RULES.auditRead, ownership),
   };
 }

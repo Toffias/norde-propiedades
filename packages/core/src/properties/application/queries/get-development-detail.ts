@@ -74,6 +74,7 @@ export class GetDevelopmentDetail {
       name: s.name,
       developmentType: s.kind,
       status: s.status,
+      featured: s.featured,
       constructionStatus: s.constructionStatus,
       deliveryDate: s.deliveryDate,
       privateAddress: s.privateAddress,

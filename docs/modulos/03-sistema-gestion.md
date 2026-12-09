@@ -764,6 +764,8 @@ Igual que en clientes: con filtros, con permiso y registrado en la auditoría.
 
 ### 4.4 Promociones (modal de la web)
 
+> **Implementado: emprendimiento destacado.** En la ficha de un emprendimiento que se comercializa, "Más acciones" → **Destacar en la web** (y **Quitar de destacado**). Hay uno solo: destacar uno saca al anterior, en la misma transacción (`SetDevelopmentFeatured`, índice único `developments_featured_uq`, migración 0076). Pide `developments:update-all`, porque toca al destacado de otro. Deja de estar destacado si vuelve a "cargando información" o va a la papelera. Las dos acciones quedan en el historial (`development.featured` / `development.unfeatured`) y revalidan la web. La ficha lo muestra con la etiqueta "Destacado en la web". Lo de abajo (promociones con vigencia, imagen propia, unidades y métricas) sigue pendiente.
+
 - Alimenta las "Sugerencias al ingresar" del módulo 2: el modal que ve el visitante al abrir la web.
 - **Alta, baja y modificación de promociones**:
   - Qué se promociona: emprendimiento, unidad o propiedad.

@@ -92,6 +92,7 @@ export const developments = coreSchema.table(
     acceptsSwap: boolean('accepts_swap').notNull().default(false),
     immediateDeed: boolean('immediate_deed').notNull().default(false),
     publishedOnWeb: boolean('published_on_web').notNull().default(false),
+    /** Destacado en la web (ventana de bienvenida): uno solo, `developments_featured_uq`. */
     featured: boolean('featured').notNull().default(false),
     /** Usuario del módulo identity: solo el ID, sin foreign key entre módulos. */
     producerUserId: uuid('producer_user_id'),
@@ -128,6 +129,10 @@ export const developments = coreSchema.table(
       .on(t.status, t.createdAt.desc(), t.id)
       .where(notDeleted),
     index('developments_public_delivery_idx').on(t.status, t.deliveryDate, t.id).where(notDeleted),
+    // Web: el destacado de la ventana de bienvenida. Único: no puede haber dos a la vez.
+    uniqueIndex('developments_featured_uq')
+      .on(t.featured)
+      .where(sql`featured`),
     index('developments_deleted_idx')
       .on(t.deletedAt)
       .where(sql`deleted_at is not null`),

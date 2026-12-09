@@ -133,6 +133,7 @@ import {
   EMPTY_DEVELOPMENT_DEAL,
   type DevelopmentId,
   type DevelopmentSnapshot,
+  type DevelopmentStatus,
 } from '../domain/development';
 import {
   DevelopmentUnitImport,
@@ -549,6 +550,8 @@ export class InMemoryPublishedDevelopmentQuery implements PublishedDevelopmentQu
   readonly locationCriteria: PublishedDevelopmentLocationCriteria[] = [];
   /** Lo que devuelve `locations`, ya ordenado (el agrupado lo resuelve SQL). */
   locationRecords: PublishedDevelopmentLocationRecord[] = [];
+  /** El ID del destacado en la web (el registro no lo trae: lo resuelve SQL). */
+  featuredId: string | undefined;
 
   constructor(readonly records: PublishedDevelopmentRecord[] = []) {}
 
@@ -585,6 +588,14 @@ export class InMemoryPublishedDevelopmentQuery implements PublishedDevelopmentQu
 
   findByMediaId(mediaId: string) {
     return Promise.resolve(this.records.find((r) => r.media.some((m) => m.id === mediaId)));
+  }
+
+  findFeatured(statuses: readonly DevelopmentStatus[]) {
+    return Promise.resolve(
+      this.records.find(
+        (r) => r.id === this.featuredId && r.deletedAt === null && statuses.includes(r.status),
+      ),
+    );
   }
 }
 
@@ -1864,6 +1875,7 @@ export function developmentSnapshot(
     branchId: BRANCH_ID,
     chances: [],
     inquiryRouteCursor: 0n,
+    featured: false,
     deletedAt: undefined,
     deletedBy: undefined,
     createdAt: new Date('2026-09-01T12:00:00Z'),
@@ -1905,6 +1917,11 @@ export class InMemoryDevelopmentRepository implements DevelopmentRepository {
 
   findByCode(code: string) {
     const row = [...this.rows.values()].find((development) => development.code === code);
+    return Promise.resolve(row ? Development.restore(row) : undefined);
+  }
+
+  findFeatured() {
+    const row = [...this.rows.values()].find((development) => development.featured);
     return Promise.resolve(row ? Development.restore(row) : undefined);
   }
 

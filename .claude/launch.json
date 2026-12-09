@@ -28,6 +28,22 @@
         "3002"
       ],
       "port": 3002
+    },
+    {
+      "name": "gestion-orientation",
+      "runtimeExecutable": "C:/Program Files/Git/usr/bin/env.exe",
+      "runtimeArgs": [
+        "BETTER_AUTH_URL=http://localhost:3003",
+        "pnpm",
+        "--dir",
+        "C:/norde-wt-orientation/apps/gestion",
+        "exec",
+        "next",
+        "dev",
+        "--port",
+        "3003"
+      ],
+      "port": 3003
     }
   ]
 }

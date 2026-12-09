@@ -94,6 +94,11 @@ export interface DevelopmentSnapshot {
   readonly chances: readonly WeightedAgent[];
   /** Cuántas consultas derivó con estas chances: la próxima es la número `cursor` (`pickWeighted`). */
   readonly inquiryRouteCursor: bigint;
+  /**
+   * Destacado en la web: se muestra en la ventana de bienvenida de la primera visita. Hay uno solo
+   * a la vez (lo garantiza el caso de uso y un índice único) y solo mientras se comercializa.
+   */
+  readonly featured: boolean;
   readonly deletedAt: Date | undefined;
   readonly deletedBy: string | undefined;
   readonly createdAt: Date;
@@ -138,6 +143,11 @@ export interface InvalidDevelopmentStatusTransitionError {
 export interface DevelopmentHasUnitsError {
   readonly type: 'DevelopmentHasUnits';
   readonly units: number;
+}
+
+/** Solo se destaca en la web un emprendimiento que se comercializa: si no, no se publica. */
+export interface DevelopmentNotMarketingError {
+  readonly type: 'DevelopmentNotMarketing';
 }
 
 export interface InvalidDevelopmentChancesError {
@@ -233,6 +243,7 @@ export class Development extends AggregateRoot<DevelopmentId, DevelopmentEvent> 
         branchId: input.branchId,
         chances: [],
         inquiryRouteCursor: 0n,
+        featured: false,
         deletedAt: undefined,
         deletedBy: undefined,
         createdAt: input.now,
@@ -288,6 +299,10 @@ export class Development extends AggregateRoot<DevelopmentId, DevelopmentEvent> 
     return this.#state.tagIds;
   }
 
+  get featured(): boolean {
+    return this.#state.featured;
+  }
+
   get isDeleted(): boolean {
     return this.#state.deletedAt !== undefined;
   }
@@ -329,7 +344,14 @@ export class Development extends AggregateRoot<DevelopmentId, DevelopmentEvent> 
   ): Result<void, DevelopmentAlreadyDeletedError | DevelopmentHasUnitsError> {
     if (this.isDeleted) return err({ type: 'DevelopmentAlreadyDeleted' });
     if (activeUnits > 0) return err({ type: 'DevelopmentHasUnits', units: activeUnits });
-    this.#state = { ...this.#state, deletedAt: now, deletedBy: by, updatedAt: now };
+    // En la papelera deja de publicarse: tampoco queda destacado.
+    this.#state = {
+      ...this.#state,
+      deletedAt: now,
+      deletedBy: by,
+      featured: false,
+      updatedAt: now,
+    };
     this.record({
       type: 'properties.development_deleted',
       aggregateId: this.id,
@@ -382,7 +404,9 @@ export class Development extends AggregateRoot<DevelopmentId, DevelopmentEvent> 
     if (!TRANSITIONS[from].includes(to)) {
       return err({ type: 'InvalidDevelopmentStatusTransition', from, to });
     }
-    this.#state = { ...this.#state, status: to, updatedAt: now };
+    // Si vuelve a cargar información deja de publicarse: tampoco queda destacado.
+    const featured = to === 'marketing' && this.#state.featured;
+    this.#state = { ...this.#state, status: to, featured, updatedAt: now };
     this.record({
       type: 'properties.development_status_changed',
       aggregateId: this.id,
@@ -493,6 +517,23 @@ export class Development extends AggregateRoot<DevelopmentId, DevelopmentEvent> 
       s.deal.immediateDeed === next.deal.immediateDeed;
     if (unchanged) return ok(false);
     this.#state = { ...s, ...next, updatedAt: now };
+    return ok(true);
+  }
+
+  /**
+   * Lo destaca en la web o lo saca de destacado. Destacar exige que se comercialice; sacarlo, no.
+   * Que haya uno solo lo resuelve el caso de uso (saca al anterior). Devuelve `false` si ya estaba así.
+   */
+  setFeatured(
+    featured: boolean,
+    now: Date,
+  ): Result<boolean, DevelopmentInTrashError | DevelopmentNotMarketingError> {
+    if (this.isDeleted) return err({ type: 'DevelopmentInTrash' });
+    if (this.#state.featured === featured) return ok(false);
+    if (featured && this.#state.status !== 'marketing') {
+      return err({ type: 'DevelopmentNotMarketing' });
+    }
+    this.#state = { ...this.#state, featured, updatedAt: now };
     return ok(true);
   }
 

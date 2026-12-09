@@ -359,6 +359,21 @@ describe('DrizzlePublishedDevelopmentQuery', () => {
     expect(await query.findByMediaId(unitPhoto, LISTED)).toBeUndefined();
   });
 
+  it('finds the featured development only while it is public, and allows only one', async () => {
+    expect(await query.findFeatured(['marketing'], LISTED)).toBeUndefined();
+    const featured = await insertDevelopment({ featured: true });
+    await insertDevelopment();
+
+    expect((await query.findFeatured(['marketing'], LISTED))?.id).toBe(featured.id);
+    await expect(insertDevelopment({ featured: true })).rejects.toThrow();
+
+    await db
+      .update(developments)
+      .set({ status: 'loading' })
+      .where(eq(developments.id, featured.id));
+    expect(await query.findFeatured(['marketing'], LISTED)).toBeUndefined();
+  });
+
   it('pages with indexes for every filter and sort', async () => {
     const rows = Array.from({ length: 300 }, (_, n) => ({
       id: nextId('8006'),

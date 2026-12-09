@@ -513,3 +513,75 @@ html[data-splash='done'] .site-splash {
     transition: transform 450ms ease;
   }
 }
+
+/*
+ * Ventana del emprendimiento destacado (`FeaturedDevelopmentModal`). Las fotos del collage se
+ * ubican con `transform` (en línea); la entrada anima `translate` y `opacity`, que no lo pisan.
+ */
+.featured-dev-ring {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 0;
+}
+
+@keyframes featured-dev-ring {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes featured-dev-card-in {
+  from {
+    opacity: 0;
+    translate: 0 48px;
+  }
+}
+
+@keyframes featured-dev-rise {
+  from {
+    opacity: 0;
+    translate: 0 16px;
+  }
+}
+
+@keyframes featured-dev-float {
+  50% {
+    translate: 24px 18px;
+  }
+}
+
+@keyframes featured-dev-pulse {
+  0%,
+  70%,
+  100% {
+    box-shadow: 0 10px 25px -8px color-mix(in oklab, var(--color-whatsapp) 60%, transparent);
+  }
+  35% {
+    box-shadow: 0 0 0 8px color-mix(in oklab, var(--color-whatsapp) 18%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .featured-dev-ring {
+    animation: featured-dev-ring var(--featured-lock) linear both;
+  }
+
+  .featured-dev-card {
+    animation: featured-dev-card-in 800ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--featured-delay) both;
+  }
+
+  .featured-dev-badge,
+  .featured-dev-banner {
+    animation: featured-dev-rise 600ms cubic-bezier(0.2, 0.7, 0.2, 1) 500ms both;
+  }
+
+  .featured-dev-orb {
+    animation: featured-dev-float 9s ease-in-out infinite;
+  }
+
+  .featured-dev-cta {
+    animation: featured-dev-pulse 2.4s ease-in-out 1.5s infinite;
+  }
+}

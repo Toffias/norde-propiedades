@@ -51,6 +51,28 @@ export interface DevelopmentDetailView extends DevelopmentCard {
   readonly updatedAt: string;
 }
 
+/** Lo que muestra la ventana de bienvenida del emprendimiento destacado. */
+export interface FeaturedDevelopmentView {
+  readonly id: string;
+  readonly code: string;
+  readonly href: string;
+  readonly name: string;
+  readonly typeLabel: string | null;
+  readonly constructionLabel: string | null;
+  readonly deliveryLabel: string | null;
+  readonly priceFromLabel: string | null;
+  readonly unitsLabel: string;
+  readonly location: string;
+  /** El comienzo de la descripción, en texto plano. */
+  readonly summary: string;
+  /** Las primeras fotos de la galería, la portada primero. */
+  readonly photos: readonly ListingImage[];
+}
+
+/** Fotos del collage de la ventana: con más no se ve la diferencia y se bajan de más. */
+export const FEATURED_MAX_PHOTOS = 5;
+const FEATURED_SUMMARY_LENGTH = 220;
+
 const MONTHS = [
   'enero',
   'febrero',
@@ -154,5 +176,32 @@ export function toDevelopmentDetail(d: PublishedDevelopmentDetail): DevelopmentD
     videoUrls: d.videoUrls,
     tourUrls: d.tourUrls,
     updatedAt: d.updatedAt.toISOString(),
+  };
+}
+
+/** Corta un texto en la última palabra entera antes de `max` caracteres, con "…". */
+export function summarize(text: string, max: number): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max);
+  const lastSpace = cut.lastIndexOf(' ');
+  return `${(lastSpace > max / 2 ? cut.slice(0, lastSpace) : cut).replace(/[\s.,;:]+$/, '')}…`;
+}
+
+export function toFeaturedDevelopment(d: PublishedDevelopmentDetail): FeaturedDevelopmentView {
+  const detail = toDevelopmentDetail(d);
+  return {
+    id: detail.id,
+    code: detail.code,
+    href: detail.href,
+    name: detail.name,
+    typeLabel: detail.typeLabel,
+    constructionLabel: detail.constructionLabel,
+    deliveryLabel: detail.deliveryLabel,
+    priceFromLabel: detail.priceFromLabel,
+    unitsLabel: detail.unitsLabel,
+    location: detail.location,
+    summary: summarize(detail.description, FEATURED_SUMMARY_LENGTH),
+    photos: detail.photos.slice(0, FEATURED_MAX_PHOTOS),
   };
 }

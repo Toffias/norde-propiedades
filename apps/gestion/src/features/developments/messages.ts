@@ -15,6 +15,7 @@ import type {
   ListDevelopmentUnitImportsError,
   PreviewDevelopmentUnitImportError,
   RestoreDevelopmentError,
+  SetDevelopmentFeaturedError,
   StartDevelopmentUnitImportError,
   UpdateDevelopmentChancesError,
   UpdateDevelopmentDetailsError,
@@ -48,6 +49,8 @@ export const DEVELOPMENT_ERROR_MESSAGES = {
       ? 'Tiene 1 unidad activa: borrala antes de borrar el emprendimiento.'
       : `Tiene ${String(error.units)} unidades activas: borralas antes de borrar el emprendimiento.`,
   InvalidDevelopmentStatusTransition: 'No se puede pasar a ese estado.',
+  DevelopmentNotMarketing:
+    'Solo se puede destacar un emprendimiento que se está comercializando: cambiale el estado primero.',
   FeatureNotFound: 'Uno de los ítems ya no está en el catálogo. Recargá la página.',
   TagNotFound: 'Una de las etiquetas ya no existe. Recargá la página.',
   InvalidDevelopmentChances: (error) =>
@@ -64,6 +67,7 @@ export const DEVELOPMENT_ERROR_MESSAGES = {
   | UpdateDevelopmentGeneralError
   | UpdateDevelopmentLocationError
   | UpdateDevelopmentDetailsError
+  | SetDevelopmentFeaturedError
   | ChangeDevelopmentStatusError
   | UpdateDevelopmentFeaturesError
   | UpdateDevelopmentChancesError

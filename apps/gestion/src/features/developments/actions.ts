@@ -4,6 +4,7 @@ import { FavoritesInputSchema } from '@norde/core/identity/contracts';
 import {
   ChangeDevelopmentStatusInputSchema,
   ChangeDevelopmentTagsInputSchema,
+  SetDevelopmentFeaturedInputSchema,
   CreateDevelopmentInputSchema,
   CreateDevelopmentUnitInputSchema,
   DevelopmentIdInputSchema,
@@ -15,6 +16,7 @@ import {
   UpdateDevelopmentLocationInputSchema,
   type ChangeDevelopmentStatusInput,
   type ChangeDevelopmentTagsInput,
+  type SetDevelopmentFeaturedInput,
   type CreateDevelopmentInput,
   type CreateDevelopmentUnitInput,
   type DevelopmentDetail,
@@ -139,6 +141,17 @@ export async function changeDevelopmentStatusAction(
   const parsed = ChangeDevelopmentStatusInputSchema.safeParse(input);
   if (!parsed.success) return actionFailed(INVALID);
   const result = await developments().changeDevelopmentStatus.execute(parsed.data, actor);
+  return done(result, DEVELOPMENT_ERROR_MESSAGES, parsed.data.developmentId);
+}
+
+/** Destacarlo en la web (saca al anterior) o sacarlo de destacado. */
+export async function setDevelopmentFeaturedAction(
+  input: SetDevelopmentFeaturedInput,
+): Promise<ActionResult> {
+  const { actor } = await requireSession();
+  const parsed = SetDevelopmentFeaturedInputSchema.safeParse(input);
+  if (!parsed.success) return actionFailed(INVALID);
+  const result = await developments().setDevelopmentFeatured.execute(parsed.data, actor);
   return done(result, DEVELOPMENT_ERROR_MESSAGES, parsed.data.developmentId);
 }
 

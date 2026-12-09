@@ -110,6 +110,36 @@ describe('Development.create', () => {
   });
 });
 
+describe('Development featured on the web', () => {
+  it('is featured only while marketing, and reports no change', () => {
+    const loading = Development.restore(developmentSnapshot());
+    expect(unwrapErr(loading.setFeatured(true, LATER))).toEqual({
+      type: 'DevelopmentNotMarketing',
+    });
+    expect(unwrap(loading.setFeatured(false, LATER))).toBe(false);
+
+    const development = Development.restore(developmentSnapshot({ status: 'marketing' }));
+    expect(unwrap(development.setFeatured(true, LATER))).toBe(true);
+    expect(development.featured).toBe(true);
+    expect(unwrap(development.setFeatured(true, LATER))).toBe(false);
+    expect(development.toSnapshot().updatedAt).toEqual(LATER);
+    expect(unwrap(development.setFeatured(false, LATER))).toBe(true);
+    expect(development.featured).toBe(false);
+  });
+
+  it('stops being featured when it goes back to loading or to the trash', () => {
+    const featured = { status: 'marketing', featured: true } as const;
+    const back = Development.restore(developmentSnapshot(featured));
+    unwrap(back.changeStatus('loading', LATER));
+    expect(back.featured).toBe(false);
+
+    const deleted = Development.restore(developmentSnapshot(featured));
+    unwrap(deleted.delete('someone', 0, LATER));
+    expect(deleted.featured).toBe(false);
+    expect(unwrapErr(deleted.setFeatured(true, LATER))).toEqual({ type: 'DevelopmentInTrash' });
+  });
+});
+
 describe('Development status', () => {
   it('moves between loading and marketing, and reports no change', () => {
     const development = Development.restore(developmentSnapshot());

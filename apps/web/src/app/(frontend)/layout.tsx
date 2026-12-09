@@ -2,9 +2,10 @@ import './globals.css';
 
 import { ThemeProvider } from '@norde/ui/components/theme-provider';
 import type { Metadata, Viewport } from 'next';
-import { ViewTransition, type ReactNode } from 'react';
+import { Suspense, ViewTransition, type ReactNode } from 'react';
 
 import { isChatEnabled, SiteChat } from '../../components/chat/site-chat';
+import { FeaturedDevelopment } from '../../components/developments/featured-development';
 import { SiteFooter } from '../../components/layout/site-footer';
 import { SiteHeader } from '../../components/layout/site-header';
 import { SiteSplash } from '../../components/layout/site-splash';
@@ -65,6 +66,10 @@ export default function FrontendLayout({ children }: { readonly children: ReactN
           <SiteFooter />
           {/* Con el chat de IA, su burbuja reemplaza al botón de WhatsApp: un solo botón flotante. */}
           {isChatEnabled() ? <SiteChat /> : <WhatsAppFloat />}
+          {/* El emprendimiento destacado en el panel: ventana de bienvenida, una vez por sesión. */}
+          <Suspense fallback={null}>
+            <FeaturedDevelopment />
+          </Suspense>
         </ThemeProvider>
       </body>
     </html>

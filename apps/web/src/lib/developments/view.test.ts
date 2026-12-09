@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { aDevelopmentDetail } from '../properties/test-fixtures';
-import { formatDeliveryDate, toDevelopmentCard, toDevelopmentDetail } from './view';
+import {
+  FEATURED_MAX_PHOTOS,
+  formatDeliveryDate,
+  summarize,
+  toDevelopmentCard,
+  toDevelopmentDetail,
+  toFeaturedDevelopment,
+} from './view';
 
 describe('formatDeliveryDate', () => {
   it('shows the month and the year, without time zones', () => {
@@ -71,5 +78,34 @@ describe('toDevelopmentDetail', () => {
     expect(detail.lowPrice).toEqual({ amount: 95_000, currency: 'USD' });
     expect(detail.photos[0]?.alt).toBe('Torre Gurruchaga, Palermo, CABA, foto 1');
     expect(detail.updatedAt).toBe('2026-10-01T12:00:00.000Z');
+  });
+});
+
+describe('summarize', () => {
+  it('keeps a short text and cuts a long one at a whole word', () => {
+    expect(summarize('  Torre  con   pileta. ', 50)).toBe('Torre con pileta.');
+    expect(summarize('Departamentos de dos y tres ambientes con balcón', 30)).toBe(
+      'Departamentos de dos y tres…',
+    );
+  });
+});
+
+describe('toFeaturedDevelopment', () => {
+  it('keeps the labels, a plain summary and the first photos', () => {
+    const base = aDevelopmentDetail();
+    const photo = base.photos[0];
+    if (!photo) throw new Error('The fixture has no photos');
+    const photos = Array.from({ length: 8 }, (_, i) => ({ ...photo, id: `m${String(i)}` }));
+    const featured = toFeaturedDevelopment(
+      aDevelopmentDetail({ description: '<p>Torre <strong>nueva</strong></p>', photos }),
+    );
+
+    expect(featured).toMatchObject({
+      href: '/emprendimientos/torre-gurruchaga-emp0001',
+      priceFromLabel: 'Desde USD 95.000',
+      location: 'Palermo, CABA',
+      summary: 'Torre nueva',
+    });
+    expect(featured.photos).toHaveLength(FEATURED_MAX_PHOTOS);
   });
 });

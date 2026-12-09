@@ -72,7 +72,7 @@ function operationOf(item: Item): ListingOperation | undefined {
 }
 
 /**
- * La clave con la que Tokko cargó la propiedad: el campo del vendedor o el SKU. Una unidad viene
+ * La clave con la que Tokko cargó la propiedad (`sellerReference`). Una unidad viene
  * con el código del emprendimiento adelante (`NBU70377 AP7794303`): queda el de la unidad.
  */
 function referenceOf(item: Item): string | undefined {

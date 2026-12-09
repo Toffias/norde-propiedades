@@ -295,8 +295,9 @@ export function listingPictures(source: ListingSource) {
 }
 
 /**
- * La clave interna con que otro sistema (Tokko) cargó el aviso: el campo del vendedor o, si no
- * está, el atributo `SELLER_SKU`. Tal cual viene, recortada; vacía, `undefined`.
+ * La clave interna con que otro sistema (Tokko) cargó el aviso: el atributo `PROPERTY_CODE`, que
+ * Tokko (y Norde) llena con el código de la propiedad; si no está, el campo del vendedor o el
+ * atributo `SELLER_SKU`. Tal cual viene, recortada; vacía, `undefined`.
  */
 export function sellerReference(item: {
   readonly seller_custom_field?: string | null | undefined;
@@ -305,7 +306,8 @@ export function sellerReference(item: {
     | null
     | undefined;
 }): string | undefined {
-  const sku = item.attributes?.find((a) => a.id === 'SELLER_SKU')?.value_name;
-  const raw = (item.seller_custom_field ?? sku ?? '').trim();
-  return raw === '' ? undefined : raw;
+  const attribute = (id: string) => item.attributes?.find((a) => a.id === id)?.value_name;
+  return [attribute('PROPERTY_CODE'), item.seller_custom_field, attribute('SELLER_SKU')]
+    .map((value) => value?.trim())
+    .find((value): value is string => value !== undefined && value !== '');
 }

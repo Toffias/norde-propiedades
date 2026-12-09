@@ -524,6 +524,13 @@ Las **consultas** son los mensajes que llegan de los portales y del formulario d
 - Se audita como `inquiry.assigned` (estado, contacto, oportunidad, agente y sucursal) con el ID del contacto, además de la auditoría del contacto y de la oportunidad. Emite `clients.inquiry_assigned`.
 - **Supresión de datos**: al suprimir un contacto se borran también las consultas sin asignar que tienen alguno de sus teléfonos o emails. Las asignadas a él caen con el contacto.
 
+**Asignación conjunta** (`BulkAssignInquiries`, casillas de las pendientes):
+
+- Quien puede asignar marca pendientes de la página (una por una o "Seleccionar las pendientes de la página") y las asigna juntas con "Asignar N consultas". Como mucho una página (100). Al cambiar de página o de filtro, la selección se olvida.
+- **Contacto**: cada una va al que comparte su teléfono o su email, el mismo que propone "Asignar" de a una (primero por teléfono, y uno activo antes que uno en la papelera); si no coincide ninguno, se crea uno nuevo. Para elegir otro contacto, se asigna de a una.
+- **Agente y tipo**: se eligen una vez y valen para todas, con las mismas reglas que la asignación individual. Sin elegir tipo, cada una lleva el que se propone por su propiedad.
+- Cada consulta se asigna en su propia transacción, con su auditoría (`inquiry.assigned`) y sus eventos. Las que no se pueden (ya asignadas, borradas o que ya no están) se saltean y se informan, sin deshacer las demás.
+
 **Reglas de asignación automática** (`/consultas/reglas`, con "Administrar consultas"):
 
 > **En pausa (#48).** Se prenden con `INQUIRY_RULES_ENABLED=true` en `apps/gestion`: muestra la pantalla y su link, y `RouteInquiry` usa las reglas. Apagadas, `/consultas/reglas` responde 404 y una consulta queda pendiente hasta que se asigna a mano, salvo que su emprendimiento derive por chances (§4.1, Emprendimientos; también oculta).

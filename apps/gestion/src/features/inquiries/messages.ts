@@ -1,5 +1,6 @@
 import type {
   AssignInquiryError,
+  BulkAssignInquiriesError,
   CreateInquiryRuleError,
   DeleteInquiryRuleError,
   GetInquiryRuleError,
@@ -55,6 +56,12 @@ export const ASSIGN_INQUIRY_ERROR_MESSAGES = {
   DuplicateClient: 'Ya hay un contacto con este teléfono o email: asignale la consulta a él.',
   AgentNotFound: 'El agente elegido no existe o no está activo.',
 } satisfies ErrorMessages<AssignInquiryError>;
+
+export const BULK_ASSIGN_INQUIRIES_ERROR_MESSAGES = {
+  Forbidden: ASSIGN_INQUIRY_ERROR_MESSAGES.Forbidden,
+  InvalidInput: INVALID,
+  AgentNotFound: ASSIGN_INQUIRY_ERROR_MESSAGES.AgentNotFound,
+} satisfies ErrorMessages<BulkAssignInquiriesError>;
 
 // ---------- Reglas de asignación ----------
 

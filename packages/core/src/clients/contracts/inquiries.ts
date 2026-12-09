@@ -1,6 +1,10 @@
 import { z } from 'zod';
 
-import { multiValueSchema, pageQuerySchema } from '../../shared/contracts/pagination';
+import {
+  MAX_PAGE_SIZE,
+  multiValueSchema,
+  pageQuerySchema,
+} from '../../shared/contracts/pagination';
 
 import type { ClientListingSummary } from './clients-activity';
 import type { ClientUserRef } from './clients-panel';
@@ -187,6 +191,47 @@ export interface AssignInquiryOutput {
   readonly opportunityId: string;
   readonly clientCreated: boolean;
   readonly opportunityCreated: boolean;
+}
+
+/** Las marcadas de una página de la bandeja, como mucho. */
+export const MAX_BULK_ASSIGN_INQUIRIES = MAX_PAGE_SIZE;
+
+export const BulkAssignInquiriesInputSchema = z.object({
+  inquiryIds: z
+    .array(z.uuid())
+    .min(1, { error: 'Elegí al menos una consulta.' })
+    .max(MAX_BULK_ASSIGN_INQUIRIES, {
+      error: `Podés asignar hasta ${String(MAX_BULK_ASSIGN_INQUIRIES)} consultas juntas.`,
+    }),
+  /** Como en `AssignInquiry`: sin elegir, el del contacto o, si es nuevo, quien asigna. */
+  agentId: z.uuid().optional(),
+  /** Sin elegir, el que se propone para cada una por su propiedad. */
+  type: z.enum(OPPORTUNITY_TYPE_VALUES).optional(),
+});
+export type BulkAssignInquiriesInput = z.input<typeof BulkAssignInquiriesInputSchema>;
+
+/** Por qué una consulta marcada no se asignó. */
+export const BULK_ASSIGN_SKIP_REASON_VALUES = [
+  'not_found',
+  'in_trash',
+  'already_assigned',
+] as const;
+export type BulkAssignSkipReasonValue = (typeof BULK_ASSIGN_SKIP_REASON_VALUES)[number];
+
+export const BULK_ASSIGN_SKIP_REASON_LABELS: Readonly<Record<BulkAssignSkipReasonValue, string>> = {
+  not_found: 'Ya no está',
+  in_trash: 'Está en Borradas',
+  already_assigned: 'Ya estaba asignada',
+};
+
+export interface BulkAssignInquiriesOutput {
+  readonly assigned: number;
+  /** De las asignadas, cuántas crearon un contacto nuevo. */
+  readonly clientsCreated: number;
+  readonly skipped: readonly {
+    readonly inquiryId: string;
+    readonly reason: BulkAssignSkipReasonValue;
+  }[];
 }
 
 /** Las coincidencias van por relevancia (teléfono primero, activos primero): no se ordenan. */

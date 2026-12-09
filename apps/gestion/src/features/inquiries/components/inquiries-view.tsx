@@ -10,6 +10,7 @@ import {
   type InquiryTabValue,
 } from '@norde/core/clients/contracts';
 import { Button } from '@norde/ui/components/button';
+import { Checkbox } from '@norde/ui/components/checkbox';
 import { DateRangePicker } from '@norde/ui/components/date-range-picker';
 import { Label } from '@norde/ui/components/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@norde/ui/components/popover';
@@ -32,11 +33,12 @@ import {
   Trash2Icon,
   UserCheckIcon,
   UserIcon,
+  UsersIcon,
   XIcon,
 } from 'lucide-react';
 import type { Route } from 'next';
 import Link from 'next/link';
-import { useId, useState, type ComponentType } from 'react';
+import { useId, useMemo, useState, type ComponentType } from 'react';
 
 import { MoreFiltersButton } from '../../shared/components/more-filters-button';
 import { channelOptions } from '../../shared/channel-options';
@@ -68,6 +70,7 @@ import {
 } from '../inquiry-format';
 
 import { AssignInquiryDialog } from './assign-inquiry-dialog';
+import { BulkAssignInquiriesDialog } from './bulk-assign-inquiries-dialog';
 
 /** Filtros de la bandeja tal como están en la URL (texto, sin parsear). */
 export interface InquiryFilterValues {
@@ -465,18 +468,38 @@ function InquiryCard({
   canManage,
   onAction,
   onAssign,
+  selected,
+  onSelectedChange,
 }: {
   readonly row: InquiryInboxRow;
   readonly now: Date;
   readonly canManage: boolean;
   readonly onAction: (action: PendingAction) => void;
   readonly onAssign: (row: InquiryInboxRow) => void;
+  /** Solo las pendientes se marcan, para asignarlas juntas. */
+  readonly selected: boolean;
+  readonly onSelectedChange: ((selected: boolean) => void) | undefined;
 }) {
   // El canal ya va al lado del nombre.
   const tags = row.tags.filter((tag) => tag.kind !== 'channel');
   return (
-    <li className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-start sm:gap-4">
+    <li
+      className={cn(
+        'flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-start sm:gap-4',
+        selected && 'bg-accent/50',
+      )}
+    >
       <div className="flex min-w-0 flex-1 gap-3 sm:gap-4">
+        {onSelectedChange !== undefined && (
+          <Checkbox
+            aria-label={`Seleccionar la consulta de ${senderName(row)}`}
+            checked={selected}
+            onCheckedChange={(checked) => {
+              onSelectedChange(checked === true);
+            }}
+            className="mt-1"
+          />
+        )}
         <InquiryThumb row={row} />
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <InquiryProperty row={row} />
@@ -605,6 +628,25 @@ function InboxBody({
   const { setParams, pending } = useListNavigation();
   const [action, setAction] = useState<PendingAction | undefined>();
   const [assigning, setAssigning] = useState<InquiryInboxRow | undefined>();
+  const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
+  const [bulkAssigning, setBulkAssigning] = useState(false);
+  // Se marcan las pendientes de la página: al cambiar de página o de filtro, se olvidan las demás.
+  const selectableIds = useMemo(
+    () =>
+      permissions.manage ? rows.filter((row) => row.status === 'pending').map((row) => row.id) : [],
+    [rows, permissions.manage],
+  );
+  const selectedIds = selectableIds.filter((rowId) => marked.has(rowId));
+  const allSelected = selectableIds.length > 0 && selectedIds.length === selectableIds.length;
+
+  function toggle(rowId: string, checked: boolean) {
+    setMarked((current) => {
+      const next = new Set(current);
+      if (checked) next.add(rowId);
+      else next.delete(rowId);
+      return next;
+    });
+  }
   const filtered =
     filters.channel.length > 0 ||
     [filters.branchId, filters.propertyId, filters.receivedFrom, filters.receivedTo].some(
@@ -627,22 +669,83 @@ function InboxBody({
             : EMPTY_MESSAGES[filters.tab]}
         </p>
       ) : (
-        <ul
-          data-tour="inquiries-list"
-          aria-label={`Consultas ${INQUIRY_TAB_LABELS[filters.tab].toLowerCase()}`}
-          className={cn('divide-y divide-border', pending && 'opacity-60')}
-        >
-          {rows.map((row) => (
-            <InquiryCard
-              key={row.id}
-              row={row}
-              now={now}
-              canManage={permissions.manage}
-              onAction={setAction}
-              onAssign={setAssigning}
-            />
-          ))}
-        </ul>
+        <>
+          {selectableIds.length > 0 && (
+            <div
+              role="status"
+              className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-muted/40 px-4 py-2 text-sm"
+            >
+              <label className="flex cursor-pointer items-center gap-3">
+                <Checkbox
+                  checked={allSelected ? true : selectedIds.length > 0 ? 'indeterminate' : false}
+                  onCheckedChange={(checked) => {
+                    setMarked(new Set(checked === true ? selectableIds : []));
+                  }}
+                />
+                <span className={cn(selectedIds.length > 0 && 'font-medium tabular-nums')}>
+                  {selectedIds.length === 0
+                    ? 'Seleccionar las pendientes de la página'
+                    : selectedIds.length === 1
+                      ? '1 seleccionada'
+                      : `${String(selectedIds.length)} seleccionadas`}
+                </span>
+              </label>
+              {selectedIds.length > 0 && (
+                <>
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    className="h-auto p-0 text-muted-foreground"
+                    onClick={() => {
+                      setMarked(new Set());
+                    }}
+                  >
+                    Limpiar selección
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="sm:ml-auto"
+                    onClick={() => {
+                      setBulkAssigning(true);
+                    }}
+                  >
+                    <UsersIcon className="h-4 w-4" />
+                    Asignar{' '}
+                    {selectedIds.length === 1
+                      ? '1 consulta'
+                      : `${String(selectedIds.length)} consultas`}
+                  </Button>
+                </>
+              )}
+            </div>
+          )}
+          <ul
+            data-tour="inquiries-list"
+            aria-label={`Consultas ${INQUIRY_TAB_LABELS[filters.tab].toLowerCase()}`}
+            className={cn('divide-y divide-border', pending && 'opacity-60')}
+          >
+            {rows.map((row) => (
+              <InquiryCard
+                key={row.id}
+                row={row}
+                now={now}
+                canManage={permissions.manage}
+                onAction={setAction}
+                onAssign={setAssigning}
+                selected={marked.has(row.id)}
+                onSelectedChange={
+                  selectableIds.includes(row.id)
+                    ? (checked) => {
+                        toggle(row.id, checked);
+                      }
+                    : undefined
+                }
+              />
+            ))}
+          </ul>
+        </>
       )}
       <TablePagination
         page={page}
@@ -662,6 +765,16 @@ function InboxBody({
           pickAgents={permissions.pickAgents}
           onOpenChange={(open) => {
             if (!open) setAssigning(undefined);
+          }}
+        />
+      )}
+      {bulkAssigning && (
+        <BulkAssignInquiriesDialog
+          inquiryIds={selectedIds}
+          pickAgents={permissions.pickAgents}
+          onOpenChange={setBulkAssigning}
+          onAssigned={() => {
+            setMarked(new Set());
           }}
         />
       )}

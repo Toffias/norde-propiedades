@@ -2,10 +2,13 @@
 
 import {
   AssignInquiryInputSchema,
+  BulkAssignInquiriesInputSchema,
   InquiryIdInputSchema,
   ListInquiryMatchesQuerySchema,
   type AssignInquiryInput,
   type AssignInquiryOutput,
+  type BulkAssignInquiriesInput,
+  type BulkAssignInquiriesOutput,
   type InquiryClientMatch,
   type InquiryIdInput,
   type ListInquiryMatchesQuery,
@@ -19,6 +22,7 @@ import { messageForError } from '../../lib/errors';
 import { requireSession } from '../../lib/session';
 import {
   ASSIGN_INQUIRY_ERROR_MESSAGES,
+  BULK_ASSIGN_INQUIRIES_ERROR_MESSAGES,
   DELETE_INQUIRY_ERROR_MESSAGES,
   INQUIRY_MATCHES_ERROR_MESSAGES,
   RESTORE_INQUIRY_ERROR_MESSAGES,
@@ -85,6 +89,27 @@ export async function assignInquiryAction(
   const result = await getContainer().inquiries.assignInquiry.execute(parsed.data, actor);
   if (result.isErr()) {
     return { ok: false, message: messageForError(result.error, ASSIGN_INQUIRY_ERROR_MESSAGES) };
+  }
+  revalidatePath('/', 'layout');
+  return { ok: true, value: result.value };
+}
+
+/** Asigna juntas las consultas marcadas: cada una a su contacto, o a uno nuevo. */
+export async function bulkAssignInquiriesAction(
+  input: BulkAssignInquiriesInput,
+): Promise<{ readonly ok: true; readonly value: BulkAssignInquiriesOutput } | Failure> {
+  const { actor } = await requireSession();
+  const parsed = BulkAssignInquiriesInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, message: BULK_ASSIGN_INQUIRIES_ERROR_MESSAGES.InvalidInput };
+  }
+
+  const result = await getContainer().inquiries.bulkAssignInquiries.execute(parsed.data, actor);
+  if (result.isErr()) {
+    return {
+      ok: false,
+      message: messageForError(result.error, BULK_ASSIGN_INQUIRIES_ERROR_MESSAGES),
+    };
   }
   revalidatePath('/', 'layout');
   return { ok: true, value: result.value };

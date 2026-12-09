@@ -158,6 +158,7 @@ import {
   CloseOpportunity,
   ReassignOpportunity,
   AssignInquiry,
+  BulkAssignInquiries,
   CountInquiriesBySource,
   CountInquiriesByTab,
   CountPendingInquiries,
@@ -1549,6 +1550,7 @@ function createInquiriesUseCases(
       agents,
     }),
     assignInquiry: new AssignInquiry({ uow, agents, ids, clock }),
+    bulkAssignInquiries: new BulkAssignInquiries({ uow, agents, ids, clock }),
     listInquiryRules: new ListInquiryRules({
       rules: new DrizzleInquiryRuleQuery(db),
       agents,

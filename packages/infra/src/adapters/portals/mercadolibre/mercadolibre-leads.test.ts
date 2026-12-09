@@ -231,8 +231,9 @@ describe('MercadoLibreLeads.recent', () => {
               buyer(4, [{ ...WHATSAPP_LEAD, id: 'none', item_id: 'MLA4' }]),
               buyer(5, [{ ...WHATSAPP_LEAD, id: 'gone', item_id: 'MLA5' }]),
               buyer(6, [{ ...WHATSAPP_LEAD, id: 'again', item_id: 'MLA2' }]),
+              buyer(7, [{ ...WHATSAPP_LEAD, id: 'tokko', item_id: 'MLA6' }]),
             ],
-            paging: { total: 6 },
+            paging: { total: 7 },
           }),
       ],
       {
@@ -249,6 +250,17 @@ describe('MercadoLibreLeads.recent', () => {
             },
             { code: 200, body: { id: 'MLA3', seller_custom_field: 'NBU70377 AP7794303' } },
             { code: 200, body: { id: 'MLA4', seller_custom_field: '', attributes: [] } },
+            {
+              code: 200,
+              body: {
+                id: 'MLA6',
+                seller_custom_field: null,
+                attributes: [
+                  { id: 'SELLER_SKU', value_name: 'OTHER' },
+                  { id: 'PROPERTY_CODE', value_name: 'NLA7741733' },
+                ],
+              },
+            },
             { code: 404, body: { message: 'not found' } },
           ]),
       },
@@ -263,10 +275,11 @@ describe('MercadoLibreLeads.recent', () => {
       ['none', 'MLA4', undefined],
       ['gone', 'MLA5', undefined],
       ['again', 'MLA2', 'NAP7794303'],
+      ['tokko', 'MLA6', 'NLA7741733'],
     ]);
     const items = requests.filter((r) => r.path === '/items');
     expect(items).toHaveLength(1);
-    expect(items[0]?.query.get('ids')).toBe('MLA1430828018,MLA2,MLA3,MLA4,MLA5');
+    expect(items[0]?.query.get('ids')).toBe('MLA1430828018,MLA2,MLA3,MLA4,MLA5,MLA6');
     expect(items[0]?.query.get('attributes')).toBe('id,seller_custom_field,attributes');
   });
 

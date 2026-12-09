@@ -31,7 +31,6 @@ import {
   BuildingIcon,
   ChevronDownIcon,
   ClipboardListIcon,
-  EyeIcon,
   FileDownIcon,
   FileTextIcon,
   FilesIcon,
@@ -334,13 +333,6 @@ export function PropertyDetailHeader({
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-
-            <Button asChild size="sm" variant="outline" className="text-foreground dark:bg-card">
-              <Link href={`/propiedades/${detail.id}/vista-previa` as Route}>
-                <EyeIcon className="h-4 w-4" />
-                Vista previa
-              </Link>
-            </Button>
 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

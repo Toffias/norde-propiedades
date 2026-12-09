@@ -622,6 +622,10 @@ export {
   type InquiryClientMismatchError,
 } from './application/commands/assign-inquiry';
 export {
+  BulkAssignInquiries,
+  type BulkAssignInquiriesError,
+} from './application/commands/bulk-assign-inquiries';
+export {
   ListInquiryMatches,
   type ListInquiryMatchesError,
 } from './application/queries/list-inquiry-matches';

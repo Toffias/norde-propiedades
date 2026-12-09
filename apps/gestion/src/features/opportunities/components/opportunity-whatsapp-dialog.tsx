@@ -90,15 +90,18 @@ export function OpportunityWhatsappDialog({
   const [quickReply, setQuickReply] = useState<ComboboxOption | null>(null);
   const [properties, setProperties] = useState<readonly ComboboxOption[]>([]);
   const [app, setApp] = useState<WhatsappAppValue>(rememberedApp);
-  const [stageId, setStageId] = useState(KEEP_STAGE);
-  const [error, setError] = useState<string | undefined>();
-  const [loadingReply, startLoadingReply] = useTransition();
-  const [pending, startTransition] = useTransition();
-
   // Los estados a los que puede pasar sin cerrarla (lo decidió el dominio), en el orden del pipeline.
   const nextStages = row.can.update
     ? stages.filter((stage) => stage.id !== row.stageId && row.can.moveTo.includes(stage.id))
     : [];
+  // Escribirle suele ser contactarlo: arranca en "Contactado" si puede pasar ahí.
+  const [stageId, setStageId] = useState(
+    () => nextStages.find((stage) => stage.category === 'contacted')?.id ?? KEEP_STAGE,
+  );
+  const [error, setError] = useState<string | undefined>();
+  const [loadingReply, startLoadingReply] = useTransition();
+  const [pending, startTransition] = useTransition();
+
   const full = properties.length >= MAX_WHATSAPP_PROPERTY_COUNT;
   const empty = message.trim() === '' && properties.length === 0;
 

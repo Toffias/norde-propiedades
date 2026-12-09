@@ -10,8 +10,9 @@ import { useId } from 'react';
 
 import { DateRange, SearchInput } from '../../clients/components/clients-toolbar';
 import { loadClientTagOptions } from '../../clients/tag-actions';
-import { loadBranchOptions, loadUserOptions } from '../../identity/actions';
+import { loadBranchOptions } from '../../identity/actions';
 import { EntityPicker } from '../../identity/components/entity-picker';
+import { UserFilter } from '../../identity/components/user-filter';
 import { channelOptions } from '../../shared/channel-options';
 import { FilterMultiSelect, options } from '../../shared/components/list-filters';
 import { MoreFiltersButton } from '../../shared/components/more-filters-button';
@@ -40,22 +41,19 @@ export interface OpportunityFilterPermissions {
   readonly pickBranches: boolean;
 }
 
-/** El orden, agente, sucursal, etiqueta y fechas: lo menos usado, en un popover. */
+/** El orden, sucursal, etiqueta y fechas: lo menos usado, en un popover. */
 function MoreFilters({
   filters,
   sort,
   permissions,
-  agentLabel,
 }: {
   readonly filters: OpportunityFilterValues;
   readonly sort: OpportunitySort;
   readonly permissions: OpportunityFilterPermissions;
-  readonly agentLabel: string | undefined;
 }) {
   const id = useId();
   const { setParams } = useListNavigation();
   const active = [
-    filters.agentId,
     filters.branchId,
     filters.tagId,
     filters.createdFrom,
@@ -74,29 +72,6 @@ function MoreFilters({
           <span className="text-xs font-medium">Ordenar por</span>
           <OpportunitySortSelect sort={sort} className="h-9 sm:w-full" />
         </div>
-        {permissions.pickAgents && (
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${id}-agent`} className="text-xs">
-              Agente de la oportunidad
-            </Label>
-            <EntityPicker
-              id={`${id}-agent`}
-              value={filters.agentId === '' ? undefined : filters.agentId}
-              initial={
-                filters.agentId === ''
-                  ? undefined
-                  : { value: filters.agentId, label: agentLabel ?? 'Agente elegido' }
-              }
-              onChange={(agentId) => {
-                setParams({ agentId });
-              }}
-              loadPage={loadUserOptions}
-              placeholder="Todos los agentes"
-              searchPlaceholder="Buscar agente"
-              clearLabel="Quitar el agente"
-            />
-          </div>
-        )}
         {permissions.pickBranches && (
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${id}-branch`} className="text-xs">
@@ -154,7 +129,7 @@ function MoreFilters({
   );
 }
 
-/** Búsqueda por contacto, categoría, canal de origen y más filtros (con el orden de todos los estados). */
+/** Búsqueda por contacto, categoría, canal de origen, agente y más filtros (con el orden de todos los estados). */
 export function OpportunityFilters({
   filters,
   sort,
@@ -192,12 +167,20 @@ export function OpportunityFilters({
         options={channelOptions(filters.originChannel)}
         className="w-full sm:w-[190px]"
       />
-      <MoreFilters
-        filters={filters}
-        sort={sort}
-        permissions={permissions}
-        agentLabel={agentLabel}
-      />
+      {permissions.pickAgents && (
+        <div className="order-last col-span-3 sm:order-none sm:contents">
+          <UserFilter
+            param="agentId"
+            value={filters.agentId}
+            selectedLabel={agentLabel ?? 'Agente elegido'}
+            label="Agente de la oportunidad"
+            placeholder="Todos los agentes"
+            searchPlaceholder="Buscar agente"
+            clearLabel="Quitar el agente"
+          />
+        </div>
+      )}
+      <MoreFilters filters={filters} sort={sort} permissions={permissions} />
     </div>
   );
 }

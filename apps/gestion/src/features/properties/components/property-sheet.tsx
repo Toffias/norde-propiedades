@@ -32,7 +32,17 @@ import {
 import type { LoadComboboxPage } from '@norde/ui/components/paged-combobox';
 import { SheetBody, SheetFooter } from '@norde/ui/components/sheet';
 import { toast } from '@norde/ui/components/sonner';
-import { Loader2Icon, MapPinCheckIcon, MapPinXIcon } from 'lucide-react';
+import {
+  HouseIcon,
+  Loader2Icon,
+  MapIcon,
+  MapPinCheckIcon,
+  MapPinIcon,
+  MapPinXIcon,
+  MegaphoneIcon,
+  UserIcon,
+  type LucideIcon,
+} from 'lucide-react';
 import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -82,10 +92,12 @@ const INITIAL_VALUES: PropertyValues = {
 };
 
 function Section({
+  icon: Icon,
   title,
   description,
   children,
 }: {
+  readonly icon: LucideIcon;
   readonly title: string;
   readonly description: string;
   readonly children: ReactNode;
@@ -93,7 +105,10 @@ function Section({
   return (
     <section className="flex flex-col gap-4 border-b border-border pb-5 last:border-b-0 last:pb-0">
       <div>
-        <h3 className="text-sm font-semibold">{title}</h3>
+        <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
+          <Icon aria-hidden className="size-4.5 shrink-0" />
+          {title}
+        </h3>
         <p className="text-sm text-muted-foreground">{description}</p>
       </div>
       {children}
@@ -398,7 +413,11 @@ function NewPropertyForm({
         <SheetBody scroll className="flex flex-col gap-5">
           <FormAlert message={error} />
 
-          <Section title="Propiedad" description="El código de referencia se asigna al guardar.">
+          <Section
+            icon={HouseIcon}
+            title="Propiedad"
+            description="El código de referencia se asigna al guardar."
+          >
             <div className="grid gap-4 sm:grid-cols-2 ">
               {selectField('propertyType', 'Tipo', enabledTypes, PROPERTY_TYPE_LABELS)}
               {selectField('operation', 'Operación', OPERATIONS, OPERATION_LABELS)}
@@ -414,6 +433,7 @@ function NewPropertyForm({
           </Section>
 
           <Section
+            icon={MapPinIcon}
             title="Dirección"
             description="La calle, la altura, el piso y la unidad son privados: no se publican."
           >
@@ -429,6 +449,7 @@ function NewPropertyForm({
           </Section>
 
           <Section
+            icon={UserIcon}
             title="Propietario"
             description="Es privado: no se publica. Si son varios, sumá el resto desde la ficha."
           >
@@ -460,6 +481,7 @@ function NewPropertyForm({
           </Section>
 
           <Section
+            icon={MapIcon}
             title="Ubicación"
             description="Buscala en el catálogo; si no está, cargala a mano o pedí que la sumen en Mi empresa."
           >
@@ -525,6 +547,7 @@ function NewPropertyForm({
           </Section>
 
           <Section
+            icon={MegaphoneIcon}
             title="Para publicar"
             description="Lo que ven la web y los portales. Si lo dejás vacío, se arma solo."
           >

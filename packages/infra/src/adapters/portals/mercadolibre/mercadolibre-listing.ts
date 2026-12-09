@@ -293,3 +293,19 @@ export function itemPermalink(externalId: string): string {
 export function listingPictures(source: ListingSource) {
   return source.photos.slice(0, ML_MAX_PICTURES).map((photo) => ({ source: photo.url }));
 }
+
+/**
+ * La clave interna con que otro sistema (Tokko) cargó el aviso: el campo del vendedor o, si no
+ * está, el atributo `SELLER_SKU`. Tal cual viene, recortada; vacía, `undefined`.
+ */
+export function sellerReference(item: {
+  readonly seller_custom_field?: string | null | undefined;
+  readonly attributes?:
+    | readonly { readonly id: string; readonly value_name?: string | null | undefined }[]
+    | null
+    | undefined;
+}): string | undefined {
+  const sku = item.attributes?.find((a) => a.id === 'SELLER_SKU')?.value_name;
+  const raw = (item.seller_custom_field ?? sku ?? '').trim();
+  return raw === '' ? undefined : raw;
+}

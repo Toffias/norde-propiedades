@@ -881,7 +881,7 @@ Diseño propuesto:
 - **Al instante**, con las notificaciones de la app de MercadoLibre: se configura en la app la URL `/api/webhooks/portals/mercadolibre` y los tópicos `vis_leads` e `items` (este, para los cambios de los avisos). MercadoLibre avisa y el sistema vuelve a leer de la API. Una ráfaga de avisos se junta en una lectura por minuto.
 - Un contacto con el teléfono o el email mal cargado entra igual con el dato válido; el inválido queda escrito al final del mensaje. Solo se descarta si no trae ningún dato válido.
 - Entran preguntas (con su texto), WhatsApp, llamadas, pedidos de contacto, visitas y cotizaciones de usuarios con sesión (la de un emprendimiento publicado por el sistema, con su unidad). Los anónimos no traen datos y no entran.
-- Si el aviso es del sistema, la consulta queda con su propiedad. Los avisos de Tokko, hasta vincularlos, entran sin propiedad.
+- Si el aviso es del sistema, la consulta queda con su propiedad. Si es de Tokko y todavía no se vinculó, queda con la propiedad cuyo código es la clave interna del aviso (el campo del vendedor o el SKU, que Tokko carga con el código de la propiedad; en una unidad, el último tramo). Las que entraron antes de este cambio quedaron sin propiedad.
 
 **Zonaprop (#14)**: por la API de Open Navent, con las credenciales de integrador de Norde (sin OAuth). Cinco etapas, detrás de `PORTALS_ENABLED`. Decisiones técnicas en los ADR 0026 a 0030 y 0047 (auditoría #162).
 

@@ -19,8 +19,8 @@ import { developmentLocationName, searchDevelopments } from '../../../../lib/dev
 import { buildMetadata, withBrand } from '../../../../lib/seo/metadata';
 import { routes } from '../../../../lib/seo/routes';
 
-// El listado de emprendimientos con tarjetas y filtros. Se llega desde la portada "Elegí tu
-// barrio" (`/emprendimientos`): un barrio o "Ver todos".
+// El listado de emprendimientos con tarjetas y filtros. Se llega desde la landing
+// (`/emprendimientos`): una etapa de obra, un barrio o "Ver todos".
 // Por request: los filtros vienen en la URL. Los datos salen del caché de emprendimientos.
 export const dynamic = 'force-dynamic';
 

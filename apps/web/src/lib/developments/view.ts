@@ -205,3 +205,9 @@ export function toFeaturedDevelopment(d: PublishedDevelopmentDetail): FeaturedDe
     photos: detail.photos.slice(0, FEATURED_MAX_PHOTOS),
   };
 }
+
+/** `['Villa Luro', 'Liniers', 'Mataderos']` → "Villa Luro, Liniers y Mataderos". */
+export function joinNames(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} y ${names[names.length - 1] ?? ''}`;
+}

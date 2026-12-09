@@ -10,7 +10,13 @@ import {
 } from '../properties/cache';
 import type { ListingPage } from '../properties/queries';
 import { toListingCard, type ListingImage } from '../properties/view';
-import { toDevelopmentSearchInput, type DevelopmentFilters } from './listing-filters';
+import type { ConstructionStatusValue } from '@norde/core/properties/contracts';
+
+import {
+  CONSTRUCTION_STATUS_OPTIONS,
+  toDevelopmentSearchInput,
+  type DevelopmentFilters,
+} from './listing-filters';
 import {
   toDevelopmentCard,
   toDevelopmentDetail,
@@ -99,6 +105,70 @@ export const featuredDevelopment = unstable_cache(
   CACHE_OPTIONS,
 );
 
+/**
+ * Los candidatos a la portada de la landing cuando no hay destacado: el próximo a entregarse en
+ * construcción, después en pozo y, si no, el más reciente.
+ */
+const HERO_FALLBACKS: readonly DevelopmentFilters[] = [
+  { constructionStatus: 'under_construction', sort: 'delivery_asc', page: 1 },
+  { constructionStatus: 'pre_sale', sort: 'delivery_asc', page: 1 },
+  { sort: 'newest', page: 1 },
+];
+
+/** La portada de `/emprendimientos`: el destacado del panel o, sin él, el de `HERO_FALLBACKS`. */
+export const developmentsLandingHero = unstable_cache(
+  async (): Promise<FeaturedDevelopmentView | null> => {
+    const featured = await featuredDevelopment();
+    if (featured) return featured;
+    for (const filters of HERO_FALLBACKS) {
+      const first = (await search(filters, 1)).items[0];
+      if (!first) continue;
+      const result = await getContainer().developments.detail({ slug: first.slug });
+      if (result.isOk()) return toFeaturedDevelopment(result.value);
+    }
+    return null;
+  },
+  ['developments:landing-hero'],
+  CACHE_OPTIONS,
+);
+
+export interface DevelopmentsLandingStats {
+  /** Emprendimientos que se comercializan. */
+  readonly total: number;
+  /** Barrios con al menos uno. */
+  readonly neighborhoods: number;
+  readonly byStatus: Readonly<Record<ConstructionStatusValue, number>>;
+}
+
+/** Las cifras de la landing: cuenta con páginas de un elemento, nunca trae listas enteras. */
+export const developmentsLandingStats = unstable_cache(
+  async (): Promise<DevelopmentsLandingStats> => {
+    const [all, locations, ...statuses] = await Promise.all([
+      search({ sort: 'newest', page: 1 }, 1),
+      getContainer().developments.locations({ page: 1, pageSize: 1 }),
+      ...CONSTRUCTION_STATUS_OPTIONS.map((option) =>
+        search({ constructionStatus: option.value, sort: 'newest', page: 1 }, 1),
+      ),
+    ]);
+    if (locations.isErr()) {
+      throw new Error(`Development locations failed: ${locations.error.type}`);
+    }
+    const countOf = (status: ConstructionStatusValue): number =>
+      statuses[CONSTRUCTION_STATUS_OPTIONS.findIndex((o) => o.value === status)]?.total ?? 0;
+    return {
+      total: all.total,
+      neighborhoods: locations.value.total,
+      byStatus: {
+        pre_sale: countOf('pre_sale'),
+        under_construction: countOf('under_construction'),
+        finished: countOf('finished'),
+      },
+    };
+  },
+  ['developments:landing-stats'],
+  CACHE_OPTIONS,
+);
+
 /** Una página de las unidades publicadas de un emprendimiento, de la más barata a la más cara. */
 export const developmentUnits = unstable_cache(
   async (developmentId: string, page: number): Promise<ListingPage> => {
@@ -140,7 +210,7 @@ export const developmentSlugs = unstable_cache(
   CACHE_OPTIONS,
 );
 
-/** Barrios en la portada "Elegí tu barrio": los que más emprendimientos tienen. */
+/** Barrios de la sección "Elegí tu barrio" de la landing: los que más emprendimientos tienen. */
 const SHOWCASE_MAX_NEIGHBORHOODS = 8;
 
 export interface NeighborhoodShowcaseItem {

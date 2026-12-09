@@ -416,11 +416,7 @@ Arrancó (2026-12-09) como copia de UAT:
 - **Nginx**: `web.`, `app.` y `agent.nordepropiedades.com.ar`, los mismos bloques que UAT (con el `X-Robots-Tag: noindex` en la web) apuntando a 3050-3052.
 - **Environment `production`** en GitHub, limitado a `main`, con `VPS_HOST`, `VPS_KNOWN_HOSTS` y la variable `SENTRY_DSN_GESTION`.
 
-Pendiente para el primer deploy:
-
-1. ~~Registros `A` y certificados~~: hechos (2026-12-09). Los certificados de `web.`, `app.` y `agent.` se renuevan solos con el `certbot.timer`, como los de UAT.
-2. Secrets `VPS_SSH_KEY` (la misma clave de deploy que UAT) y `SENTRY_AUTH_TOKEN` en el environment `production`.
-3. Push a `main` (o Actions → **Deploy** → _Run workflow_ sobre `main` con `production`).
+Primer deploy: 2026-12-09 (Actions, corrida 332). Los certificados de `web.`, `app.` y `agent.` se renuevan solos con el `certbot.timer`, como los de UAT.
 
 Antes de reemplazar a Tokko: `web.` pasa a `www.` (y el dominio raíz), sin `X-Robots-Tag` y con `ALLOW_INDEXING=true`; el webhook de WhatsApp y la app de MercadoLibre apuntando a producción y apagados en UAT; el cron de backups de `norde_prod`; y el usuario `norde` (§7). El VPS es un KVM 1 que ya usa swap con UAT y los otros proyectos: tres procesos más lo cargan; conviene medir memoria después del primer deploy y evaluar un plan mayor o un VPS propio.
 

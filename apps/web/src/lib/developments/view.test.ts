@@ -4,6 +4,7 @@ import { aDevelopmentDetail } from '../properties/test-fixtures';
 import {
   FEATURED_MAX_PHOTOS,
   formatDeliveryDate,
+  joinNames,
   summarize,
   toDevelopmentCard,
   toDevelopmentDetail,
@@ -107,5 +108,19 @@ describe('toFeaturedDevelopment', () => {
       summary: 'Torre nueva',
     });
     expect(featured.photos).toHaveLength(FEATURED_MAX_PHOTOS);
+  });
+});
+
+describe('joinNames', () => {
+  it('joins the names with commas and "y" before the last one', () => {
+    expect(joinNames(['Villa Luro', 'Liniers', 'Mataderos'])).toBe(
+      'Villa Luro, Liniers y Mataderos',
+    );
+    expect(joinNames(['Villa Luro', 'Liniers'])).toBe('Villa Luro y Liniers');
+  });
+
+  it('returns a single name as is and nothing for an empty list', () => {
+    expect(joinNames(['Liniers'])).toBe('Liniers');
+    expect(joinNames([])).toBe('');
   });
 });

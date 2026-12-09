@@ -4,50 +4,34 @@ import Link from 'next/link';
 import { developmentsHref } from '../../lib/developments/listing-filters';
 import type { NeighborhoodShowcaseItem } from '../../lib/developments/queries';
 import { isExternal } from '../../lib/properties/images';
-import { TitleAccent } from '../layout/section-heading';
+import { SectionHeading } from '../layout/section-heading';
 import { SkeletonImage } from '../layout/skeleton-image';
 
 /**
- * La portada de emprendimientos ("Elegí tu barrio"), con el H1 de la página: ocupa la altura
- * visible debajo del header. "Ver todos" y un panel por barrio, que llevan al listado (filtrado
- * por ese barrio). En desktop el panel que se señala se ensancha y muestra el detalle; en celular
- * se apilan como franjas que llenan la pantalla, con el detalle a la vista.
+ * "Elegí tu barrio", una sección de la landing de emprendimientos: un panel por barrio que lleva al
+ * listado filtrado por ese barrio. En desktop el panel que se señala se ensancha y muestra el
+ * detalle; en celular se apilan como franjas, con el detalle a la vista.
  */
 export function NeighborhoodShowcase({
   neighborhoods,
-  allHref,
 }: {
   readonly neighborhoods: readonly NeighborhoodShowcaseItem[];
-  /** El listado completo, sin filtros. */
-  readonly allHref: string;
 }) {
+  if (neighborhoods.length === 0) return null;
   return (
-    // Alto visible menos el header (barra de contacto + navegación).
     <section
+      id="barrios"
       aria-labelledby="neighborhoods-title"
-      className="flex min-h-[calc(100svh-8rem)] flex-col py-6 md:h-[calc(100svh-7.625rem)] md:min-h-[32rem] md:py-8"
+      className="mx-auto max-w-7xl scroll-mt-28 px-4 sm:px-6"
     >
-      <div className="max-w-2xl space-y-1">
-        <h1 id="neighborhoods-title" className="text-3xl font-extrabold sm:text-4xl">
-          Elegí <TitleAccent>tu barrio</TitleAccent>
-        </h1>
-        <p className="text-muted-foreground text-[0.9375rem] italic">
-          Departamentos en pozo y a estrenar donde trabajamos todos los días.
-        </p>
-      </div>
+      <SectionHeading
+        id="neighborhoods-title"
+        title="Elegí"
+        accent="tu barrio"
+        description="Edificios donde trabajamos todos los días."
+      />
 
-      <ul className="mt-6 flex flex-1 flex-col gap-2.5 md:flex-row">
-        <li className="flex md:flex-[0.7] md:transition-[flex-grow] md:duration-500 md:hover:flex-1">
-          <Link
-            href={allHref}
-            className="group bg-band text-band-foreground flex w-full items-center justify-between gap-4 rounded-md p-5 md:flex-col md:items-start md:p-6"
-          >
-            <span className="font-display text-3xl leading-none">Ver todos</span>
-            <span className="bg-primary text-primary-foreground grid size-12 shrink-0 place-items-center rounded-full transition-transform duration-300 group-hover:-rotate-45">
-              <ArrowRight aria-hidden className="size-5" />
-            </span>
-          </Link>
-        </li>
+      <ul className="mt-8 flex flex-col gap-2.5 md:h-[22rem] md:flex-row">
         {neighborhoods.map((neighborhood, index) => (
           <li
             key={neighborhood.locationId}
@@ -66,7 +50,6 @@ export function NeighborhoodShowcase({
                   alt=""
                   fill
                   sizes="(min-width: 768px) 50vw, 100vw"
-                  priority={index === 0}
                   unoptimized={isExternal(neighborhood.cover.src)}
                   className="-z-20 object-cover"
                 />
@@ -82,12 +65,12 @@ export function NeighborhoodShowcase({
               />
               <span
                 aria-hidden
-                className="font-display absolute top-4 left-5 text-sm tracking-[0.2em] opacity-85"
+                className="font-display absolute top-4 left-5 hidden text-sm md:block tracking-[0.2em] opacity-85"
               >
                 {String(index + 1).padStart(2, '0')}
               </span>
               <span className="absolute inset-x-5 bottom-5">
-                <span className="font-display block text-[2rem] leading-none text-balance md:text-[clamp(2rem,3vw,2.875rem)]">
+                <span className="font-display block text-[2rem] leading-none text-balance md:text-[clamp(1.75rem,2.6vw,2.5rem)]">
                   {neighborhood.name}
                 </span>
                 <span className="mt-2 inline-block rounded-full bg-white/15 px-2.5 py-1 text-[13px] font-bold backdrop-blur-sm">

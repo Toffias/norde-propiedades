@@ -17,6 +17,7 @@ import {
   type UpdatePropertyDealInput,
   type UpdatePropertyFeaturesInput,
 } from '@norde/core/properties/contracts';
+import { OrientationHelp } from './orientation-help';
 import { Badge } from '@norde/ui/components/badge';
 import { Checkbox } from '@norde/ui/components/checkbox';
 import { Form } from '@norde/ui/components/form';
@@ -320,7 +321,12 @@ function CharacteristicsForm({
             <SelectField
               control={form.control}
               name="orientation"
-              label="Orientación"
+              label={
+                <>
+                  Orientación
+                  <OrientationHelp />
+                </>
+              }
               options={ORIENTATION_VALUES}
               labels={ORIENTATION_LABELS}
               empty="Sin dato"

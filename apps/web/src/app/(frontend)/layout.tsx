@@ -30,6 +30,8 @@ export function generateMetadata(): Metadata {
     title: { default: SITE_TITLE, template: `%s | ${BUSINESS.name}` },
     applicationName: BUSINESS.name,
     formatDetection: { telephone: false },
+    // Google Search Console: verifica la propiedad del sitio (Core Web Vitals, indexación).
+    verification: { google: 'RV4uA9OIHkvp2cfngbYA6gUoO3FAIDQIzLHn-Mrhkmg' },
   };
 }
 

@@ -25,5 +25,5 @@ El navegador también tiene errores (componentes cliente) y para reportarlos nec
 
 - Los errores llegan a Sentry además del log; el log sigue siendo la fuente completa.
 - Un error de un job que se loguea como `Err` no llega a Sentry: solo las excepciones. El monitoreo de los cron (check-ins) queda para cuando existan en `jobs/schedules.ts`.
-- `deploy-uat.yml` necesita la variable `SENTRY_DSN_GESTION` y el secret `SENTRY_AUTH_TOKEN` (docs/deploy.md).
+- `deploy.yml` necesita, en cada environment, la variable `SENTRY_DSN_GESTION` y el secret `SENTRY_AUTH_TOKEN` (docs/deploy.md).
 - El filtro puede enmascarar de más (un monto largo en un mensaje): es preferible a que salga un teléfono.

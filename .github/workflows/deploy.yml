@@ -1,7 +1,8 @@
-name: Deploy UAT
+name: Deploy
 
-# Publica las tres apps en el VPS de Hostinger (docs/deploy.md). Lo llama CI cuando un push a `uat`
-# pasa; también se puede correr a mano desde Actions para volver a publicar la rama.
+# Publica las tres apps de un entorno en el VPS de Hostinger (docs/deploy.md): UAT desde la rama
+# `uat` y producción desde `main`. Lo llama CI cuando un push a una de esas ramas pasa; también se
+# puede correr a mano desde Actions para volver a publicar un entorno.
 #
 # El build corre acá y no en el VPS (1 vCPU / 4 GB compartido con otros proyectos). Cada deploy es
 # un release nuevo en `releases/<corrida>-<intento>`, compilado en la misma ruta absoluta que tendrá
@@ -10,12 +11,27 @@ name: Deploy UAT
 # rename, atómico) y recién ahí se reinician los procesos. El release anterior queda en `previous`:
 # si la verificación falla, se vuelve a él solo. Antes de migrar se hace un backup de la base.
 #
-# Solo despliega la rama `uat`: el environment `uat` (secrets del VPS) además está limitado a esa
-# rama y pide aprobación (docs/deploy.md §8). Un `workflow_dispatch` sobre otra rama no corre.
+# Cada entorno despliega solo su rama (`uat` → `uat`, `production` → `main`): el environment de
+# GitHub (secrets del VPS) además está limitado a esa rama y pide aprobación (docs/deploy.md §8).
+# Un `workflow_dispatch` sobre otra rama no corre.
+#
+# Los dos entornos conviven en el mismo VPS con carpeta, base, puertos y procesos de PM2 propios
+# (docs/deploy.md, "Entornos").
 
 on:
   workflow_call:
+    inputs:
+      environment:
+        description: Entorno a publicar (uat o production)
+        required: true
+        type: string
   workflow_dispatch:
+    inputs:
+      environment:
+        description: Entorno a publicar
+        required: true
+        type: choice
+        options: [uat, production]
 
 # Solo lectura del repo. Las acciones van fijadas por commit (el tag del comentario es la versión).
 permissions:
@@ -23,28 +39,36 @@ permissions:
 
 # Un deploy por vez; uno nuevo espera al anterior en vez de cortarlo.
 concurrency:
-  group: deploy-uat
+  group: deploy-${{ inputs.environment }}
   cancel-in-progress: false
 
+# Lo que cambia por entorno (docs/deploy.md, "Entornos"). El puerto del agente sale de su `.env`.
 env:
-  DEPLOY_ROOT: /var/www/norde-uat
-  RELEASE_DIR: /var/www/norde-uat/releases/${{ github.run_number }}-${{ github.run_attempt }}
+  DEPLOY_ROOT: ${{ inputs.environment == 'production' && '/var/www/norde-prod' || '/var/www/norde-uat' }}
+  RELEASE_DIR: ${{ inputs.environment == 'production' && '/var/www/norde-prod' || '/var/www/norde-uat' }}/releases/${{ github.run_number }}-${{ github.run_attempt }}
   # Node del VPS para las apps de Norde (el del sistema lo usan otros proyectos).
   VPS_NODE_DIR: /opt/node-24/bin
-  WEB_URL: https://webuat.nordepropiedades.com.ar
-  GESTION_URL: https://appuat.nordepropiedades.com.ar
-  AGENT_URL: https://agentuat.nordepropiedades.com.ar
+  WEB_URL: ${{ inputs.environment == 'production' && 'https://web.nordepropiedades.com.ar' || 'https://webuat.nordepropiedades.com.ar' }}
+  GESTION_URL: ${{ inputs.environment == 'production' && 'https://app.nordepropiedades.com.ar' || 'https://appuat.nordepropiedades.com.ar' }}
+  AGENT_URL: ${{ inputs.environment == 'production' && 'https://agent.nordepropiedades.com.ar' || 'https://agentuat.nordepropiedades.com.ar' }}
+  # Procesos de PM2 y puertos de web y gestión (ecosystem.config.cjs).
+  PM2_PREFIX: ${{ inputs.environment == 'production' && 'norde-prod' || 'norde' }}
+  WEB_PORT: ${{ inputs.environment == 'production' && '3050' || '3020' }}
+  GESTION_PORT: ${{ inputs.environment == 'production' && '3051' || '3021' }}
+  BACKUP_DIR: ${{ inputs.environment == 'production' && '/var/backups/norde-prod' || '/var/backups/norde-uat' }}
   # Usuario del VPS dueño de la carpeta y de su PM2 (docs/deploy.md §7). `root` hasta migrar.
   VPS_USER: ${{ vars.VPS_USER || 'root' }}
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/uat'
+    if: >-
+      (inputs.environment == 'uat' && github.ref == 'refs/heads/uat') ||
+      (inputs.environment == 'production' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    # Los secretos del deploy son del entorno `uat` (docs/deploy.md §8): solo este job los ve.
+    # Los secretos del deploy son del environment de GitHub (docs/deploy.md §8): solo este job los ve.
     environment:
-      name: uat
+      name: ${{ inputs.environment }}
       url: ${{ env.WEB_URL }}
     steps:
       - name: Verificar los secretos del entorno
@@ -55,7 +79,7 @@ jobs:
         run: |
           for name in VPS_HOST VPS_SSH_KEY VPS_KNOWN_HOSTS; do
             if [ -z "${!name}" ]; then
-              echo "::error::Falta el secret $name en el entorno uat (docs/deploy.md §8)."
+              echo "::error::Falta el secret $name en el entorno ${{ inputs.environment }} (docs/deploy.md §8)."
               exit 1
             fi
           done
@@ -92,7 +116,7 @@ jobs:
           # Errores de gestion a Sentry (ADR 0049): el DSN se incrusta en el build y el token sube los
           # source maps. Sin ellos, el panel no reporta y los stack traces quedan minificados.
           NEXT_PUBLIC_SENTRY_DSN: ${{ vars.SENTRY_DSN_GESTION }}
-          NEXT_PUBLIC_SENTRY_ENVIRONMENT: uat
+          NEXT_PUBLIC_SENTRY_ENVIRONMENT: ${{ inputs.environment }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
 
       # La huella del VPS sale de un secret verificado a mano (docs/deploy.md §8), no de
@@ -173,12 +197,15 @@ jobs:
       - name: Instalar, migrar y activar en el VPS
         id: activate
         run: |
-          ssh vps bash -s -- "$DEPLOY_ROOT" "$RELEASE_DIR" "$VPS_NODE_DIR" <<'EOF'
+          ssh vps bash -s -- "$DEPLOY_ROOT" "$RELEASE_DIR" "$VPS_NODE_DIR"             "$PM2_PREFIX" "$WEB_PORT" "$GESTION_PORT" "$BACKUP_DIR" <<'EOF'
             set -euo pipefail
             root=$1
             release=$2
             export PATH="$3:$PATH"
             export NORDE_NODE_BIN="$3/node"
+            prefix=$4
+            export NORDE_PM2_PREFIX="$prefix" NORDE_WEB_PORT="$5" NORDE_GESTION_PORT="$6"
+            export BACKUP_DIR="$7"
             export HUSKY=0
             export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 
@@ -227,7 +254,7 @@ jobs:
             # Se borran y se vuelven a crear desde el release (y no `reload`): PM2 no cambia la
             # carpeta de un proceso al recargarlo. En modo fork el corte es el mismo que el de un
             # reload. `pm2 pid` no imprime nada si el proceso no existe.
-            for app in norde-web norde-gestion norde-agent; do
+            for app in "$prefix-web" "$prefix-gestion" "$prefix-agent"; do
               if [ -n "$(pm2 pid "$app")" ]; then
                 pm2 delete "$app"
               fi
@@ -284,12 +311,15 @@ jobs:
       - name: Volver al release anterior
         if: failure() && (steps.activate.outcome == 'success' || steps.activate.outcome == 'failure')
         run: |
-          ssh vps bash -s -- "$DEPLOY_ROOT" "$RELEASE_DIR" "$VPS_NODE_DIR" <<'EOF'
+          ssh vps bash -s -- "$DEPLOY_ROOT" "$RELEASE_DIR" "$VPS_NODE_DIR"             "$PM2_PREFIX" "$WEB_PORT" "$GESTION_PORT" "$BACKUP_DIR" <<'EOF'
             set -euo pipefail
             root=$1
             release=$2
             export PATH="$3:$PATH"
             export NORDE_NODE_BIN="$3/node"
+            prefix=$4
+            export NORDE_PM2_PREFIX="$prefix" NORDE_WEB_PORT="$5" NORDE_GESTION_PORT="$6"
+            export BACKUP_DIR="$7"
             if [ "$(readlink -f "$root/current" || true)" != "$release" ]; then
               echo "El release nuevo no llegó a activarse: sigue el anterior."
               exit 0
@@ -306,7 +336,7 @@ jobs:
               exit 1
             fi
             cd "$target"
-            for app in norde-web norde-gestion norde-agent; do
+            for app in "$prefix-web" "$prefix-gestion" "$prefix-agent"; do
               if [ -n "$(pm2 pid "$app")" ]; then
                 pm2 delete "$app"
               fi

@@ -1,6 +1,11 @@
-# Deploy: entorno UAT en Hostinger
+# Deploy: UAT y producción en Hostinger
 
-Entorno de pruebas para validar integraciones (MercadoLibre, WhatsApp, Resend) y revisar avances con Norde. Corre en el VPS de Hostinger compartido con otros proyectos.
+Dos entornos en el mismo VPS de Hostinger, compartido con otros proyectos:
+
+- **UAT**: pruebas para validar integraciones (MercadoLibre, WhatsApp, Resend) y revisar avances con Norde. Se publica desde la rama `uat`.
+- **Producción**: se publica desde `main`. Ver [Entornos](#entornos) y [Producción](#producción).
+
+Esta guía describe UAT; producción es igual salvo lo de la tabla de [Entornos](#entornos).
 
 | App     | URL                                        | Puerto local | Proceso PM2     |
 | ------- | ------------------------------------------ | ------------ | --------------- |
@@ -14,9 +19,27 @@ Los subdominios se administran en el cPanel de Zetahosting que maneja el dominio
 - **Carpeta**: `/var/www/norde-uat`, con un release por deploy (ver [Releases](#releases)). **Base**: PostgreSQL 17.10 local (compartido con los otros proyectos), base `norde_uat`. Es la versión de todo el proyecto (ADR 0041).
 - **Node**: las apps de Norde usan Node 24 en `/opt/node-24`. El Node del sistema queda para los otros proyectos.
 
+## Entornos
+
+El mismo workflow (`.github/workflows/deploy.yml`) publica los dos; lo que cambia por entorno está en su bloque `env`:
+
+|                    | UAT                                         | Producción                             |
+| ------------------ | ------------------------------------------- | -------------------------------------- |
+| Rama               | `uat`                                       | `main`                                 |
+| Environment GitHub | `uat`                                       | `production`                           |
+| Web                | `webuat.nordepropiedades.com.ar` (3020)     | `web.nordepropiedades.com.ar` (3050)   |
+| Gestión            | `appuat.nordepropiedades.com.ar` (3021)     | `app.nordepropiedades.com.ar` (3051)   |
+| Agente             | `agentuat.nordepropiedades.com.ar` (3022)   | `agent.nordepropiedades.com.ar` (3052) |
+| Procesos PM2       | `norde-web`, `norde-gestion`, `norde-agent` | `norde-prod-web`, `-gestion`, `-agent` |
+| Carpeta            | `/var/www/norde-uat`                        | `/var/www/norde-prod`                  |
+| Base               | `norde_uat`                                 | `norde_prod`                           |
+| Backups            | `/var/backups/norde-uat`                    | `/var/backups/norde-prod`              |
+
+Los puertos 3030 y 3040 los usan otros proyectos. El deploy pasa el prefijo y los puertos de web y gestión a `ecosystem.config.cjs` en `NORDE_PM2_PREFIX`, `NORDE_WEB_PORT` y `NORDE_GESTION_PORT`; el agente toma el suyo de `PORT` en su `.env`. Los comandos de esta guía usan los nombres de UAT: en producción, cambiá carpeta, base y procesos según la tabla, y al recrear los procesos a mano exportá esas tres variables (`NORDE_PM2_PREFIX=norde-prod NORDE_WEB_PORT=3050 NORDE_GESTION_PORT=3051`).
+
 ## Flujo
 
-`git push` a `uat` → CI (`.github/workflows/ci.yml`) → si pasan `check`, `integration` **y** `e2e`, el job `deploy-uat` llama a `.github/workflows/deploy-uat.yml`:
+`git push` a `uat` → CI (`.github/workflows/ci.yml`) → si pasan `check`, `integration` **y** `e2e`, el job `deploy-uat` llama a `.github/workflows/deploy.yml` con `environment: uat` (un push a `main` hace lo mismo con `deploy-production` y `environment: production`):
 
 1. **En GitHub Actions**: `pnpm install` y build de web y gestión, en la misma ruta que tendrá el release en el VPS (`/var/www/norde-uat/releases/<corrida>-<intento>`). Así `.next` no arrastra rutas del runner y el VPS no compila.
 2. **Release nuevo en el VPS**: se arma como copia con hard links del release actual (sin `node_modules`) y el rsync sube solo lo que cambió. El release que está corriendo no se toca.
@@ -24,9 +47,9 @@ Los subdominios se administran en el cPanel de Zetahosting que maneja el dominio
 4. **Cambio**: `previous` pasa al release que corría, `current` al nuevo (los dos con un rename atómico) y los procesos de PM2 se borran y se crean desde el release nuevo.
 5. **Verificación**: compara el SHA desplegado (`current/DEPLOYED_SHA.txt`) y que las tres URLs respondan. Si falla, el workflow vuelve solo al release anterior.
 
-Se trabaja en `dev`. Para publicar en UAT: `git checkout uat && git merge dev && git push`, o un PR de `dev` a `uat`. Para volver a publicar sin cambios: Actions → **Deploy UAT** → _Run workflow_ sobre `uat`.
+Se trabaja en `dev`. Para publicar en UAT: `git checkout uat && git merge dev && git push`, o un PR de `dev` a `uat`. Para volver a publicar sin cambios: Actions → **Deploy** → _Run workflow_ sobre `uat`, con el entorno `uat`.
 
-El workflow solo despliega `uat` (`if: github.ref == 'refs/heads/uat'`), aunque se lo corra a mano sobre otra rama.
+Cada entorno solo despliega su rama (`uat` → `uat`, `production` → `main`), aunque se lo corra a mano sobre otra.
 
 **Rollback**: si la verificación falla, el workflow vuelve solo a `previous`. Se puede volver a mano (ver [Releases](#releases)) o, si el release anterior también tiene el problema, revertir en `uat` (`git revert`) y pushear. Las migraciones son compatibles hacia atrás, así que el código anterior funciona con la base nueva. Si una migración rompió datos, se restaura el backup `pre-deploy` (ver [Backups](#backups)).
 
@@ -177,7 +200,7 @@ WEB_CHAT_SECRET=SECRETO_DE_32_O_MAS
 # WhatsApp: webhook en https://agentuat.nordepropiedades.com.ar/webhooks/whatsapp
 ```
 
-Si cambiás un `.env` sin hacer un deploy, recargá el proceso: `pm2 reload norde-gestion --update-env` (o `norde-web` / `norde-agent`). Un cambio en `NEXT_PUBLIC_SERVER_URL` se incrusta en el build: también hay que cambiar `WEB_URL` en `deploy-uat.yml` y volver a publicar.
+Si cambiás un `.env` sin hacer un deploy, recargá el proceso: `pm2 reload norde-gestion --update-env` (o `norde-web` / `norde-agent`). Un cambio en `NEXT_PUBLIC_SERVER_URL` se incrusta en el build: también hay que cambiar `WEB_URL` en `deploy.yml` y volver a publicar.
 
 ### 6. Nginx y SSL
 
@@ -280,7 +303,7 @@ Para mudar UAT a otros subdominios:
 1. Crear los registros `A` hacia `82.29.59.19` y esperar a que resuelvan (`nslookup <nombre>`).
 2. Crear los bloques de Nginx y los certificados de los nombres nuevos (el `for` del principio de esta sección), y sumar el `X-Robots-Tag` y el `location` del límite al de la web.
 3. Cambiar las URLs en los tres `.env` de `shared/` (§5): `NEXT_PUBLIC_SERVER_URL`, `INQUIRY_WEBHOOK_URL` y `SUBSCRIPTION_WEBHOOK_URL` en la web; `BETTER_AUTH_URL`, `PUBLIC_SITE_URL`, `WEB_REVALIDATE_URL` y `MERCADOLIBRE_REDIRECT_URI` en gestión; `PUBLIC_SITE_URL` en el agente. Si alguna no está, no hace falta agregarla.
-4. Cambiar `WEB_URL`, `GESTION_URL` y `AGENT_URL` en `deploy-uat.yml` y publicar `uat`: `NEXT_PUBLIC_SERVER_URL` se incrusta en el build, y el deploy recrea los procesos con los `.env` nuevos.
+4. Cambiar `WEB_URL`, `GESTION_URL` y `AGENT_URL` del entorno en `deploy.yml` y publicarlo: `NEXT_PUBLIC_SERVER_URL` se incrusta en el build, y el deploy recrea los procesos con los `.env` nuevos.
 5. En los servicios externos: la URL de redirección **y la de notificaciones** de la app de MercadoLibre, el webhook de WhatsApp en Meta y el dominio de envío de Resend, si cambia.
    - Redirección: `https://<panel>/api/portals/mercadolibre/callback`.
    - Notificaciones: `https://<panel>/api/webhooks/portals/mercadolibre`, con los tópicos `items`, `vis_leads` y `questions`. La ruta vieja `/api/portals/mercadolibre/webhook` ya no existe: con esa URL, los cambios hechos en MercadoLibre y las consultas no llegan al instante. MercadoLibre tampoco sigue la redirección del dominio viejo.
@@ -382,6 +405,24 @@ pm2 status
 El primer editor del sitio (`/admin` de Payload) solo se puede crear con `PAYLOAD_FIRST_REGISTER=true` en el `.env` de apps/web: se agrega, se crea el editor (queda como administrador) y se saca. Sin ella, el alta queda cerrada para que nadie se adelante con la base vacía. Después, solo un administrador crea o borra editores.
 
 `pm2 startup` ya está configurado por los otros proyectos, y el deploy corre `pm2 save`: los procesos vuelven solos si el VPS se reinicia.
+
+## Producción
+
+Arrancó (2026-12-09) como copia de UAT:
+
+- **Base**: `norde_prod` es un `pg_dump` / `pg_restore` de `norde_uat` (datos, usuarios del panel, cola de pg-boss y Payload incluidos), con dueño `norde`.
+- **`.env`**: copia de los de UAT en `/var/www/norde-prod/shared/apps/<app>/.env`, con estos cambios: `DATABASE_URL` a `norde_prod`, los dominios `*uat.` a los de producción, el puerto del agente (`PORT=3052`) y las URLs internas a 3050-3052. Los secretos y las integraciones (WhatsApp, MercadoLibre, Zonaprop, OpenAI, jobs) son los mismos que UAT y quedan activos en los dos entornos.
+- **Fotos**: `apps/web/media` copiada. En S3, el mismo bucket que UAT (`apzsoftware.online`, lectura pública) con la carpeta `norde-prod/`, copia de `norde-uat/` (`aws s3 sync`). Cada app tiene su usuario IAM con una política del mismo nombre, igual que UAT pero solo sobre `norde-prod/*`: `norde-prod-gestion` (leer, escribir, borrar y listar) y `norde-prod-web` (solo leer). UAT y producción no pueden tocar la carpeta del otro.
+- **Nginx**: `web.`, `app.` y `agent.nordepropiedades.com.ar`, los mismos bloques que UAT (con el `X-Robots-Tag: noindex` en la web) apuntando a 3050-3052.
+- **Environment `production`** en GitHub, limitado a `main`, con `VPS_HOST`, `VPS_KNOWN_HOSTS` y la variable `SENTRY_DSN_GESTION`.
+
+Pendiente para el primer deploy:
+
+1. ~~Registros `A` y certificados~~: hechos (2026-12-09). Los certificados de `web.`, `app.` y `agent.` se renuevan solos con el `certbot.timer`, como los de UAT.
+2. Secrets `VPS_SSH_KEY` (la misma clave de deploy que UAT) y `SENTRY_AUTH_TOKEN` en el environment `production`.
+3. Push a `main` (o Actions → **Deploy** → _Run workflow_ sobre `main` con `production`).
+
+Antes de reemplazar a Tokko: `web.` pasa a `www.` (y el dominio raíz), sin `X-Robots-Tag` y con `ALLOW_INDEXING=true`; el webhook de WhatsApp y la app de MercadoLibre apuntando a producción y apagados en UAT; el cron de backups de `norde_prod`; y el usuario `norde` (§7). El VPS es un KVM 1 que ya usa swap con UAT y los otros proyectos: tres procesos más lo cargan; conviene medir memoria después del primer deploy y evaluar un plan mayor o un VPS propio.
 
 ## Backups
 

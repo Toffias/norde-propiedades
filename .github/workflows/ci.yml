@@ -147,12 +147,23 @@ jobs:
             apps/gestion/e2e/.results
           retention-days: 7
 
-  # Un push a `uat` que pasa CI (e2e incluidos) se publica en el VPS (docs/deploy.md). Va como
-  # workflow reutilizable y no con `workflow_run`, que solo dispara desde la rama por defecto.
-  # `secrets: inherit` hace falta aunque los secretos sean del entorno `uat`: sin él, el workflow
-  # reutilizable los recibe vacíos y el deploy se corta en el primer paso.
+  # Un push a `uat` o a `main` que pasa CI (e2e incluidos) se publica en el VPS, en UAT o en
+  # producción (docs/deploy.md). Va como workflow reutilizable y no con `workflow_run`, que solo
+  # dispara desde la rama por defecto. `secrets: inherit` hace falta aunque los secretos sean del
+  # environment: sin él, el workflow reutilizable los recibe vacíos y el deploy se corta en el
+  # primer paso.
   deploy-uat:
     needs: [check, integration, e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/uat'
-    uses: ./.github/workflows/deploy-uat.yml
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: uat
+    secrets: inherit
+
+  deploy-production:
+    needs: [check, integration, e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: production
     secrets: inherit

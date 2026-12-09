@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Backup de UAT (docs/deploy.md, "Backups"). Corre en el VPS, desde la carpeta del deploy.
+# Backup de un entorno del VPS (docs/deploy.md, "Backups"). Corre en el VPS, desde la carpeta del
+# deploy. BACKUP_DIR y STORAGE_DIR van por entorno (el deploy pasa BACKUP_DIR); sin ellos, los de UAT.
 #
 #   scripts/ops/backup-db.sh pre-deploy   # antes de migrar: solo la base
 #   scripts/ops/backup-db.sh scheduled    # cron cada 5 días: base + archivos subidos

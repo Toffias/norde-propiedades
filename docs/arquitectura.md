@@ -409,6 +409,7 @@ Cobertura mínima orientativa: **90% en `core/*/domain`**, **80% en `core/*/appl
 - **Extensiones** de PostgreSQL: `pg_trgm` y `unaccent` (búsqueda de texto). Las crea la migración `0001`; el dueño de la base tiene que poder crearlas (son _trusted_ desde PostgreSQL 13).
 - Backups diarios de PostgreSQL con retención.
 - **Entorno UAT** (pruebas con Norde): VPS de Hostinger compartido, publicado desde la rama `uat` por GitHub Actions, con el build en el runner. Setup y flujo en [deploy.md](deploy.md).
+- **Entorno de producción**: el mismo VPS y el mismo workflow, publicado desde `main`, con carpeta, base, puertos y procesos de PM2 propios. Detalle en [deploy.md](deploy.md#entornos).
 
 ---
 

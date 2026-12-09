@@ -198,6 +198,9 @@ export function createContainer(
                 onError: (error) => {
                   logger.error({ err: error }, 'OpenAI moderation failed: message let through');
                 },
+                onBlocked: (categories) => {
+                  logger.warn({ categories }, 'Customer message blocked by moderation');
+                },
               })
             : undefined,
           onUnverifiedAmounts: (amounts) => {

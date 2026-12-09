@@ -24,7 +24,7 @@ const PROMPT_CACHE_KEY = 'norde-customer-assistant';
 
 /** Respuesta fija cuando la moderación frena el mensaje: no se llama al modelo. */
 export const MODERATED_TEXT =
-  'Solo puedo ayudarte con propiedades de Norde. ¿Qué estás buscando: comprar, alquilar o tasar?';
+  'Perdón, no pude procesar ese mensaje. ¿Me lo escribís de otra forma? Te ayudo a comprar, alquilar o tasar una propiedad.';
 
 type CustomerAssistantOptions = {
   readonly model: AgentRunnerOptions<CustomerTurnContext>['model'];

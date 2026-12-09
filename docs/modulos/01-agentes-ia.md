@@ -285,7 +285,8 @@ El agente de WhatsApp hace lo mismo que el MVP, sobre la arquitectura del proyec
   - Los resultados de búsqueda no repiten el precio ni una superficie cubierta igual a la total.
 - **Privacidad y abuso** (#151, ADR 0046):
   - OpenAI no guarda las conversaciones (`store: false`); el razonamiento viaja cifrado en la memoria.
-  - Cada mensaje pasa antes por la moderación de OpenAI (`AGENT_MODERATION`). Si la frena, se responde un texto fijo sin llamar al modelo.
+  - Cada mensaje pasa antes por la moderación de OpenAI (`AGENT_MODERATION`). Si la frena, se responde un texto fijo sin llamar al modelo ("Perdón, no pude procesar ese mensaje…") y se loguea en `warn` qué categorías la frenaron, sin el texto.
+  - Solo frenan las categorías graves: contenido sexual (y con menores), odio, acoso o violencia con amenaza e instrucciones de autolesión. La violencia común, el acoso, lo ilícito y la autolesión sin instrucciones pasan al agente: daban falsos positivos con mensajes del rubro, como el barrio "Mataderos" o "un precio que mata".
   - La nota de una consulta (de cualquier canal) se guarda con el DNI, el CUIT/CUIL y las tarjetas ocultos.
   - Los argumentos de las tools van al log de depuración sin nombre, email, teléfono ni notas.
   - Si la respuesta menciona un monto que no salió de las tools ni del cliente, se loguea en `warn` (posible precio inventado).

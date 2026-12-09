@@ -11,7 +11,7 @@ La revisión del agente (#150, #151) encontró tres huecos: OpenAI guardaba las 
 ## Decisión
 
 - **`store: false`** en todos los turnos (`@norde/agent-kit`). Para no perder el razonamiento entre llamadas a tools, se pide `reasoning.encrypted_content` y viaja cifrado en la memoria. Los ítems de razonamiento de turnos viejos se descartan al compactar la memoria.
-- **Moderación de entrada**: `omni-moderation-latest` (sin costo) antes de cada turno, implementada en `@norde/infra` (`openAIModeration`) y recibida por el kit como una función. Si frena el mensaje, no se llama al modelo y se responde un texto fijo. Si la API falla, el mensaje pasa y se loguea el error (el prompt sigue teniendo sus límites).
+- **Moderación de entrada**: `omni-moderation-latest` (sin costo) antes de cada turno, implementada en `@norde/infra` (`openAIModeration`) y recibida por el kit como una función. Si frena el mensaje, no se llama al modelo y se responde un texto fijo. Solo frenan las categorías graves (`BLOCKING_MODERATION_CATEGORIES`), no el `flagged` general: con `violence` el barrio "Mataderos" se frenaba (2026-12-08). Si la API falla, el mensaje pasa y se loguea el error (el prompt sigue teniendo sus límites).
 - **Tope de gasto en USD** (`DailyBudget` en `apps/agent`):
   - Suma el costo estimado de cada turno con los precios del modelo por variable de entorno, contando aparte los tokens cacheados.
   - Ventana móvil de 24 h, compartida por los dos canales.

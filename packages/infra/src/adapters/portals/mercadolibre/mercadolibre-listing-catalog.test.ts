@@ -60,6 +60,23 @@ function setup(responses: (() => Response)[], options: { tokenMissing?: boolean 
 }
 
 describe('MercadoLibreListingCatalog.online', () => {
+  it('takes the property code Tokko loads in PROPERTY_CODE before the seller field', async () => {
+    const { catalog } = setup([
+      () => Response.json({ results: ['MLA1'], paging: { total: 1 } }),
+      () =>
+        Response.json([
+          item('MLA1', {
+            seller_custom_field: null,
+            attributes: [{ id: 'PROPERTY_CODE', value_name: ' NLA7741733 ' }],
+          }),
+        ]),
+    ]);
+
+    const page = unwrap(await catalog.online({ ...ACCOUNT, offset: 0, limit: 20 }));
+
+    expect(page.items.map((i) => i.reference)).toEqual(['NLA7741733']);
+  });
+
   it('lists a page of the active items with their operation, type and reference', async () => {
     const { catalog, requests } = setup([
       () => Response.json({ results: ['MLA1', 'MLA2'], paging: { total: 179 } }),

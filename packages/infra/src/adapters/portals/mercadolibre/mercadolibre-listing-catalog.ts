@@ -11,7 +11,7 @@ import type {
 import { err, ok, type PageSlice, type Result } from '@norde/core/shared';
 import { z } from 'zod';
 
-import { listingTypeOf, operationOfCategory } from './mercadolibre-listing';
+import { listingTypeOf, operationOfCategory, sellerReference } from './mercadolibre-listing';
 import {
   MercadoLibreReads,
   type MercadoLibreReadError,
@@ -76,9 +76,7 @@ function operationOf(item: Item): ListingOperation | undefined {
  * con el código del emprendimiento adelante (`NBU70377 AP7794303`): queda el de la unidad.
  */
 function referenceOf(item: Item): string | undefined {
-  const sku = item.attributes?.find((a) => a.id === 'SELLER_SKU')?.value_name;
-  const raw = (item.seller_custom_field ?? sku ?? '').trim();
-  return raw === '' ? undefined : raw.split(/\s+/).at(-1);
+  return sellerReference(item)?.split(/\s+/).at(-1);
 }
 
 function titleOf(item: Item): string {

@@ -7,7 +7,7 @@ import type { InfraLogger } from '../../../shared/logger';
 import { MercadoLibreLeads } from './mercadolibre-leads';
 
 // Respuestas de `/vis/users/{id}/leads/buyers` y `/questions/{id}`, recortadas de la doc de "Leads"
-// de la guía de inmuebles.
+// de la guía de inmuebles. El multiget `/items?ids=` lo contesta `items` (por defecto, sin avisos).
 const TOKEN = 'APP_USR-test-access-token'; // gitleaks:allow
 const SINCE = new Date('2026-10-16T12:00:00Z');
 const ACCOUNT = { portal: 'mercadolibre', externalAccountId: '3773207548', since: SINCE } as const;
@@ -41,7 +41,10 @@ const WHATSAPP_LEAD = {
   item_id: 'MLA1430828018',
 };
 
-function setup(responses: (() => Response)[], options: { tokenMissing?: boolean } = {}) {
+function setup(
+  responses: (() => Response)[],
+  options: { tokenMissing?: boolean; items?: (ids: string[]) => Response } = {},
+) {
   const requests: { path: string; query: URLSearchParams }[] = [];
   const logs: string[] = [];
   const logger: InfraLogger = {
@@ -52,6 +55,10 @@ function setup(responses: (() => Response)[], options: { tokenMissing?: boolean 
   const fakeFetch: typeof fetch = (input) => {
     const url = new URL(input instanceof Request ? input.url : input.toString());
     requests.push({ path: url.pathname, query: url.searchParams });
+    if (url.pathname === '/items') {
+      const ids = (url.searchParams.get('ids') ?? '').split(',');
+      return Promise.resolve(options.items ? options.items(ids) : Response.json([]));
+    }
     const next = responses.shift();
     if (!next) throw new Error(`Unexpected request ${url.pathname}`);
     return Promise.resolve(next());
@@ -103,11 +110,12 @@ describe('MercadoLibreLeads.recent', () => {
     ]);
     expect(requests.map((r) => r.path)).toEqual([
       '/vis/users/3773207548/leads/buyers',
+      '/items',
       '/questions/12776297658',
     ]);
     expect(requests[0]?.query.get('date_from')).toBe('2026-10-16');
     expect(requests[0]?.query.get('limit')).toBe('50');
-    expect(requests[1]?.query.get('api_version')).toBe('4');
+    expect(requests[2]?.query.get('api_version')).toBe('4');
     expect(logs.join()).not.toContain('john@example.com');
   });
 
@@ -138,7 +146,8 @@ describe('MercadoLibreLeads.recent', () => {
       [QUESTION_LEAD.id, undefined],
       [WHATSAPP_LEAD.id, undefined],
     ]);
-    expect(requests.map((r) => r.path)).toEqual(['/vis/users/3773207548/leads/buyers']);
+    expect(requests.map((r) => r.path)).toEqual(['/vis/users/3773207548/leads/buyers', '/items']);
+    expect(requests[1]?.query.get('ids')).toBe(WHATSAPP_LEAD.item_id);
   });
 
   it('maps the contact types and leaves a banned or deleted question without text', async () => {
@@ -206,8 +215,97 @@ describe('MercadoLibreLeads.recent', () => {
       ['quote', UNIT],
       ['quote', undefined],
     ]);
-    expect(requests[1]?.path).toBe('/quotations/5992689');
-    expect(requests[1]?.query.get('caller.type')).toBe('seller');
+    expect(requests[2]?.path).toBe('/quotations/5992689');
+    expect(requests[2]?.query.get('caller.type')).toBe('seller');
+  });
+
+  it('takes the internal key of the listing that another system published', async () => {
+    const { leads, requests } = setup(
+      [
+        () =>
+          Response.json({
+            results: [
+              buyer(1, [WHATSAPP_LEAD]),
+              buyer(2, [{ ...WHATSAPP_LEAD, id: 'sku', item_id: 'MLA2' }]),
+              buyer(3, [{ ...WHATSAPP_LEAD, id: 'unit', item_id: 'MLA3' }]),
+              buyer(4, [{ ...WHATSAPP_LEAD, id: 'none', item_id: 'MLA4' }]),
+              buyer(5, [{ ...WHATSAPP_LEAD, id: 'gone', item_id: 'MLA5' }]),
+              buyer(6, [{ ...WHATSAPP_LEAD, id: 'again', item_id: 'MLA2' }]),
+            ],
+            paging: { total: 6 },
+          }),
+      ],
+      {
+        items: () =>
+          Response.json([
+            { code: 200, body: { id: 'MLA1430828018', seller_custom_field: ' NPH456198 ' } },
+            {
+              code: 200,
+              body: {
+                id: 'MLA2',
+                seller_custom_field: null,
+                attributes: [{ id: 'SELLER_SKU', value_name: 'NAP7794303' }],
+              },
+            },
+            { code: 200, body: { id: 'MLA3', seller_custom_field: 'NBU70377 AP7794303' } },
+            { code: 200, body: { id: 'MLA4', seller_custom_field: '', attributes: [] } },
+            { code: 404, body: { message: 'not found' } },
+          ]),
+      },
+    );
+
+    const page = unwrap(await leads.recent({ ...ACCOUNT, offset: 0, limit: 100 }));
+
+    expect(page.items.map((l) => [l.externalId, l.listingCode, l.listingReference])).toEqual([
+      [WHATSAPP_LEAD.id, 'MLA1430828018', 'NPH456198'],
+      ['sku', 'MLA2', 'NAP7794303'],
+      ['unit', 'MLA3', 'NBU70377 AP7794303'],
+      ['none', 'MLA4', undefined],
+      ['gone', 'MLA5', undefined],
+      ['again', 'MLA2', 'NAP7794303'],
+    ]);
+    const items = requests.filter((r) => r.path === '/items');
+    expect(items).toHaveLength(1);
+    expect(items[0]?.query.get('ids')).toBe('MLA1430828018,MLA2,MLA3,MLA4,MLA5');
+    expect(items[0]?.query.get('attributes')).toBe('id,seller_custom_field,attributes');
+  });
+
+  it('asks for the listings 20 at a time and not for leads the inbox already has', async () => {
+    const buyers = Array.from({ length: 25 }, (_, i) =>
+      buyer(i, [{ ...WHATSAPP_LEAD, id: `w${String(i)}`, item_id: `MLA${String(i)}` }]),
+    );
+    const { leads, requests } = setup([
+      () => Response.json({ results: buyers, paging: { total: 25 } }),
+    ]);
+
+    unwrap(
+      await leads.recent({
+        ...ACCOUNT,
+        offset: 0,
+        limit: 100,
+        alreadyReceived: () => Promise.resolve(new Set(['w0'])),
+      }),
+    );
+
+    const items = requests.filter((r) => r.path === '/items').map((r) => r.query.get('ids'));
+    expect(items.map((ids) => ids?.split(',').length)).toEqual([20, 4]);
+    expect(items.join(',').split(',')).not.toContain('MLA0');
+  });
+
+  it('reports MercadoLibre down when the listings cannot be read', async () => {
+    const page = { ...ACCOUNT, offset: 0, limit: 100 };
+    const buyers = () =>
+      Response.json({ results: [buyer(1, [WHATSAPP_LEAD])], paging: { total: 1 } });
+    expect(
+      unwrapErr(
+        await setup([buyers], { items: () => Response.json({}, { status: 500 }) }).leads.recent(
+          page,
+        ),
+      ),
+    ).toEqual({ type: 'PortalUnavailable' });
+    expect(
+      unwrapErr(await setup([buyers], { items: () => Response.json({ x: 1 }) }).leads.recent(page)),
+    ).toEqual({ type: 'PortalUnavailable' });
   });
 
   it('keeps asking when MercadoLibre returns fewer buyers than requested', async () => {
@@ -226,7 +324,10 @@ describe('MercadoLibreLeads.recent', () => {
     const page = unwrap(await leads.recent({ ...ACCOUNT, offset: 0, limit: 100 }));
 
     expect(page.items.map((l) => l.externalId)).toEqual([WHATSAPP_LEAD.id, 'w2', 'w3']);
-    expect(requests.map((r) => r.query.get('offset'))).toEqual(['0', '1']);
+    expect(requests.filter((r) => r.path !== '/items').map((r) => r.query.get('offset'))).toEqual([
+      '0',
+      '1',
+    ]);
   });
 
   it('counts buyers, not contacts, and the buyers that came without contacts', async () => {

@@ -10,6 +10,7 @@ import type {
 import { err, ok, type Result } from '@norde/core/shared';
 import { z } from 'zod';
 
+import { sellerReference } from './mercadolibre-listing';
 import {
   MercadoLibreReads,
   type MercadoLibreReadError,
@@ -22,6 +23,8 @@ type LeadsError = PortalNotConfiguredError | PortalUnavailableError;
 
 /** Interesados por pedido: el máximo que se le pide a `/vis/users/{id}/leads/buyers`. */
 const ML_PAGE_SIZE = 50;
+/** Lo que acepta el multiget de items (`/items?ids=`) por pedido. */
+const MULTIGET_SIZE = 20;
 
 const LeadSchema = z
   .object({
@@ -57,6 +60,18 @@ const QuotationSchema = z
   .loose();
 const UnitIdSchema = z.uuid();
 
+/** El aviso, solo con lo que lleva la clave interna del sistema que lo cargó. */
+const ItemSchema = z
+  .object({
+    id: z.string(),
+    seller_custom_field: z.string().nullish(),
+    attributes: z
+      .array(z.object({ id: z.string(), value_name: z.string().nullish() }).loose())
+      .nullish(),
+  })
+  .loose();
+const MultigetSchema = z.array(z.object({ code: z.number(), body: z.unknown() }));
+
 const QuestionSchema = z
   .object({ text: z.string().nullish(), status: z.string().nullish() })
   .loose();
@@ -77,7 +92,8 @@ const KINDS: Readonly<Record<string, PortalLeadKind>> = {
  * SDK. Lee `/vis/users/{id}/leads/buyers` desde la fecha pedida: ML agrupa los contactos por
  * interesado y aviso, con su nombre, email y teléfono, y acá se aplanan (un contacto por lead). El
  * texto de una pregunta se lee de `/questions/{id}`, y la unidad de una cotización de un
- * emprendimiento, de `/quotations/{id}`. Los anónimos (`guest`) no se piden: no traen
+ * emprendimiento, de `/quotations/{id}`. De los avisos se lee la clave interna (`/items?ids=`): en
+ * los que publicó otro sistema (Tokko) es el código de la propiedad. Los anónimos (`guest`) no se piden: no traen
  * cómo contactarlos. Nunca loguea datos del interesado.
  */
 export class MercadoLibreLeads implements PortalLeadSource {
@@ -126,6 +142,14 @@ export class MercadoLibreLeads implements PortalLeadSource {
         input.alreadyReceived === undefined || ids.length === 0
           ? new Set<string>()
           : await input.alreadyReceived(ids);
+      const itemIds = parsed.data.results.flatMap((buyer) =>
+        (buyer.leads ?? []).flatMap((l) => {
+          const itemId = l.item_id ?? buyer.item_id;
+          return received.has(l.id) || !itemId ? [] : [itemId];
+        }),
+      );
+      const references = await this.#references(portal, itemIds);
+      if (references.isErr()) return err(portError(references.error));
 
       for (const buyer of parsed.data.results) {
         if ((buyer.leads ?? []).length === 0) skipped += 1;
@@ -142,6 +166,7 @@ export class MercadoLibreLeads implements PortalLeadSource {
               ? await this.#quotedUnit(portal, lead.external_id)
               : ok(undefined);
           if (unit.isErr()) return err(portError(unit.error));
+          const listingCode = lead.item_id ?? buyer.item_id ?? undefined;
           const receivedAt = lead.created_at ? new Date(lead.created_at) : undefined;
           leads.push({
             externalId: lead.id,
@@ -151,9 +176,10 @@ export class MercadoLibreLeads implements PortalLeadSource {
             email: buyer.email ?? undefined,
             phone: buyer.phone ?? undefined,
             message: message.value,
-            listingCode: lead.item_id ?? buyer.item_id ?? undefined,
+            listingCode,
             unitPropertyId: unit.value,
-            listingReference: undefined,
+            listingReference:
+              details && listingCode !== undefined ? references.value.get(listingCode) : undefined,
           });
         }
       }
@@ -162,6 +188,39 @@ export class MercadoLibreLeads implements PortalLeadSource {
       if (returned === 0 || offset >= total) break;
     }
     return ok({ items: leads, total, read: offset - input.offset, skipped });
+  }
+
+  /**
+   * La clave interna de cada aviso, por su ID. Así se encuentra la propiedad de un aviso que Norde
+   * no maneja (lo publicó Tokko): su clave es el código de la propiedad. Los avisos que ML no
+   * encuentra o que no tienen clave no están.
+   */
+  async #references(
+    portal: PortalId,
+    itemIds: readonly string[],
+  ): Promise<Result<ReadonlyMap<string, string>, MercadoLibreReadError>> {
+    const ids = [...new Set(itemIds)];
+    const references = new Map<string, string>();
+    for (let i = 0; i < ids.length; i += MULTIGET_SIZE) {
+      const query = new URLSearchParams({
+        ids: ids.slice(i, i + MULTIGET_SIZE).join(','),
+        attributes: 'id,seller_custom_field,attributes',
+      });
+      const read = await this.#api.get(portal, `/items?${query.toString()}`);
+      if (read.isErr()) return err(read.error);
+      const parsed = MultigetSchema.safeParse(read.value);
+      if (!parsed.success) {
+        this.#api.unexpected(portal, '/items');
+        return err({ type: 'PortalUnavailable' });
+      }
+      for (const entry of parsed.data) {
+        if (entry.code !== 200) continue;
+        const item = ItemSchema.safeParse(entry.body);
+        const reference = item.success ? sellerReference(item.data) : undefined;
+        if (item.success && reference !== undefined) references.set(item.data.id, reference);
+      }
+    }
+    return ok(references);
   }
 
   /**

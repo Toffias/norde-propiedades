@@ -435,6 +435,8 @@ export interface PanelPropertyDetail {
   readonly features: readonly {
     readonly id: string;
     readonly kind: string;
+    /** Clave estable del catálogo (`amenity-pileta`): la usan los portales para traducirla. */
+    readonly key: string;
     readonly name: string;
   }[];
   readonly tags: readonly {

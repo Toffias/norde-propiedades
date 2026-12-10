@@ -86,7 +86,20 @@ export interface ListingSource {
     readonly surfaceTotalM2: number | undefined;
     readonly surfaceCoveredM2: number | undefined;
     readonly surfaceLandM2: number | undefined;
+    /** Metros de frente y de fondo del lote. */
+    readonly frontM: number | undefined;
+    readonly depthM: number | undefined;
   };
+  /**
+   * El piso de la propiedad, tal como se cargó ("4", "PB"). Los portales lo publican como dato
+   * aparte ("piso de la unidad"); nunca va en la dirección.
+   */
+  readonly floor: string | undefined;
+  /**
+   * Las claves estables del catálogo de servicios, ambientes y adicionales que tiene marcadas
+   * (`service-gas-natural`, `room-balcon`, `amenity-pileta`). Cada portal traduce las que conoce.
+   */
+  readonly featureKeys: readonly string[];
   /** Expensas en pesos. */
   readonly expensesCents: bigint | undefined;
   readonly creditEligible: boolean;

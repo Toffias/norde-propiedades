@@ -1769,7 +1769,9 @@ export class StubPropertyDetailLookups implements PropertyDetailLookups {
   }
 
   features(ids: readonly string[]) {
-    return Promise.resolve(ids.map((id) => ({ id, kind: 'amenity', name: `Ítem ${id}` })));
+    return Promise.resolve(
+      ids.map((id) => ({ id, kind: 'amenity', key: `amenity-item-${id}`, name: `Ítem ${id}` })),
+    );
   }
 
   tags(ids: readonly string[]) {

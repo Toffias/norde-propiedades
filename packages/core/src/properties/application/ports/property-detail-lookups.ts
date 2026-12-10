@@ -11,9 +11,15 @@ import type {
 export interface PropertyDetailLookups {
   /** La ubicación y sus ancestros, de la raíz hacia abajo. */
   locationPath(locationId: string): Promise<readonly PropertyLocationLevel[]>;
-  features(
-    ids: readonly string[],
-  ): Promise<readonly { readonly id: string; readonly kind: string; readonly name: string }[]>;
+  /** Con su clave estable (`amenity-pileta`): no cambia al renombrar el ítem. */
+  features(ids: readonly string[]): Promise<
+    readonly {
+      readonly id: string;
+      readonly kind: string;
+      readonly key: string;
+      readonly name: string;
+    }[]
+  >;
   tags(ids: readonly string[]): Promise<
     readonly {
       readonly id: string;

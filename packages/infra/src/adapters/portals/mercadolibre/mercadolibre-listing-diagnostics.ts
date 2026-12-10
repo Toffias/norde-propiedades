@@ -15,7 +15,7 @@ import {
 
 /**
  * Los campos del ítem que explican su estado y cómo lo ve MercadoLibre. Lista blanca: no entran el
- * contacto del vendedor (`seller_contact`), la ubicación exacta ni las descripciones (solo su largo).
+ * contacto del vendedor (`seller_contact`), el texto de la dirección ni las descripciones (solo su largo).
  */
 const ITEM_FIELDS = [
   'id',
@@ -68,6 +68,44 @@ const ItemSchema = z
       .nullish(),
   })
   .loose();
+
+const PlaceSchema = z.object({ id: z.string().nullish(), name: z.string().nullish() }).nullish();
+/** La ubicación como la guardó MercadoLibre. De la dirección solo importa si está. */
+const LocationSchema = z
+  .object({
+    address_line: z.string().nullish(),
+    zip_code: z.string().nullish(),
+    neighborhood: PlaceSchema,
+    city: PlaceSchema,
+    state: PlaceSchema,
+    country: PlaceSchema,
+    latitude: z.number().nullish(),
+    longitude: z.number().nullish(),
+  })
+  .loose();
+
+/**
+ * Cómo ubicó MercadoLibre el aviso: los niveles con su ID y su nombre, las coordenadas, y si tiene
+ * dirección y código postal (sin el texto de la dirección).
+ */
+function locationDetails(raw: unknown) {
+  const parsed = LocationSchema.safeParse(raw);
+  if (!parsed.success) return undefined;
+  const { address_line, zip_code, neighborhood, city, state, country, latitude, longitude } =
+    parsed.data;
+  const filled = (value: string | null | undefined) =>
+    value !== null && value !== undefined && value.trim() !== '';
+  return {
+    has_address_line: filled(address_line),
+    has_zip_code: filled(zip_code),
+    neighborhood,
+    city,
+    state,
+    country,
+    latitude,
+    longitude,
+  };
+}
 
 const DescriptionSchema = z.object({ plain_text: z.string().nullish() }).loose();
 
@@ -211,6 +249,8 @@ export class MercadoLibreListingDiagnostics implements PortalListingDiagnosticsR
       item: {
         ...fields,
         description_length: descriptionLength,
+        location: locationDetails(raw.location),
+        geolocation: raw.geolocation,
         attributes: (parsed.data.attributes ?? []).map((a) => ({
           id: a.id,
           value: a.value_name ?? undefined,

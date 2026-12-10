@@ -22,7 +22,15 @@ const CLOSED_ITEM = {
   stop_time: '2026-12-05T18:46:23.235Z',
   last_updated: '2026-12-05T18:46:23.257Z',
   seller_contact: { contact: 'Ana', phone: '1144445555', email: 'ana@norde.com' },
-  location: { address_line: 'Carhue 150' },
+  location: {
+    address_line: 'Carhue 150',
+    zip_code: '',
+    neighborhood: { id: 'TUxBQkxJTjM2ODFa', name: 'Liniers' },
+    city: { id: 'TUxBQ0NBUGZlZG1sYQ', name: 'Capital Federal' },
+    latitude: -34.64,
+    longitude: -58.52,
+  },
+  geolocation: { latitude: -34.64, longitude: -58.52 },
   attributes: [{ id: 'OPERATION', name: 'Operación', value_name: 'Venta', values: [] }],
   pictures: [{ id: '123-MLA', url: 'http://x', size: '500x375', max_size: '1200x900' }],
 };
@@ -134,6 +142,15 @@ describe('MercadoLibreListingDiagnostics', () => {
     expect(item).toMatchObject({
       status: 'closed',
       description_length: 20,
+      location: {
+        has_address_line: true,
+        has_zip_code: false,
+        neighborhood: { id: 'TUxBQkxJTjM2ODFa', name: 'Liniers' },
+        city: { id: 'TUxBQ0NBUGZlZG1sYQ', name: 'Capital Federal' },
+        latitude: -34.64,
+        longitude: -58.52,
+      },
+      geolocation: { latitude: -34.64, longitude: -58.52 },
       sub_status: ['pack_quota_assigned'],
       listing_type_id: 'silver',
       stop_time: '2026-12-05T18:46:23.235Z',

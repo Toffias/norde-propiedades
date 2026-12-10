@@ -165,6 +165,26 @@ describe('listingAttributes', () => {
     expect(rent).toContainEqual({ id: 'HAS_CABLE_TV', value_name: 'Sí' });
   });
 
+  it('sends the expenses of a home as 0 when it has none, and leaves them out of a lot', () => {
+    const home = listingSource({ expensesCents: undefined });
+    expect(listingAttributes({ ...SALE, source: home })).toContainEqual({
+      id: 'MAINTENANCE_FEE',
+      value_name: '0 ARS',
+    });
+    const lot = listingSource({
+      kind: 'land',
+      expensesCents: undefined,
+      characteristics: {
+        ...listingSource().characteristics,
+        surfaceTotalM2: undefined,
+        surfaceLandM2: 300,
+      },
+    });
+    expect(listingAttributes({ ...SALE, source: lot }).map((a) => a.id)).not.toContain(
+      'MAINTENANCE_FEE',
+    );
+  });
+
   it('sends each attribute once', () => {
     const source = listingSource({
       characteristics: { ...listingSource().characteristics, toilets: 1 },

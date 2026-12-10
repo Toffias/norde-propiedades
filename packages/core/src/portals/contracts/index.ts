@@ -171,12 +171,16 @@ export interface PortalItemDiagnosisView {
   readonly item: Readonly<Record<string, unknown>> | undefined;
   /** La última moderación del aviso, si tuvo. */
   readonly lastModeration: unknown;
+  /** `found`: hay una; `none`: el portal dice que no tuvo; `failed`: no se pudo leer. */
+  readonly moderationRead: 'found' | 'none' | 'failed';
 }
 
 /** Los avisos pedidos y los paquetes de la cuenta (activos y vencidos), tal cual los da el portal. */
 export interface PortalListingsDiagnosisView {
   readonly items: readonly PortalItemDiagnosisView[];
   readonly packages: unknown;
+  /** El estado de la cuenta para publicar, sin datos personales; `undefined` si no se pudo leer. */
+  readonly account: Readonly<Record<string, unknown>> | undefined;
 }
 
 // ---------- Publicaciones ----------

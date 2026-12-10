@@ -15,10 +15,11 @@ import {
 
 /**
  * Los campos del ítem que explican su estado y cómo lo ve MercadoLibre. Lista blanca: no entran el
- * contacto del vendedor (`seller_contact`), la ubicación exacta ni las descripciones.
+ * contacto del vendedor (`seller_contact`), la ubicación exacta ni las descripciones (solo su largo).
  */
 const ITEM_FIELDS = [
   'id',
+  'video_id',
   'site_id',
   'seller_id',
   'category_id',
@@ -68,6 +69,31 @@ const ItemSchema = z
   })
   .loose();
 
+const DescriptionSchema = z.object({ plain_text: z.string().nullish() }).loose();
+
+/**
+ * Lo que dice `/users/me` sobre si la cuenta puede publicar. Lista blanca: no entran nombre, mail,
+ * teléfono, documento ni dirección.
+ */
+const AccountSchema = z
+  .object({
+    user_type: z.string().nullish(),
+    tags: z.array(z.string()).nullish(),
+    site_id: z.string().nullish(),
+    seller_experience: z.string().nullish(),
+    status: z
+      .object({
+        site_status: z.string().nullish(),
+        required_action: z.string().nullish(),
+        confirmed_email: z.boolean().nullish(),
+        list: z.unknown().optional(),
+        sell: z.unknown().optional(),
+        billing: z.unknown().optional(),
+      })
+      .nullish(),
+  })
+  .loose();
+
 /**
  * Diagnóstico de soporte de avisos de MercadoLibre (solo lectura): el ítem con sus campos de
  * estado, sus atributos y sus fotos (tamaños), su última moderación y los paquetes de la cuenta,
@@ -95,7 +121,41 @@ export class MercadoLibreListingDiagnostics implements PortalListingDiagnosticsR
     const path = `/users/${encodeURIComponent(externalAccountId)}/classifieds_promotion_packs`;
     const packages = await this.#api.get(portal, `${path}?package_content=ALL`);
     if (packages.isErr()) return err(packages.error);
-    return ok({ items, packages: packages.value });
+    return ok({ items, packages: packages.value, account: await this.#account(portal) });
+  }
+
+  /** El estado de la cuenta para publicar. Si no se puede leer, el diagnóstico sigue sin él. */
+  async #account(portal: PortalId): Promise<Readonly<Record<string, unknown>> | undefined> {
+    const read = await this.#api.get(portal, '/users/me');
+    if (read.isErr()) return undefined;
+    const parsed = AccountSchema.safeParse(read.value);
+    if (!parsed.success) return undefined;
+    const { user_type, tags, site_id, seller_experience, status } = parsed.data;
+    return {
+      user_type,
+      tags,
+      site_id,
+      seller_experience,
+      status:
+        status === undefined || status === null
+          ? undefined
+          : {
+              site_status: status.site_status,
+              required_action: status.required_action,
+              confirmed_email: status.confirmed_email,
+              list: status.list,
+              sell: status.sell,
+              billing: status.billing,
+            },
+    };
+  }
+
+  /** Cuántos caracteres de descripción guardó el portal: 0 si no tiene, `undefined` si no se leyó. */
+  async #descriptionLength(portal: PortalId, id: string): Promise<number | undefined> {
+    const read = await this.#api.get(portal, `/items/${id}/description`, { notFound: true });
+    if (read.isErr()) return undefined;
+    if (read.value === undefined) return 0;
+    return DescriptionSchema.safeParse(read.value).data?.plain_text?.length ?? 0;
   }
 
   async #item(
@@ -106,7 +166,13 @@ export class MercadoLibreListingDiagnostics implements PortalListingDiagnosticsR
     const read = await this.#api.get(portal, `/items/${id}`, { notFound: true });
     if (read.isErr()) return err(read.error);
     if (read.value === undefined) {
-      return ok({ externalId, found: false, item: undefined, lastModeration: undefined });
+      return ok({
+        externalId,
+        found: false,
+        item: undefined,
+        lastModeration: undefined,
+        moderationRead: 'none',
+      });
     }
     const parsed = ItemSchema.safeParse(read.value);
     if (!parsed.success) return this.#api.unexpected(portal, '/items');
@@ -117,6 +183,7 @@ export class MercadoLibreListingDiagnostics implements PortalListingDiagnosticsR
     if (moderation.isErr() && moderation.error.type === 'PortalCredentialsMissing') {
       return err(moderation.error);
     }
+    const descriptionLength = await this.#descriptionLength(portal, id);
     const raw: Readonly<Record<string, unknown>> = parsed.data;
     const fields = Object.fromEntries(
       ITEM_FIELDS.filter((field) => field in raw).map((field) => [field, raw[field]]),
@@ -126,6 +193,7 @@ export class MercadoLibreListingDiagnostics implements PortalListingDiagnosticsR
       found: true,
       item: {
         ...fields,
+        description_length: descriptionLength,
         attributes: (parsed.data.attributes ?? []).map((a) => ({
           id: a.id,
           value: a.value_name ?? undefined,
@@ -137,6 +205,11 @@ export class MercadoLibreListingDiagnostics implements PortalListingDiagnosticsR
         })),
       },
       lastModeration: moderation.isOk() ? moderation.value : undefined,
+      moderationRead: moderation.isErr()
+        ? 'failed'
+        : moderation.value === undefined
+          ? 'none'
+          : 'found',
     });
   }
 }

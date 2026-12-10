@@ -60,7 +60,7 @@ export class DrizzlePropertyDetailLookups implements PropertyDetailLookups {
   async features(ids: readonly string[]) {
     if (ids.length === 0) return [];
     return this.db
-      .select({ id: features.id, kind: features.kind, name: features.name })
+      .select({ id: features.id, kind: features.kind, key: features.key, name: features.name })
       .from(features)
       .where(inArray(features.id, [...ids]))
       .orderBy(asc(features.kind), asc(features.position), asc(features.id))

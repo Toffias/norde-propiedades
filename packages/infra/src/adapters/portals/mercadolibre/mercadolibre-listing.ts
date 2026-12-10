@@ -7,6 +7,8 @@ import {
   type PropertyListingContent,
 } from '@norde/core/portals';
 
+import { featureAttributes } from './mercadolibre-features';
+
 // Traducción pura de una publicación al aviso de MercadoLibre (categoría, atributos, contacto). Los
 // IDs salen de la API pública de categorías de MLA (`/categories/{id}/attributes`), relevados el
 // 2026-10-06. Sin llamadas a la API: lo que necesita red (ubicación, token) está en el conector.
@@ -219,7 +221,6 @@ export function listingAttributes(content: PropertyListingContent): MlAttribute[
     if (RESIDENTIAL.includes(source.kind)) {
       add('ROOMS', c.rooms === undefined ? undefined : quantity(c.rooms));
       add('BEDROOMS', c.bedrooms === undefined ? undefined : quantity(c.bedrooms));
-      if (c.toilets !== undefined) add('HAS_HALF_BATH', yesNo(c.toilets > 0));
     }
     add('FULL_BATHROOMS', c.bathrooms === undefined ? undefined : quantity(c.bathrooms));
     add('PARKING_LOTS', quantity(c.parkingSpaces ?? 0));
@@ -246,6 +247,8 @@ export function listingAttributes(content: PropertyListingContent): MlAttribute[
     add('SUITABLE_FOR_MORTGAGE_LOAN', yesNo(source.creditEligible));
   }
   if (!(source.kind === 'ph' && operation === 'sale')) add('PROPERTY_CODE', source.code);
+  const category = categoryOf(source.kind, operation);
+  if (category !== undefined) attributes.push(...featureAttributes(category, source));
   return attributes;
 }
 
@@ -257,17 +260,24 @@ export function splitPhone(e164: string | undefined) {
   return { countryCode: '54', number: digits.slice(2) };
 }
 
-/** El contacto del aviso. MercadoLibre exige el WhatsApp (`country_code2` y `phone2`). */
+/**
+ * El contacto del aviso. MercadoLibre exige el WhatsApp (`country_code2` y `phone2`) y pide el objeto
+ * completo, como en su guía: lo que no tenemos va vacío. El código de área va dentro del número.
+ */
 export function sellerContact(source: Pick<ListingSource, 'contact'>) {
   const phone = splitPhone(source.contact.phone);
   const whatsapp = splitPhone(source.contact.whatsapp);
   return {
     contact: source.contact.name.slice(0, 60),
-    ...(source.contact.email === undefined ? {} : { email: source.contact.email }),
-    ...(phone === undefined ? {} : { country_code: phone.countryCode, phone: phone.number }),
+    other_info: '',
+    country_code: phone?.countryCode ?? '',
+    area_code: '',
+    phone: phone?.number ?? '',
     ...(whatsapp === undefined
       ? {}
       : { country_code2: whatsapp.countryCode, phone2: whatsapp.number }),
+    email: source.contact.email ?? '',
+    webpage: '',
   };
 }
 

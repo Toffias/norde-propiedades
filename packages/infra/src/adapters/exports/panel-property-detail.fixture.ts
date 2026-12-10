@@ -64,8 +64,8 @@ export const PANEL_PROPERTY_DETAIL: PanelPropertyDetail = {
     expensesCents: 8_500_000n,
   },
   features: [
-    { id: 'f1', kind: 'amenity', name: 'Pileta' },
-    { id: 'f2', kind: 'service', name: 'Gas natural' },
+    { id: 'f1', kind: 'amenity', key: 'amenity-pileta', name: 'Pileta' },
+    { id: 'f2', kind: 'service', key: 'service-gas-natural', name: 'Gas natural' },
   ],
   tags: [],
   customAttributes: [],

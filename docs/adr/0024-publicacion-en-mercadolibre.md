@@ -58,6 +58,7 @@ La etapa 2 de #14 publica las propiedades del panel en MercadoLibre: el equipo p
   - Se mandan los obligatorios de cada categoría y los opcionales que tenemos (antigüedad, expensas, orientación, disposición, amoblado, apto crédito, código).
   - Las cocheras vacías van como 0.
   - El acceso de los terrenos va como "Otro" (decisiones de Norde).
+  - **Actualización (paridad con Tokko, 2026-12):** también van los servicios, ambientes y adicionales de la ficha, traducidos por su clave estable del catálogo (`service-gas-natural` → `HAS_NATURAL_GAS`, `room-balcon` → `HAS_BALCONY`, `amenity-pileta` → `HAS_SWIMMING_POOL`) en `mercadolibre-features.ts`. Como hace Tokko, los atributos de sí o no se mandan todos: "Sí" lo marcado y "No" el resto. Se suman las bauleras (1 con baulera, si no 0), el tipo de seguridad "24 horas", el piso de la unidad (número o PB; nunca en la dirección) y el frente y el fondo de los terrenos. Cada categoría acepta atributos distintos: una tabla relevada de la API pública deja afuera los que la categoría no tiene. Un ítem del catálogo sin equivalente en ML (o creado por Norde) no se manda. Quedan afuera el horario de contacto, que no cargamos, y "Tiene plano", que calcula ML.
 - **Ubicación:**
   - Se recorre el árbol público de ML comparando los nombres de nuestro catálogo, sin acentos ni puntuación. CABA va a Capital Federal y la provincia de Buenos Aires se busca en todas sus regiones.
   - Si no encuentra el barrio, publica con la ciudad. Si no encuentra la ciudad, el aviso queda con error y dice qué lugar no encontró.

@@ -64,9 +64,13 @@ const DETAIL = {
     surfaceCoveredM2: 65,
     surfaceSemiCoveredM2: undefined,
     surfaceLandM2: undefined,
-    frontM: undefined,
+    frontM: 8.66,
     depthM: undefined,
   },
+  features: [
+    { id: 'f1', kind: 'service', key: 'service-gas-natural', name: 'Gas natural' },
+    { id: 'f2', kind: 'room', key: 'room-balcon', name: 'Balcón aterrazado' },
+  ],
   deal: {
     isExclusive: false,
     acceptsSwap: false,
@@ -169,7 +173,15 @@ describe('listingSourceReader', () => {
     ]);
   });
 
-  it('never publishes the floor or the unit', async () => {
+  it('passes the floor apart, the lot sizes and the catalog keys, not the names', async () => {
+    const { reader } = setup();
+    const source = await reader.read(PROPERTY_ID);
+    expect(source?.floor).toBe('4');
+    expect(source?.characteristics).toMatchObject({ frontM: 8.66, depthM: undefined });
+    expect(source?.featureKeys).toEqual(['service-gas-natural', 'room-balcon']);
+  });
+
+  it('never puts the street number in what it publishes', async () => {
     const { reader } = setup();
     const source = await reader.read(PROPERTY_ID);
     expect(

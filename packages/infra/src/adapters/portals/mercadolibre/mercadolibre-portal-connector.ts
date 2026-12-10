@@ -77,7 +77,36 @@ const CLOSED_IN_PORTAL =
 const MODERATION_PENALTY =
   'MercadoLibre pausó el aviso por moderación: no se puede activar desde Norde. Revisalo en la cuenta de MercadoLibre.';
 
-const CreatedSchema = z.object({ id: z.string(), permalink: z.string().optional() });
+const CreatedSchema = z.object({
+  id: z.string(),
+  permalink: z.string().optional(),
+  status: z.string().nullish(),
+  sub_status: z.array(z.string()).nullish(),
+  tags: z.array(z.string()).nullish(),
+  stop_time: z.string().nullish(),
+  expiration_time: z.string().nullish(),
+  warnings: z
+    .array(z.object({ code: z.string().nullish(), message: z.string().nullish() }).loose())
+    .nullish(),
+});
+
+/**
+ * Lo que MercadoLibre contesta al crear el aviso, para el log: el estado inicial, hasta cuándo vive
+ * y sus advertencias (las da solo en esta respuesta).
+ */
+function createdDetails(created: z.infer<typeof CreatedSchema>) {
+  return {
+    status: created.status ?? undefined,
+    subStatus: created.sub_status ?? [],
+    tags: created.tags ?? [],
+    stopTime: created.stop_time ?? undefined,
+    expirationTime: created.expiration_time ?? undefined,
+    warnings: (created.warnings ?? []).map((w) => ({
+      code: w.code ?? undefined,
+      message: w.message ?? undefined,
+    })),
+  };
+}
 /** `GET /items/{id}/description`. */
 const DescriptionSchema = z.object({ plain_text: z.string().nullish() }).loose();
 /** Las fotos que MercadoLibre guardó del aviso (`GET /items/{id}`). */
@@ -194,7 +223,12 @@ export class MercadoLibrePortalConnector implements PortalConnector {
     const parsed = CreatedSchema.safeParse(created.value);
     if (!parsed.success) return this.#unexpected(portal, '/items');
     this.options.logger.info(
-      { portal, externalId: parsed.data.id, officialStoreId: store.value },
+      {
+        portal,
+        externalId: parsed.data.id,
+        officialStoreId: store.value,
+        ...createdDetails(parsed.data),
+      },
       'MercadoLibre listing created',
     );
     await this.#checkCreated(portal, parsed.data.id, {
@@ -385,6 +419,7 @@ export class MercadoLibrePortalConnector implements PortalConnector {
         externalId: parsed.data.id,
         units: item.variations.length,
         officialStoreId: store.value,
+        ...createdDetails(parsed.data),
       },
       'MercadoLibre development listing created',
     );

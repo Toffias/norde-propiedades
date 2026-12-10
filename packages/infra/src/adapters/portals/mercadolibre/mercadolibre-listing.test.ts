@@ -2,6 +2,7 @@ import { listingSource } from '@norde/core/portals/testing';
 import { PROPERTY_KINDS, portalRequiredFields } from '@norde/core/properties';
 import { describe, expect, it } from 'vitest';
 
+import { featureAttributes } from './mercadolibre-features';
 import {
   REQUIRED,
   categoryOf,
@@ -136,7 +137,8 @@ describe('listingProblems', () => {
 
 describe('listingAttributes', () => {
   it('maps an apartment for sale', () => {
-    expect(listingAttributes(SALE)).toEqual([
+    const attributes = listingAttributes(SALE);
+    expect(attributes.slice(0, 13)).toEqual([
       { id: 'TOTAL_AREA', value_name: '70 m²' },
       { id: 'COVERED_AREA', value_name: '65 m²' },
       { id: 'ROOMS', value_name: '3' },
@@ -151,6 +153,25 @@ describe('listingAttributes', () => {
       { id: 'SUITABLE_FOR_MORTGAGE_LOAN', value_name: 'Sí' },
       { id: 'PROPERTY_CODE', value_name: 'DEP0001' },
     ]);
+    expect(attributes.slice(13)).toEqual(featureAttributes('MLA401686', SALE.source));
+  });
+
+  it('sends the services, rooms and amenities of the category of the operation', () => {
+    const source = listingSource({ featureKeys: ['service-gas-natural', 'service-cable'] });
+    const sale = listingAttributes({ ...SALE, source });
+    const rent = listingAttributes({ ...SALE, source, operation: 'rent' });
+    expect(sale).toContainEqual({ id: 'HAS_NATURAL_GAS', value_name: 'Sí' });
+    expect(sale.map((a) => a.id)).not.toContain('HAS_CABLE_TV');
+    expect(rent).toContainEqual({ id: 'HAS_CABLE_TV', value_name: 'Sí' });
+  });
+
+  it('sends each attribute once', () => {
+    const source = listingSource({
+      characteristics: { ...listingSource().characteristics, toilets: 1 },
+      featureKeys: ['room-toilette'],
+    });
+    const ids = listingAttributes({ ...SALE, source }).map((a) => a.id);
+    expect(ids).toEqual([...new Set(ids)]);
   });
 
   it('sends "Otro" as the access of a lot', () => {
@@ -192,14 +213,33 @@ describe('seller contact', () => {
     expect(splitPhone('+14155550100')).toBeUndefined();
   });
 
-  it('sends the WhatsApp as phone2, as MercadoLibre requires', () => {
+  it('sends the whole object, with the WhatsApp as phone2, as MercadoLibre requires', () => {
     expect(sellerContact(listingSource())).toEqual({
       contact: 'Casa central',
-      email: 'ventas@norde.test',
+      other_info: '',
       country_code: '54',
+      area_code: '',
       phone: '1148000000',
       country_code2: '54',
       phone2: '91166000000',
+      email: 'ventas@norde.test',
+      webpage: '',
+    });
+  });
+
+  it('leaves empty what the branch does not have', () => {
+    const source = listingSource();
+    const contact = { ...source.contact, phone: undefined, email: undefined };
+    expect(sellerContact({ contact })).toEqual({
+      contact: 'Casa central',
+      other_info: '',
+      country_code: '',
+      area_code: '',
+      phone: '',
+      country_code2: '54',
+      phone2: '91166000000',
+      email: '',
+      webpage: '',
     });
   });
 });

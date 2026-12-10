@@ -169,6 +169,12 @@ export class MercadoLibreAccountReader
             { portal, ...itemStateDetails(body.data) },
             'MercadoLibre listing not active',
           );
+        } else if (externalIds.length === 1) {
+          // En lecturas de un solo aviso (webhook o resync) queda trazado si llegó a estar activo.
+          this.options.logger.info(
+            { portal, ...itemStateDetails(body.data) },
+            'MercadoLibre listing active',
+          );
         }
         const state = await this.#stateOf(portal, body.data);
         if (state.isErr()) return err(state.error);

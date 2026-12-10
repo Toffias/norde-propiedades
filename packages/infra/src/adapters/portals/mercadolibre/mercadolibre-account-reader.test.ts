@@ -215,6 +215,43 @@ describe('MercadoLibreAccountReader.states', () => {
     ]);
   });
 
+  it('logs when a single-item check finds the listing active', async () => {
+    const { reader, logs } = setup([
+      () =>
+        Response.json([
+          {
+            code: 200,
+            body: {
+              id: 'MLA1',
+              status: 'active',
+              sub_status: ['pack_quota_assigned'],
+              tags: [],
+              listing_type_id: 'silver',
+              date_created: '2026-12-10T15:00:00.000Z',
+              last_updated: '2026-12-10T15:01:20.000Z',
+              stop_time: '2027-09-06T04:00:00.000Z',
+            },
+          },
+        ]),
+    ]);
+
+    unwrap(await reader.states('mercadolibre', ['MLA1']));
+
+    expect(logs.map((l) => JSON.parse(l) as unknown)).toEqual([
+      {
+        portal: 'mercadolibre',
+        externalId: 'MLA1',
+        status: 'active',
+        subStatus: ['pack_quota_assigned'],
+        tags: [],
+        listingType: 'silver',
+        createdAt: '2026-12-10T15:00:00.000Z',
+        lastUpdated: '2026-12-10T15:01:20.000Z',
+        stopTime: '2027-09-06T04:00:00.000Z',
+      },
+    ]);
+  });
+
   it('asks for at most 20 listings per request', async () => {
     const ids = Array.from({ length: 21 }, (_, i) => `MLA${(i + 1).toString()}`);
     const { reader, requests } = setup([

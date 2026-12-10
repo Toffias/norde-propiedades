@@ -107,6 +107,11 @@ export function createMercadoLibreNotificationHandler(
       if (itemId === undefined) {
         options.logger.warn({ topic }, 'MercadoLibre notification for an account not connected');
       }
+    } else if (itemId !== undefined) {
+      options.logger.info(
+        { portal: notified.value.portal, topic, externalId: itemId },
+        'MercadoLibre item notification received',
+      );
     }
     return accepted();
   };

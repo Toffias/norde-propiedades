@@ -373,12 +373,15 @@ import {
   GetPortfolioSummary,
   GetPropertyStatistics,
   GetPublicationOverview,
+  GetSystemHealth,
   GetUnassignedInquiries,
   GetUpcomingSignings,
   GlobalSearch,
   ListAvailableDevelopments,
   ListAvailableProperties,
   ListBackgroundTasks,
+  ListFailedJobs,
+  ListOutboxFailures,
   ListPortalPublications,
   type ReportingPropertyProfiles,
 } from '@norde/core/reporting';
@@ -514,6 +517,7 @@ import {
   DrizzleHomeDashboardQuery,
   DrizzlePublicationOverviewQuery,
   DrizzleBackgroundTaskQuery,
+  DrizzleSystemHealthQuery,
   DrizzleNotifications,
   DrizzleReferenceCodeSequenceQuery,
   DrizzleRoleListQuery,
@@ -711,6 +715,12 @@ export interface Container {
   readonly aiMonitoring: {
     readonly summary: GetAiMonitoringSummary;
     readonly listHits: ListAiLimitHits;
+  };
+  /** Diagnóstico del sistema: la cola de eventos y los jobs que fallaron (ADR 0060). */
+  readonly systemHealth: {
+    readonly summary: GetSystemHealth;
+    readonly listFailedJobs: ListFailedJobs;
+    readonly listOutboxFailures: ListOutboxFailures;
   };
   /** Difusión en portales (#14): cuentas de MercadoLibre. Sin `PORTALS_ENABLED`, no existe. */
   readonly portals: PortalsUseCases | undefined;
@@ -1957,6 +1967,7 @@ function createContainer(): Container {
       summary: new GetAiMonitoringSummary({ monitoring: aiMonitoring, clock }),
       listHits: new ListAiLimitHits({ monitoring: aiMonitoring }),
     },
+    systemHealth: createSystemHealth(database.db, clock),
     portals: createPortalsUseCases(database.db, env, { ids, clock }, { properties, settings }),
     identity: {
       listUsers,
@@ -2354,6 +2365,15 @@ function siteRevalidation(env: Env, logger: Logger) {
   return {
     property: new RevalidatePublicProperty({ site }),
     development: new RevalidatePublicDevelopment({ site }),
+  };
+}
+
+function createSystemHealth(db: Database, clock: Clock): Container['systemHealth'] {
+  const health = new DrizzleSystemHealthQuery(db);
+  return {
+    summary: new GetSystemHealth({ health, clock }),
+    listFailedJobs: new ListFailedJobs({ health, clock }),
+    listOutboxFailures: new ListOutboxFailures({ health }),
   };
 }
 

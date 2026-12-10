@@ -29,6 +29,7 @@ const BRANDS = {
 const NOT_CREATED = [
   () => Response.json(ME),
   () => Response.json({ results: [], paging: { total: 0 } }),
+  () => Response.json({ results: [], paging: { total: 0 } }),
   () => Response.json(BRANDS),
 ];
 const ACTIVE_ITEM = { id: 'MLA3879350706', status: 'active', listing_type_id: 'silver' };
@@ -125,13 +126,15 @@ describe('MercadoLibrePortalConnector.create', () => {
     expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
       'GET /users/me',
       'GET /users/534776711/items/search',
+      'GET /users/534776711/items/search',
       'GET /users/534776711/brands',
       'POST /items',
       ...CHECKED,
     ]);
-    expect(requests[1]?.query).toBe(`seller_sku=${CONTENT.listingId}`);
-    expect(requests[3]).toMatchObject({ method: 'POST', path: '/items', auth: `Bearer ${TOKEN}` });
-    expect(requests[3]?.body).toMatchObject({
+    expect(requests[1]?.query).toBe(`sku=${CONTENT.listingId}`);
+    expect(requests[2]?.query).toBe(`seller_sku=${CONTENT.listingId}`);
+    expect(requests[4]).toMatchObject({ method: 'POST', path: '/items', auth: `Bearer ${TOKEN}` });
+    expect(requests[4]?.body).toMatchObject({
       official_store_id: 58922,
       seller_custom_field: CONTENT.listingId,
       title: 'Departamento en venta en Palermo',
@@ -193,24 +196,26 @@ describe('MercadoLibrePortalConnector.create', () => {
       ...STORED,
     ]);
     unwrap(await connector.create('mercadolibre', { ...CONTENT, listingType: 'featured' }));
-    expect(requests[3]?.body).toMatchObject({ listing_type_id: 'gold_premium' });
+    expect(requests[4]?.body).toMatchObject({ listing_type_id: 'gold_premium' });
   });
 
   it('sends a null official store when the account has none', async () => {
     const { connector, requests } = setup([
       () => Response.json(ME),
       () => Response.json({ results: [], paging: { total: 0 } }),
+      () => Response.json({ results: [], paging: { total: 0 } }),
       () => Response.json({ message: 'not found', error: 'not_found' }, { status: 404 }),
       () => Response.json(CREATED, { status: 201 }),
       ...STORED,
     ]);
     unwrap(await connector.create('mercadolibre', CONTENT));
-    expect(requests[3]?.body).toMatchObject({ official_store_id: null });
+    expect(requests[4]?.body).toMatchObject({ official_store_id: null });
   });
 
   it('uses the first active store of an account with several', async () => {
     const { connector, requests, logs } = setup([
       () => Response.json(ME),
+      () => Response.json({ results: [], paging: { total: 0 } }),
       () => Response.json({ results: [], paging: { total: 0 } }),
       () =>
         Response.json({
@@ -224,13 +229,14 @@ describe('MercadoLibrePortalConnector.create', () => {
       ...STORED,
     ]);
     unwrap(await connector.create('mercadolibre', CONTENT));
-    expect(requests[3]?.body).toMatchObject({ official_store_id: 222 });
+    expect(requests[4]?.body).toMatchObject({ official_store_id: 222 });
     expect(logs.some((line) => line.includes('[222,333]'))).toBe(true);
   });
 
   it('does not post when it cannot read the official store', async () => {
     const { connector, requests } = setup([
       () => Response.json(ME),
+      () => Response.json({ results: [], paging: { total: 0 } }),
       () => Response.json({ results: [], paging: { total: 0 } }),
       () => Response.json({ message: 'boom' }, { status: 500 }),
     ]);
@@ -243,6 +249,7 @@ describe('MercadoLibrePortalConnector.create', () => {
   it('takes the item a previous attempt created instead of posting another', async () => {
     const { connector, requests } = setup([
       () => Response.json(ME),
+      () => Response.json({ results: ['MLA3879350706'], paging: { total: 1 } }),
       () => Response.json({ results: ['MLA3879350706'], paging: { total: 1 } }),
       () =>
         Response.json([
@@ -260,15 +267,16 @@ describe('MercadoLibrePortalConnector.create', () => {
       externalId: 'MLA3879350706',
       permalink: CREATED.permalink,
     });
-    expect(requests.map((r) => r.method)).toEqual(['GET', 'GET', 'GET']);
-    expect(requests[2]?.path).toBe('/items');
-    expect(requests[2]?.query).toContain('ids=MLA3879350706');
+    expect(requests.map((r) => r.method)).toEqual(['GET', 'GET', 'GET', 'GET']);
+    expect(requests[3]?.path).toBe('/items');
+    expect(requests[3]?.query).toContain('ids=MLA3879350706');
   });
 
   it('never takes a listing of the account that this publication did not create', async () => {
     const { connector, requests } = setup([
       () => Response.json(ME),
       // ML devuelve avisos ajenos (los que cargó otro sistema): la búsqueda no filtró.
+      () => Response.json({ results: ['MLA1111111111', 'MLA2222222222'], paging: { total: 2 } }),
       () => Response.json({ results: ['MLA1111111111', 'MLA2222222222'], paging: { total: 2 } }),
       () =>
         Response.json([
@@ -284,6 +292,7 @@ describe('MercadoLibrePortalConnector.create', () => {
     expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
       'GET /users/me',
       'GET /users/534776711/items/search',
+      'GET /users/534776711/items/search',
       'GET /items',
       'GET /users/534776711/brands',
       'POST /items',
@@ -294,6 +303,7 @@ describe('MercadoLibrePortalConnector.create', () => {
   it('does not post when it cannot read the listings the search found', async () => {
     const { connector, requests } = setup([
       () => Response.json(ME),
+      () => Response.json({ results: ['MLA1111111111'], paging: { total: 1 } }),
       () => Response.json({ results: ['MLA1111111111'], paging: { total: 1 } }),
       () => Response.json({ message: 'boom' }, { status: 500 }),
     ]);
@@ -396,12 +406,12 @@ describe('MercadoLibrePortalConnector.create', () => {
 
     unwrap(await connector.create('mercadolibre', CONTENT));
 
-    expect(requests.slice(4).map((r) => `${r.method} ${r.path}`)).toEqual([
+    expect(requests.slice(5).map((r) => `${r.method} ${r.path}`)).toEqual([
       'GET /items/MLA3879350706/description',
       'POST /items/MLA3879350706/description',
       'GET /items/MLA3879350706',
     ]);
-    expect(requests[5]?.body).toEqual({ plain_text: 'Luminoso, al frente.' });
+    expect(requests[6]?.body).toEqual({ plain_text: 'Luminoso, al frente.' });
     expect(logs.join()).toContain('MLA3879350706');
   });
 
@@ -416,11 +426,11 @@ describe('MercadoLibrePortalConnector.create', () => {
 
     unwrap(await connector.create('mercadolibre', CONTENT));
 
-    expect(requests.slice(4).map((r) => `${r.method} ${r.path}`)).toEqual([
+    expect(requests.slice(5).map((r) => `${r.method} ${r.path}`)).toEqual([
       ...CHECKED,
       'PUT /items/MLA3879350706',
     ]);
-    expect(requests[6]?.body).toEqual({ pictures: [{ source: 'https://signed/1' }] });
+    expect(requests[7]?.body).toEqual({ pictures: [{ source: 'https://signed/1' }] });
     expect(logs.some((line) => line.includes('"resent":true'))).toBe(true);
   });
 
@@ -466,7 +476,7 @@ describe('MercadoLibrePortalConnector.create', () => {
       }),
     );
 
-    expect(requests[3]?.body).toMatchObject({
+    expect(requests[4]?.body).toMatchObject({
       description: { plain_text: 'Luminoso, al frente.\n\n• Balcón' },
     });
   });
@@ -728,13 +738,14 @@ describe('MercadoLibrePortalConnector with developments', () => {
     expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
       'GET /users/me',
       'GET /users/534776711/items/search',
+      'GET /users/534776711/items/search',
       'GET /users/534776711/brands',
       'GET /users/534776711/classifieds_promotion_packs',
       'POST /items',
       'GET /items/MLA843263657/description',
       'GET /items/MLA843263657',
     ]);
-    expect(requests[4]?.body).toMatchObject({
+    expect(requests[5]?.body).toMatchObject({
       official_store_id: 58922,
       seller_custom_field: DEVELOPMENT.listingId,
       category_id: 'MLA401806',
@@ -753,7 +764,7 @@ describe('MercadoLibrePortalConnector with developments', () => {
     const { connector, requests } = setup([...NOT_CREATED, () => Response.json([])]);
     const error = unwrapErr(await connector.create('mercadolibre_developments', DEVELOPMENT));
     expect(error).toMatchObject({ type: 'PortalRejected' });
-    expect(requests).toHaveLength(4);
+    expect(requests).toHaveLength(5);
   });
 
   it('sends the variations with their IDs and the description, without a listing type change', async () => {

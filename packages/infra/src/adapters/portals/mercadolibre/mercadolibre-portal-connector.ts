@@ -478,13 +478,19 @@ export class MercadoLibrePortalConnector implements PortalConnector {
       PortalSyncError
     >
   > {
-    const query = new URLSearchParams({ seller_sku: listingId });
-    const path = `/users/${encodeURIComponent(userId)}/items/search?${query.toString()}`;
-    const found = await this.#call(portal, 'GET', path);
-    if (found.isErr()) return err(found.error);
-    const search = SearchSchema.safeParse(found.value);
-    if (!search.success) return this.#unexpected(portal, '/items/search');
-    const candidates = search.data.results.slice(0, MULTIGET_MAX);
+    // La guía de MercadoLibre busca el `seller_custom_field` con `sku` y el atributo `SELLER_SKU`
+    // con `seller_sku`: se consultan los dos, y lo que decide es el campo del aviso.
+    const results: string[] = [];
+    for (const param of ['sku', 'seller_sku']) {
+      const query = new URLSearchParams({ [param]: listingId });
+      const path = `/users/${encodeURIComponent(userId)}/items/search?${query.toString()}`;
+      const found = await this.#call(portal, 'GET', path);
+      if (found.isErr()) return err(found.error);
+      const search = SearchSchema.safeParse(found.value);
+      if (!search.success) return this.#unexpected(portal, '/items/search');
+      results.push(...search.data.results);
+    }
+    const candidates = [...new Set(results)].slice(0, MULTIGET_MAX);
     if (candidates.length === 0) return ok(undefined);
 
     const ids = new URLSearchParams({
@@ -500,7 +506,7 @@ export class MercadoLibrePortalConnector implements PortalConnector {
       .find((item) => item?.seller_custom_field === listingId);
     if (own === undefined) {
       this.options.logger.warn(
-        { portal, found: search.data.results.length },
+        { portal, found: candidates.length },
         'MercadoLibre search returned listings that are not this one: ignoring them',
       );
       return ok(undefined);

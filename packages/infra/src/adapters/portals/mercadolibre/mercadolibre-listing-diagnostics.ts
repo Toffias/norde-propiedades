@@ -114,14 +114,29 @@ export class MercadoLibreListingDiagnostics implements PortalListingDiagnosticsR
     const { portal, externalAccountId, externalIds } = input;
     const items: PortalItemDiagnosis[] = [];
     for (const externalId of externalIds) {
-      const item = await this.#item(portal, externalId);
+      const item = await this.#item(portal, externalId, externalAccountId);
       if (item.isErr()) return err(item.error);
       items.push(item.value);
     }
     const path = `/users/${encodeURIComponent(externalAccountId)}/classifieds_promotion_packs`;
     const packages = await this.#api.get(portal, `${path}?package_content=ALL`);
     if (packages.isErr()) return err(packages.error);
-    return ok({ items, packages: packages.value, account: await this.#account(portal) });
+    const user = encodeURIComponent(externalAccountId);
+    return ok({
+      items,
+      packages: packages.value,
+      account: await this.#account(portal),
+      accountProbes: {
+        // Qué aplicaciones pueden actuar sobre la cuenta (otra integración puede cerrar avisos).
+        applications: await this.#api.probe(portal, `/users/${user}/applications`),
+        // Lo que MercadoLibre le avisa al vendedor: regularizaciones, bloqueos, pre avisos.
+        notices: await this.#api.probe(portal, '/communications/notices?limit=20&offset=0'),
+        silverQuota: await this.#api.probe(
+          portal,
+          `/users/${user}/classifieds_promotion_packs/silver?categoryId=MLA1459`,
+        ),
+      },
+    });
   }
 
   /** El estado de la cuenta para publicar. Si no se puede leer, el diagnóstico sigue sin él. */
@@ -161,6 +176,7 @@ export class MercadoLibreListingDiagnostics implements PortalListingDiagnosticsR
   async #item(
     portal: PortalId,
     externalId: string,
+    externalAccountId: string,
   ): Promise<Result<PortalItemDiagnosis, ReadError>> {
     const id = encodeURIComponent(externalId);
     const read = await this.#api.get(portal, `/items/${id}`, { notFound: true });
@@ -172,6 +188,7 @@ export class MercadoLibreListingDiagnostics implements PortalListingDiagnosticsR
         item: undefined,
         lastModeration: undefined,
         moderationRead: 'none',
+        probes: {},
       });
     }
     const parsed = ItemSchema.safeParse(read.value);
@@ -210,6 +227,17 @@ export class MercadoLibreListingDiagnostics implements PortalListingDiagnosticsR
         : moderation.value === undefined
           ? 'none'
           : 'found',
+      probes: {
+        // Las bajas por duplicado no figuran acá: vacío en un aviso cerrado apunta a eso.
+        infractions: await this.#api.probe(
+          portal,
+          `/moderations/infractions/${encodeURIComponent(externalAccountId)}?related_item_id=${id}&language=ES`,
+        ),
+        availableListingTypes: await this.#api.probe(
+          portal,
+          `/items/${id}/available_listing_types`,
+        ),
+      },
     });
   }
 }

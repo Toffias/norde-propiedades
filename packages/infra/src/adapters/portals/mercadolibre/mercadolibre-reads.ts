@@ -65,6 +65,30 @@ export class MercadoLibreReads {
       : err({ type: 'PortalUnavailable' });
   }
 
+  /**
+   * Una lectura de diagnóstico: devuelve el status y el cuerpo tal cual, también cuando MercadoLibre
+   * la rechaza (para soporte importa saber si fue 403, 404 o 5xx). Sin token o sin red, `undefined`.
+   */
+  async probe(
+    portal: PortalId,
+    path: string,
+  ): Promise<{ readonly status: number; readonly body: unknown } | undefined> {
+    const { logger, tokens } = this.options;
+    const token = await tokens.accessToken(portal);
+    if (token.isErr()) return undefined;
+    try {
+      const response = await this.#fetch(`${this.#baseUrl}${path}`, {
+        headers: { Accept: 'application/json', Authorization: `Bearer ${token.value}` },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      const body: unknown = await response.json().catch(() => undefined);
+      return { status: response.status, body };
+    } catch (error) {
+      logger.error({ err: error, portal, path: pathOnly(path) }, 'MercadoLibre unreachable');
+      return undefined;
+    }
+  }
+
   /** Una respuesta que no se entiende: se loguea y se trata como "no respondió". */
   unexpected<T>(portal: PortalId, path: string): Result<T, MercadoLibreReadError> {
     this.options.logger.error({ portal, path: pathOnly(path) }, 'Unexpected MercadoLibre response');

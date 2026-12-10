@@ -173,6 +173,11 @@ export interface PortalItemDiagnosisView {
   readonly lastModeration: unknown;
   /** `found`: hay una; `none`: el portal dice que no tuvo; `failed`: no se pudo leer. */
   readonly moderationRead: 'found' | 'none' | 'failed';
+  /**
+   * Otras lecturas de soporte del aviso, cada una con el status y el cuerpo que dio el portal: las
+   * infracciones y los tipos de aviso disponibles.
+   */
+  readonly probes: Readonly<Record<string, unknown>>;
 }
 
 /** Los avisos pedidos y los paquetes de la cuenta (activos y vencidos), tal cual los da el portal. */
@@ -181,6 +186,11 @@ export interface PortalListingsDiagnosisView {
   readonly packages: unknown;
   /** El estado de la cuenta para publicar, sin datos personales; `undefined` si no se pudo leer. */
   readonly account: Readonly<Record<string, unknown>> | undefined;
+  /**
+   * Otras lecturas de soporte de la cuenta, cada una con el status y el cuerpo que dio el portal: las
+   * aplicaciones con permiso sobre la cuenta, los avisos del portal al vendedor y el cupo Plata.
+   */
+  readonly accountProbes: Readonly<Record<string, unknown>>;
 }
 
 // ---------- Publicaciones ----------

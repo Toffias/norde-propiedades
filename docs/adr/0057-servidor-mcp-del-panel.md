@@ -15,7 +15,7 @@ Ezequiel quiere editar los datos del panel (propiedades, emprendimientos, contac
 - **Identidad**: el MCP actúa como el usuario de `MCP_ACTOR_USER_ID`. En cada pedido se resuelve su `Actor` con `ResolveSessionActor`: tiene sus permisos de ese momento, un usuario suspendido o borrado corta el acceso (403) y cada cambio queda en `audit_log` a su nombre, como si lo hubiera hecho desde el panel.
 - Los montos entran como texto en unidades (`AmountSchema`, "150000"); la rama `bigint` del contract no se publica en el JSON Schema. Salen en centavos, como texto.
 - Las tools llevan las anotaciones MCP `readOnlyHint` y `destructiveHint` (bajas lógicas y ediciones que reemplazan una sección o una lista), para que el cliente pida confirmación.
-- **Primera etapa**: propiedades, emprendimientos y contactos (buscar, ficha, historial, alta, cada sección de la ficha, etiquetas, propietarios, unidades, papelera y los catálogos que dan los IDs). Las etapas siguientes suman módulos con el mismo patrón.
+- **Primera etapa**: propiedades, emprendimientos y contactos (buscar, ficha, historial, alta, cada sección de la ficha, etiquetas, propietarios, unidades, papelera y los catálogos que dan los IDs). Las etapas siguientes suman módulos con el mismo patrón (portales, diagnóstico y configuración: ADR 0060).
 
 ## Alternativas descartadas
 

@@ -8,7 +8,9 @@ import { toolInputSchema } from './tool-schema';
 
 export const MCP_SERVER_NAME = 'norde-gestion';
 
-const INSTRUCTIONS = `Panel de gestión de Norde Propiedades (inmobiliaria). Las tools leen y editan propiedades, emprendimientos y contactos con los permisos del usuario configurado, y cada cambio queda en el historial a su nombre.
+const INSTRUCTIONS = `Panel de gestión de Norde Propiedades (inmobiliaria). Las tools leen y editan propiedades, emprendimientos y contactos, publican en portales (MercadoLibre y Zonaprop), muestran el diagnóstico del sistema y la configuración, con los permisos del usuario configurado. Cada cambio queda en el historial a su nombre.
+- Para diagnosticar un error: empezá por get_system_health y seguí con list_failed_jobs, list_outbox_failures, list_background_tasks o los logs de IA. Para un aviso, get_property_listings (status y lastError) y diagnose_portal_listings.
+- Publicar, pausar, dar de baja o resincronizar en un portal se procesa en segundo plano y puede consumir créditos: confirmalo con el usuario y después leé el estado con get_property_listings.
 - Buscá primero (search_*, find_*_by_code, global_search) y usá los IDs que devuelven; nunca inventes IDs.
 - Las tools de edición de una sección reemplazan la sección entera: leé la ficha (get_*) y mandá todos los valores, cambiando solo lo pedido.
 - Los montos se mandan como texto en unidades ("150000") y se devuelven en centavos (priceCents: "15000000" son 150.000).

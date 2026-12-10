@@ -540,6 +540,13 @@
       "when": 1796773452717,
       "tag": "0076_development_featured_unique",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1796943361031,
+      "tag": "0077_system_health_permission",
+      "breakpoints": true
     }
   ]
 }

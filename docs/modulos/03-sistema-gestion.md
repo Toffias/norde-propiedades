@@ -1572,11 +1572,14 @@ Ejemplo con Claude Code:
 claude mcp add --transport http norde-gestion https://<panel>/api/mcp --header "Authorization: Bearer <token>"
 ```
 
-### 16.2 Qué se puede hacer (primera etapa)
+### 16.2 Qué se puede hacer
 
 - **Propiedades**: buscar (filtros y código), ficha, historial, alta, ubicación, código, operaciones y precios, estado, características, condiciones comerciales, servicios, descripción, atributos personalizados, etiquetas, captador, propietarios, información interna, publicación, papelera y restaurar. Catálogos: ubicaciones, servicios, etiquetas y atributos.
 - **Emprendimientos**: buscar, ficha, historial, alta, datos generales, ubicación, detalles, estado, amenities, agentes y chances (con `DEVELOPMENT_CHANCES_ENABLED`), etiquetas, alta de unidades, papelera y restaurar.
 - **Contactos**: buscador global (también encuentra agentes), buscar, ficha, historial, actividad, duplicados, alta, edición, reasignación, etiquetas, notas, papelera y restaurar.
+- **Portales** (con `PORTALS_ENABLED`): cuentas, créditos y paquetes; publicaciones de una propiedad o un emprendimiento con su estado y último error; estadísticas de un aviso; publicar una propiedad o un emprendimiento, pausar, reanudar, dar de baja, resincronizar y cambiar a simple o destacado o de plan; avisos online de la cuenta y vincularlos; activar o desactivar una cuenta; resumen de Difusión, publicaciones por grupo y alertas; diagnóstico de avisos de MercadoLibre. Conectar y desconectar cuentas se hace en el panel.
+- **Diagnóstico** (ADR 0060, permiso `system-health:read`, del Administrador): estado del sistema (eventos pendientes del outbox y jobs de pg-boss por cola en las últimas 24 horas), jobs fallidos (hasta 14 días, por cola), eventos que no llegaron a la cola, procesos en segundo plano y logs de IA. Los errores vuelven con los emails y teléfonos enmascarados, sin los datos del job ni del evento. Los logs de la app (stdout del servidor) no se leen desde el MCP.
+- **Configuración** (solo lectura): Mi empresa, configuración de propiedades, códigos de referencia, usuarios y sus permisos, roles, sucursales y equipos.
 
 ### 16.3 Reglas
 

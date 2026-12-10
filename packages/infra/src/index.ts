@@ -76,6 +76,7 @@ export {
 export { DrizzleHomeDashboardQuery } from './reporting/drizzle-home-dashboard-query';
 export { DrizzlePublicationOverviewQuery } from './reporting/drizzle-publication-overview-query';
 export { DrizzleBackgroundTaskQuery } from './reporting/drizzle-background-task-query';
+export { DrizzleSystemHealthQuery } from './reporting/drizzle-system-health-query';
 export { DrizzlePropertyStatisticsQuery } from './reporting/drizzle-property-statistics-query';
 export { NominatimGeocoder } from './adapters/geocoding/nominatim-geocoder';
 export { OsmStaticMaps } from './adapters/maps/osm-static-maps';

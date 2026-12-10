@@ -37,6 +37,14 @@ import type {
 } from '../application/ports/background-task-query';
 import type { ReportingPropertyProfiles } from '../application/ports/property-profiles';
 import type {
+  FailedJobRecord,
+  OutboxFailureRecord,
+  OutboxStatusRecord,
+  QueueJobCountsRecord,
+  SystemHealthPageRequest,
+  SystemHealthQuery,
+} from '../application/ports/system-health-query';
+import type {
   PropertyStatisticsQuery,
   StatisticsRange,
 } from '../application/ports/property-statistics-query';
@@ -288,4 +296,55 @@ export class StubPublicationOverviewQuery implements PublicationOverviewQuery {
     };
     return Promise.resolve(page);
   }
+}
+
+/** Fake de `SystemHealthQuery`: el test carga el outbox, las colas y los fallos. */
+export class FakeSystemHealthQuery implements SystemHealthQuery {
+  outbox: OutboxStatusRecord = { pending: 0, failing: 0, oldestPendingAt: undefined };
+  /** Sin esquema de pg-boss: `undefined`. */
+  queues: readonly QueueJobCountsRecord[] | undefined = [];
+  failedJobs: FailedJobRecord[] | undefined = [];
+  outboxFailures: OutboxFailureRecord[] = [];
+  lastQueueSince: Date | undefined;
+  lastFailedJobsCriteria: { readonly since: Date; readonly queue: string | undefined } | undefined;
+
+  outboxStatus(): Promise<OutboxStatusRecord> {
+    return Promise.resolve(this.outbox);
+  }
+
+  queueCounts(since: Date): Promise<readonly QueueJobCountsRecord[] | undefined> {
+    this.lastQueueSince = since;
+    return Promise.resolve(this.queues);
+  }
+
+  listFailedJobs(
+    criteria: { readonly since: Date; readonly queue: string | undefined },
+    page: SystemHealthPageRequest,
+  ): Promise<PageSlice<FailedJobRecord> | undefined> {
+    this.lastFailedJobsCriteria = criteria;
+    if (this.failedJobs === undefined) return Promise.resolve(undefined);
+    const matching = this.failedJobs.filter(
+      (job) =>
+        (criteria.queue === undefined || job.queue === criteria.queue) &&
+        (job.failedAt ?? job.createdAt) >= criteria.since,
+    );
+    return Promise.resolve(
+      slice(matching, page, (job) => (job.failedAt ?? job.createdAt).getTime()),
+    );
+  }
+
+  listOutboxFailures(page: SystemHealthPageRequest): Promise<PageSlice<OutboxFailureRecord>> {
+    return Promise.resolve(slice(this.outboxFailures, page, (row) => row.recordedAt.getTime()));
+  }
+}
+
+function slice<T>(
+  rows: readonly T[],
+  page: SystemHealthPageRequest,
+  time: (row: T) => number,
+): PageSlice<T> {
+  const sorted = [...rows].sort((a, b) =>
+    page.direction === 'desc' ? time(b) - time(a) : time(a) - time(b),
+  );
+  return { items: sorted.slice(page.offset, page.offset + page.limit), total: rows.length };
 }

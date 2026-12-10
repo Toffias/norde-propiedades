@@ -1,14 +1,260 @@
-import { DiagnosePortalListingsInputSchema } from '@norde/core/portals/contracts';
+import {
+  ChangeListingPlanInputSchema,
+  ChangeListingTypeInputSchema,
+  DevelopmentListingsInputSchema,
+  DiagnosePortalListingsInputSchema,
+  LinkDevelopmentListingInputSchema,
+  LinkPortalListingInputSchema,
+  ListingIdInputSchema,
+  ListRemoteDevelopmentsInputSchema,
+  ListRemoteListingsInputSchema,
+  PortalInputSchema,
+  PropertyListingsInputSchema,
+  RequestDevelopmentPublicationInputSchema,
+  RequestPublicationInputSchema,
+  SetPortalAccountEnabledInputSchema,
+} from '@norde/core/portals/contracts';
+import { ListPortalPublicationsQuerySchema } from '@norde/core/reporting/contracts';
 import { err } from '@norde/core/shared';
+import { z } from 'zod';
 
-import { defineTool, type McpTool } from '../tool';
+import { defineTool, type McpTool, type McpToolContext, type ToolOutcome } from '../tool';
 
-// Portales (#14): soporte de solo lectura para entender qué hace MercadoLibre con los avisos.
+// Portales (#14): difusión en MercadoLibre y Zonaprop. Leer cuentas, avisos y estadísticas;
+// publicar, pausar, reanudar, dar de baja, resincronizar y vincular avisos. Cada tool es el mismo
+// caso de uso que la pestaña Difusión de la ficha o Mi empresa → Portales, con sus permisos. Las
+// publicaciones se procesan en segundo plano: después de pedir una, se lee su estado con
+// get_property_listings. Conectar y desconectar cuentas queda en el panel (OAuth).
 
 /** El panel corre sin portales (`PORTALS_ENABLED` apagado). */
 const PORTALS_DISABLED = { type: 'PortalsDisabled' } as const;
 
+type Portals = NonNullable<McpToolContext['useCases']['portals']>;
+
+/** Corre el caso de uso de portales, o avisa que el panel no tiene portales. */
+function withPortals(
+  context: McpToolContext,
+  run: (portals: Portals) => Promise<ToolOutcome>,
+): Promise<ToolOutcome> {
+  const { portals } = context.useCases;
+  return portals ? run(portals) : Promise.resolve(err(PORTALS_DISABLED));
+}
+
+const PORTALS =
+  'Portales: mercadolibre (propiedades, un aviso por operación), mercadolibre_developments (emprendimientos en ML) y zonaprop (un aviso por propiedad, con plan).';
+const ASYNC =
+  'Se procesa en segundo plano: leé el resultado con get_property_listings (o get_development_listings); si falla, el motivo queda en lastError.';
+const LISTING_ID =
+  'listingId es el ID de la publicación del sistema (get_property_listings), no el del portal.';
+
+const NoInputSchema = z.object({});
+
 export const PORTAL_TOOLS: readonly McpTool[] = [
+  defineTool({
+    name: 'list_portal_accounts',
+    title: 'Ver las cuentas de portales',
+    description: `Las cuentas de portales conectadas: si están activas, cómo se conectaron y cuántos avisos tiene cada una. ${PORTALS} Necesita permiso para administrar portales.`,
+    input: NoInputSchema,
+    readOnly: true,
+    run: (_input, context) =>
+      withPortals(context, (portals) => portals.listAccounts.execute({}, context.actor)),
+  }),
+  defineTool({
+    name: 'get_portal_credits',
+    title: 'Ver los créditos de un portal',
+    description: `Los créditos o cupos disponibles para publicar en un portal, por plan. ${PORTALS}`,
+    input: PortalInputSchema,
+    readOnly: true,
+    run: (input, context) =>
+      withPortals(context, (portals) => portals.getCredits.execute(input, context.actor)),
+  }),
+  defineTool({
+    name: 'get_portal_packages',
+    title: 'Ver los paquetes de MercadoLibre',
+    description: `Los paquetes contratados de la cuenta de MercadoLibre (avisos simples y destacados, usados y disponibles). ${PORTALS}`,
+    input: PortalInputSchema,
+    readOnly: true,
+    run: (input, context) =>
+      withPortals(context, (portals) => portals.getPackages.execute(input, context.actor)),
+  }),
+  defineTool({
+    name: 'get_property_listings',
+    title: 'Ver las publicaciones de una propiedad',
+    description:
+      'La pestaña Difusión de una propiedad: cada publicación (portal, operación, simple o destacado, plan, estado, intención, ID y link en el portal, último error y última sincronización) y en qué portales se puede publicar. Usala para diagnosticar por qué un aviso no está online: mirá status y lastError.',
+    input: PropertyListingsInputSchema,
+    readOnly: true,
+    run: (input, context) =>
+      withPortals(context, (portals) => portals.getPropertyListings.execute(input, context.actor)),
+  }),
+  defineTool({
+    name: 'get_development_listings',
+    title: 'Ver las publicaciones de un emprendimiento',
+    description:
+      'Las publicaciones de un emprendimiento en los portales, con su estado, link y último error, y en qué portales se puede publicar.',
+    input: DevelopmentListingsInputSchema,
+    readOnly: true,
+    run: (input, context) =>
+      withPortals(context, (portals) =>
+        portals.getDevelopmentListings.execute(input, context.actor),
+      ),
+  }),
+  defineTool({
+    name: 'get_listing_stats',
+    title: 'Ver las estadísticas de un aviso',
+    description: `Visitas, preguntas, vistas del teléfono y WhatsApp de un aviso, leídas del portal. ${LISTING_ID}`,
+    input: ListingIdInputSchema,
+    readOnly: true,
+    run: (input, context) =>
+      withPortals(context, (portals) => portals.getListingStats.execute(input, context.actor)),
+  }),
+  defineTool({
+    name: 'publish_property',
+    title: 'Publicar una propiedad en un portal',
+    description: `Publica una propiedad en un portal, o la vuelve a publicar. En MercadoLibre elegí la operación (sale, rent, temporary_rent) y simple o featured (destacado); en Zonaprop, el plan (get_portal_credits). Consume créditos del portal: confirmalo con el usuario. ${PORTALS} ${ASYNC}`,
+    input: RequestPublicationInputSchema,
+    run: (input, context) =>
+      withPortals(context, (portals) => portals.requestPublication.execute(input, context.actor)),
+  }),
+  defineTool({
+    name: 'publish_development',
+    title: 'Publicar un emprendimiento en un portal',
+    description: `Publica un emprendimiento con sus unidades disponibles en un portal, o lo vuelve a publicar, con el plan de emprendimientos de la cuenta. Consume créditos del portal: confirmalo con el usuario. ${ASYNC}`,
+    input: RequestDevelopmentPublicationInputSchema,
+    run: (input, context) =>
+      withPortals(context, (portals) =>
+        portals.requestDevelopmentPublication.execute(input, context.actor),
+      ),
+  }),
+  defineTool({
+    name: 'pause_listing',
+    title: 'Pausar un aviso',
+    description: `Pausa un aviso en el portal (deja de verse, se puede reanudar). ${LISTING_ID} ${ASYNC}`,
+    input: ListingIdInputSchema,
+    run: (input, context) =>
+      withPortals(context, (portals) => portals.pauseListing.execute(input, context.actor)),
+  }),
+  defineTool({
+    name: 'resume_listing',
+    title: 'Reanudar un aviso',
+    description: `Reactiva un aviso pausado. ${LISTING_ID} ${ASYNC}`,
+    input: ListingIdInputSchema,
+    run: (input, context) =>
+      withPortals(context, (portals) => portals.resumeListing.execute(input, context.actor)),
+  }),
+  defineTool({
+    name: 'unpublish_listing',
+    title: 'Dar de baja un aviso',
+    description: `Finaliza un aviso en el portal. En MercadoLibre no se puede reactivar: para volver a verlo hay que publicarlo de nuevo (y consume otro crédito). Confirmalo con el usuario. ${LISTING_ID} ${ASYNC}`,
+    input: ListingIdInputSchema,
+    destructive: true,
+    run: (input, context) =>
+      withPortals(context, (portals) => portals.unpublishListing.execute(input, context.actor)),
+  }),
+  defineTool({
+    name: 'resync_listing',
+    title: 'Resincronizar un aviso',
+    description: `Vuelve a mandar al portal los datos actuales de la propiedad (precio, descripción, fotos). Usala después de un error o si el aviso quedó desactualizado. ${LISTING_ID} ${ASYNC}`,
+    input: ListingIdInputSchema,
+    run: (input, context) =>
+      withPortals(context, (portals) => portals.resyncListing.execute(input, context.actor)),
+  }),
+  defineTool({
+    name: 'change_listing_type',
+    title: 'Cambiar un aviso a simple o destacado',
+    description: `Cambia un aviso de MercadoLibre entre simple y featured (destacado). ${LISTING_ID} ${ASYNC}`,
+    input: ChangeListingTypeInputSchema,
+    run: (input, context) =>
+      withPortals(context, (portals) => portals.changeListingType.execute(input, context.actor)),
+  }),
+  defineTool({
+    name: 'change_listing_plan',
+    title: 'Cambiar el plan de un aviso',
+    description: `Cambia el plan de un aviso de Zonaprop (SIMPLE, HOME…; los disponibles salen de get_portal_credits). ${LISTING_ID} ${ASYNC}`,
+    input: ChangeListingPlanInputSchema,
+    run: (input, context) =>
+      withPortals(context, (portals) => portals.changeListingPlan.execute(input, context.actor)),
+  }),
+  defineTool({
+    name: 'list_remote_listings',
+    title: 'Ver los avisos online de una cuenta',
+    description: `Los avisos que están online en la cuenta del portal (también los que publicó Tokko), con la propiedad que les corresponde por código y si ya están vinculados. Paginado. ${PORTALS}`,
+    input: ListRemoteListingsInputSchema,
+    readOnly: true,
+    run: (input, context) =>
+      withPortals(context, (portals) => portals.listRemoteListings.execute(input, context.actor)),
+  }),
+  defineTool({
+    name: 'link_listing',
+    title: 'Vincular un aviso existente a una propiedad',
+    description:
+      'Vincula un aviso que ya está online (por ejemplo, publicado desde Tokko) a una propiedad, sin republicarlo: desde ahí el sistema lo mantiene. remoteId es el link del aviso o su número.',
+    input: LinkPortalListingInputSchema,
+    run: (input, context) =>
+      withPortals(context, (portals) => portals.linkListing.execute(input, context.actor)),
+  }),
+  defineTool({
+    name: 'list_remote_developments',
+    title: 'Ver los emprendimientos online de una cuenta',
+    description:
+      'Los emprendimientos que están online en la cuenta del portal, con el de Norde que les corresponde por código y si ya están vinculados. Paginado.',
+    input: ListRemoteDevelopmentsInputSchema,
+    readOnly: true,
+    run: (input, context) =>
+      withPortals(context, (portals) =>
+        portals.listRemoteDevelopments.execute(input, context.actor),
+      ),
+  }),
+  defineTool({
+    name: 'link_development_listing',
+    title: 'Vincular un emprendimiento existente',
+    description:
+      'Vincula un emprendimiento que ya está online en el portal a un emprendimiento de Norde, sin republicarlo. remoteId es el link o el número del aviso.',
+    input: LinkDevelopmentListingInputSchema,
+    run: (input, context) =>
+      withPortals(context, (portals) =>
+        portals.linkDevelopmentListing.execute(input, context.actor),
+      ),
+  }),
+  defineTool({
+    name: 'set_portal_account_enabled',
+    title: 'Activar o desactivar una cuenta de portal',
+    description:
+      'Activa o desactiva una cuenta de portal. Desactivada, no se publica ni se sincroniza nada en ella. Confirmalo con el usuario.',
+    input: SetPortalAccountEnabledInputSchema,
+    destructive: true,
+    run: (input, context) =>
+      withPortals(context, (portals) => portals.setAccountEnabled.execute(input, context.actor)),
+  }),
+  defineTool({
+    name: 'get_publication_overview',
+    title: 'Resumen de difusión',
+    description:
+      'La pantalla Difusión: por portal, cuántas propiedades y emprendimientos están publicados, pausados, con error o sin publicar.',
+    input: NoInputSchema,
+    readOnly: true,
+    run: (_input, { useCases, actor }) =>
+      useCases.reporting.getPublicationOverview.execute({}, actor),
+  }),
+  defineTool({
+    name: 'list_portal_publications',
+    title: 'Listar publicaciones de un portal',
+    description:
+      'Las publicaciones de un portal por grupo (bucket: publicadas, con error, pausadas, sin publicar…), de propiedades (kind property) o emprendimientos (kind development). Paginado. Usala con el bucket de error para encontrar todos los avisos con problemas.',
+    input: ListPortalPublicationsQuerySchema,
+    readOnly: true,
+    run: (input, { useCases, actor }) =>
+      useCases.reporting.listPortalPublications.execute(input, actor),
+  }),
+  defineTool({
+    name: 'get_portal_alerts',
+    title: 'Alertas de portales',
+    description:
+      'Las alertas de portales del Inicio: los avisos que necesitan atención (con error o pausados por el portal).',
+    input: NoInputSchema,
+    readOnly: true,
+    run: (_input, { useCases, actor }) => useCases.reporting.getPortalAlerts.execute({}, actor),
+  }),
   defineTool({
     name: 'diagnose_portal_listings',
     title: 'Diagnosticar avisos de MercadoLibre',
@@ -16,9 +262,7 @@ export const PORTAL_TOOLS: readonly McpTool[] = [
       'Solo lectura: cómo ve MercadoLibre hasta 5 avisos de la cuenta conectada (estado, sub_status, tags, tipo, fechas, atributos, tamaños y calidad de fotos, ubicación como la guardó ML (niveles y coordenadas, sin el texto de la dirección), forma de contacto `contact_shape` sin datos personales, largo de la descripción y última moderación, con `moderationRead` para saber si se pudo leer), todos los paquetes de la cuenta, el estado de la cuenta para publicar (`account`, sin datos personales) y otras lecturas de soporte con su status HTTP: por aviso (`probes`: infracciones, tipos de aviso disponibles, salud y acciones de salud) y por cuenta (`accountProbes`: aplicaciones con permiso sobre la cuenta, avisos de MercadoLibre al vendedor y cupo Plata). Usala para entender por qué ML cierra o pausa un aviso, comparándolo con uno que sigue activo. No modifica nada. Necesita permiso para administrar portales.',
     input: DiagnosePortalListingsInputSchema,
     readOnly: true,
-    run: async (input, { useCases, actor }) =>
-      useCases.portals
-        ? useCases.portals.diagnoseListings.execute(input, actor)
-        : err(PORTALS_DISABLED),
+    run: (input, context) =>
+      withPortals(context, (portals) => portals.diagnoseListings.execute(input, context.actor)),
   }),
 ];

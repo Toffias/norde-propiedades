@@ -10,6 +10,15 @@ export interface McpUseCases {
   readonly search: Container['search'];
   /** Sin `PORTALS_ENABLED`, no hay portales. */
   readonly portals: Container['portals'];
+  /** Difusión, alertas de portales y estadísticas. */
+  readonly reporting: Container['reporting'];
+  /** Diagnóstico: outbox, jobs, procesos en segundo plano y logs de IA (ADR 0060). */
+  readonly systemHealth: Container['systemHealth'];
+  readonly backgroundTasks: Container['backgroundTasks'];
+  readonly aiMonitoring: Container['aiMonitoring'];
+  /** Configuración: Mi empresa y la organización (solo lectura). */
+  readonly settings: Container['settings'];
+  readonly identity: Container['identity'];
 }
 
 /** Lo que recibe cada tool: los casos de uso y el usuario en cuyo nombre actúa el MCP. */

@@ -37,14 +37,14 @@ const CLOSED_ITEM = {
     webpage: '',
   },
   location: {
-    country: { id: 'AR', name: 'Argentina' },
-    state: { id: 'TUxBUENBUGw3M2E1', name: 'Capital Federal' },
-    city: { id: 'TUxBQ0NBUGZlZG1sYQ', name: 'Capital Federal' },
-    neighborhood: { id: 'TUxBQkxJTjg4', name: 'Liniers' },
     address_line: 'Carhue 150',
+    zip_code: '',
+    neighborhood: { id: 'TUxBQkxJTjM2ODFa', name: 'Liniers' },
+    city: { id: 'TUxBQ0NBUGZlZG1sYQ', name: 'Capital Federal' },
     latitude: -34.64,
     longitude: -58.52,
   },
+  geolocation: { latitude: -34.64, longitude: -58.52 },
   attributes: [{ id: 'OPERATION', name: 'Operación', value_name: 'Venta', values: [] }],
   pictures: [
     {
@@ -170,20 +170,21 @@ describe('MercadoLibreListingDiagnostics', () => {
     expect(item).toMatchObject({
       status: 'closed',
       description_length: 20,
+      location: {
+        has_address_line: true,
+        has_zip_code: false,
+        neighborhood: { id: 'TUxBQkxJTjM2ODFa', name: 'Liniers' },
+        city: { id: 'TUxBQ0NBUGZlZG1sYQ', name: 'Capital Federal' },
+        latitude: -34.64,
+        longitude: -58.52,
+      },
+      geolocation: { latitude: -34.64, longitude: -58.52 },
       sub_status: ['pack_quota_assigned'],
       listing_type_id: 'silver',
       available_quantity: 1,
       initial_quantity: 1,
       permalink: 'https://departamento.mercadolibre.com.ar/MLA-2354398509',
       stop_time: '2026-12-05T18:46:23.235Z',
-      location: {
-        country: { id: 'AR', name: 'Argentina' },
-        state: { id: 'TUxBUENBUGw3M2E1', name: 'Capital Federal' },
-        city: { id: 'TUxBQ0NBUGZlZG1sYQ', name: 'Capital Federal' },
-        neighborhood: { id: 'TUxBQkxJTjg4', name: 'Liniers' },
-        hasAddressLine: true,
-        hasCoordinates: true,
-      },
       contact_shape: {
         hasContact: true,
         hasOtherInfo: false,
@@ -199,9 +200,7 @@ describe('MercadoLibreListingDiagnostics', () => {
       attributes: [{ id: 'OPERATION', value: 'Venta' }],
       pictures: [{ id: '123-MLA', size: '500x375', maxSize: '1200x900', quality: 'good' }],
     });
-    expect(JSON.stringify(item)).not.toMatch(
-      /seller_contact|1144445555|91166000000|ana@|Carhue|-34\.64|-58\.52/,
-    );
+    expect(JSON.stringify(item)).not.toMatch(/seller_contact|1144445555|91166000000|ana@|Carhue/);
   });
 
   it('asks to reconnect on 401 and reports MercadoLibre down on 5xx', async () => {

@@ -228,8 +228,12 @@ export function listingAttributes(content: PropertyListingContent): MlAttribute[
   if (source.kind === 'land') attributes.push({ id: 'LAND_ACCESS', value_id: LAND_ACCESS_OTHER });
 
   add('PROPERTY_AGE', c.ageYears === undefined ? undefined : `${quantity(c.ageYears)} años`);
+  // La guía de MercadoLibre da las expensas por obligatorias en las viviendas: sin dato van en 0,
+  // como las manda Tokko.
   if (source.expensesCents !== undefined) {
     add('MAINTENANCE_FEE', `${quantity(Number(source.expensesCents) / 100)} ARS`);
+  } else if (RESIDENTIAL.includes(source.kind)) {
+    add('MAINTENANCE_FEE', '0 ARS');
   }
   const facing = c.orientation === undefined ? undefined : FACING[c.orientation];
   if (facing !== undefined && ['apartment', 'house', 'ph', 'office'].includes(source.kind)) {

@@ -15,8 +15,8 @@ import {
 
 /**
  * Los campos del ítem que explican su estado y cómo lo ve MercadoLibre. Lista blanca: no entran
- * datos personales del contacto (`seller_contact`), la dirección exacta, coordenadas ni el texto de
- * las descripciones (solo su largo, la jerarquía de ubicación y qué campos de contacto tiene).
+ * los datos del contacto (`seller_contact`, solo qué campos tiene cargados), el texto de la
+ * dirección ni las descripciones (solo su largo).
  */
 const ITEM_FIELDS = [
   'id',
@@ -53,27 +53,7 @@ const ITEM_FIELDS = [
   'last_updated',
 ] as const;
 
-const PlaceNodeSchema = z
-  .object({
-    id: z.string().nullish(),
-    name: z.string().nullish(),
-  })
-  .loose();
-
-const CoordinateSchema = z.union([z.number(), z.string()]).nullish();
 const ContactFieldSchema = z.union([z.string(), z.number()]).nullish();
-
-const LocationSchema = z
-  .object({
-    country: PlaceNodeSchema.nullish(),
-    state: PlaceNodeSchema.nullish(),
-    city: PlaceNodeSchema.nullish(),
-    neighborhood: PlaceNodeSchema.nullish(),
-    address_line: z.string().nullish(),
-    latitude: CoordinateSchema,
-    longitude: CoordinateSchema,
-  })
-  .loose();
 
 const SellerContactSchema = z
   .object({
@@ -108,10 +88,47 @@ const ItemSchema = z
           .loose(),
       )
       .nullish(),
-    location: LocationSchema.nullish(),
     seller_contact: SellerContactSchema.nullish(),
   })
   .loose();
+
+const PlaceSchema = z.object({ id: z.string().nullish(), name: z.string().nullish() }).nullish();
+/** La ubicación como la guardó MercadoLibre. De la dirección solo importa si está. */
+const LocationSchema = z
+  .object({
+    address_line: z.string().nullish(),
+    zip_code: z.string().nullish(),
+    neighborhood: PlaceSchema,
+    city: PlaceSchema,
+    state: PlaceSchema,
+    country: PlaceSchema,
+    latitude: z.number().nullish(),
+    longitude: z.number().nullish(),
+  })
+  .loose();
+
+/**
+ * Cómo ubicó MercadoLibre el aviso: los niveles con su ID y su nombre, las coordenadas, y si tiene
+ * dirección y código postal (sin el texto de la dirección).
+ */
+function locationDetails(raw: unknown) {
+  const parsed = LocationSchema.safeParse(raw);
+  if (!parsed.success) return undefined;
+  const { address_line, zip_code, neighborhood, city, state, country, latitude, longitude } =
+    parsed.data;
+  const filled = (value: string | null | undefined) =>
+    value !== null && value !== undefined && value.trim() !== '';
+  return {
+    has_address_line: filled(address_line),
+    has_zip_code: filled(zip_code),
+    neighborhood,
+    city,
+    state,
+    country,
+    latitude,
+    longitude,
+  };
+}
 
 function trimmedText(value: string | number | null | undefined): string | undefined {
   if (typeof value === 'number') return String(value);
@@ -121,28 +138,6 @@ function trimmedText(value: string | number | null | undefined): string | undefi
 
 function nonEmpty(value: string | number | null | undefined): boolean {
   return trimmedText(value) !== undefined;
-}
-
-function hasCoordinate(value: number | string | null | undefined): boolean {
-  return typeof value === 'number' ? Number.isFinite(value) : nonEmpty(value);
-}
-
-function placeNode(node: z.infer<typeof PlaceNodeSchema> | null | undefined) {
-  if (node === undefined || node === null) return undefined;
-  return { id: node.id ?? undefined, name: node.name ?? undefined };
-}
-
-/** Jerarquía de ubicación resuelta por ML (sin dirección ni coordenadas exactas). */
-function locationSummary(location: z.infer<typeof LocationSchema> | null | undefined) {
-  if (location === undefined || location === null) return undefined;
-  return {
-    country: placeNode(location.country),
-    state: placeNode(location.state),
-    city: placeNode(location.city),
-    neighborhood: placeNode(location.neighborhood),
-    hasAddressLine: nonEmpty(location.address_line),
-    hasCoordinates: hasCoordinate(location.latitude) && hasCoordinate(location.longitude),
-  };
 }
 
 /** Qué campos de `seller_contact` tiene cargados el aviso, sin exponer teléfonos, mail ni nombre. */
@@ -304,7 +299,8 @@ export class MercadoLibreListingDiagnostics implements PortalListingDiagnosticsR
       item: {
         ...fields,
         description_length: descriptionLength,
-        location: locationSummary(parsed.data.location),
+        location: locationDetails(raw.location),
+        geolocation: raw.geolocation,
         contact_shape: contactShape(parsed.data.seller_contact),
         attributes: (parsed.data.attributes ?? []).map((a) => ({
           id: a.id,

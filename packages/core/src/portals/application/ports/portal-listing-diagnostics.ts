@@ -9,12 +9,19 @@ export interface PortalItemDiagnosis {
   readonly found: boolean;
   readonly item: Readonly<Record<string, unknown>> | undefined;
   readonly lastModeration: unknown;
+  /**
+   * Cómo terminó la lectura de la moderación: `found` (hay una), `none` (el portal dice que no tuvo)
+   * o `failed` (no se pudo leer: no prueba que no haya).
+   */
+  readonly moderationRead: 'found' | 'none' | 'failed';
 }
 
 export interface PortalListingDiagnosis {
   readonly items: readonly PortalItemDiagnosis[];
   /** Los paquetes de la cuenta, tal cual los da el portal. */
   readonly packages: unknown;
+  /** El estado de la cuenta para publicar (permisos, bloqueos, acción pendiente), sin datos personales. */
+  readonly account: Readonly<Record<string, unknown>> | undefined;
 }
 
 /**

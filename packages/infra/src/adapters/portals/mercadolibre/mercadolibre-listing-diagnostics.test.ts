@@ -61,8 +61,22 @@ describe('MercadoLibreListingDiagnostics', () => {
     const { diagnostics, paths } = setup([
       () => Response.json(CLOSED_ITEM),
       () => Response.json({ message: 'not found' }, { status: 404 }),
+      () => Response.json({ plain_text: 'Luminoso, al frente.' }),
       () => Response.json({ message: 'not found' }, { status: 404 }),
       () => Response.json(packs),
+      () =>
+        Response.json({
+          id: 3773207548,
+          first_name: 'Ana',
+          email: 'ana@norde.com',
+          user_type: 'real_estate_agency',
+          tags: ['brand', 'real_estate_agency'],
+          status: {
+            site_status: 'active',
+            required_action: '',
+            list: { allow: true, codes: [] },
+          },
+        }),
     ]);
 
     const diagnosis = unwrap(
@@ -76,19 +90,30 @@ describe('MercadoLibreListingDiagnostics', () => {
     expect(paths).toEqual([
       '/items/MLA2354398509',
       '/moderations/last_moderation/MLA2354398509-ITM',
+      '/items/MLA2354398509/description',
       '/items/MLA1',
       '/users/3773207548/classifieds_promotion_packs?package_content=ALL',
+      '/users/me',
     ]);
+    expect(diagnosis.account).toMatchObject({
+      user_type: 'real_estate_agency',
+      tags: ['brand', 'real_estate_agency'],
+      status: { site_status: 'active', required_action: '', list: { allow: true, codes: [] } },
+    });
+    expect(JSON.stringify(diagnosis.account)).not.toMatch(/Ana|ana@/);
+    expect(diagnosis.items[0]?.moderationRead).toBe('none');
     expect(diagnosis.packages).toEqual(packs);
     expect(diagnosis.items[1]).toEqual({
       externalId: 'MLA1',
       found: false,
       item: undefined,
       lastModeration: undefined,
+      moderationRead: 'none',
     });
     const item = diagnosis.items[0]?.item;
     expect(item).toMatchObject({
       status: 'closed',
+      description_length: 20,
       sub_status: ['pack_quota_assigned'],
       listing_type_id: 'silver',
       stop_time: '2026-12-05T18:46:23.235Z',
@@ -113,6 +138,7 @@ describe('MercadoLibreListingDiagnostics', () => {
     const down = setup([
       () => Response.json(CLOSED_ITEM),
       () => Response.json({}, { status: 500 }),
+      () => Response.json({}, { status: 500 }),
       () => Response.json({}, { status: 503 }),
     ]);
     expect(
@@ -124,5 +150,28 @@ describe('MercadoLibreListingDiagnostics', () => {
         }),
       ),
     ).toEqual({ type: 'PortalUnavailable' });
+  });
+
+  it('tells a moderation it could not read from one that does not exist', async () => {
+    const { diagnostics } = setup([
+      () => Response.json(CLOSED_ITEM),
+      () => Response.json({}, { status: 403 }),
+      () => Response.json({}, { status: 500 }),
+      () => Response.json([]),
+      () => Response.json({}, { status: 500 }),
+    ]);
+
+    const diagnosis = unwrap(
+      await diagnostics.diagnose({
+        portal: 'mercadolibre',
+        externalAccountId: '1',
+        externalIds: ['MLA2354398509'],
+      }),
+    );
+
+    expect(diagnosis.items[0]?.moderationRead).toBe('failed');
+    expect(diagnosis.items[0]?.item).toMatchObject({ status: 'closed' });
+    expect(diagnosis.items[0]?.item?.description_length).toBeUndefined();
+    expect(diagnosis.account).toBeUndefined();
   });
 });

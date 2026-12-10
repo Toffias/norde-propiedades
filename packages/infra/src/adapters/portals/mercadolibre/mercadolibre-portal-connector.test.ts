@@ -157,6 +157,35 @@ describe('MercadoLibrePortalConnector.create', () => {
     expect(logs.join()).not.toContain('91166000000');
   });
 
+  it('logs what MercadoLibre answers on creation: status, dates and warnings', async () => {
+    const answered = {
+      ...CREATED,
+      status: 'active',
+      sub_status: [],
+      tags: ['test_item'],
+      stop_time: '2027-09-06T04:00:00.000Z',
+      warnings: [{ code: 'item.attributes.missing', message: 'Missing attributes' }],
+    };
+    const { connector, logs } = setup([
+      ...NOT_CREATED,
+      () => Response.json(answered, { status: 201 }),
+      ...STORED,
+    ]);
+
+    unwrap(await connector.create('mercadolibre', CONTENT));
+
+    expect(logs.map((l) => JSON.parse(l) as unknown)).toContainEqual({
+      portal: 'mercadolibre',
+      externalId: CREATED.id,
+      officialStoreId: 58922,
+      status: 'active',
+      subStatus: [],
+      tags: ['test_item'],
+      stopTime: '2027-09-06T04:00:00.000Z',
+      warnings: [{ code: 'item.attributes.missing', message: 'Missing attributes' }],
+    });
+  });
+
   it('publishes a featured listing as gold_premium', async () => {
     const { connector, requests } = setup([
       ...NOT_CREATED,

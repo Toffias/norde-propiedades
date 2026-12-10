@@ -260,17 +260,24 @@ export function splitPhone(e164: string | undefined) {
   return { countryCode: '54', number: digits.slice(2) };
 }
 
-/** El contacto del aviso. MercadoLibre exige el WhatsApp (`country_code2` y `phone2`). */
+/**
+ * El contacto del aviso. MercadoLibre exige el WhatsApp (`country_code2` y `phone2`) y pide el objeto
+ * completo, como en su guía: lo que no tenemos va vacío. El código de área va dentro del número.
+ */
 export function sellerContact(source: Pick<ListingSource, 'contact'>) {
   const phone = splitPhone(source.contact.phone);
   const whatsapp = splitPhone(source.contact.whatsapp);
   return {
     contact: source.contact.name.slice(0, 60),
-    ...(source.contact.email === undefined ? {} : { email: source.contact.email }),
-    ...(phone === undefined ? {} : { country_code: phone.countryCode, phone: phone.number }),
+    other_info: '',
+    country_code: phone?.countryCode ?? '',
+    area_code: '',
+    phone: phone?.number ?? '',
     ...(whatsapp === undefined
       ? {}
       : { country_code2: whatsapp.countryCode, phone2: whatsapp.number }),
+    email: source.contact.email ?? '',
+    webpage: '',
   };
 }
 

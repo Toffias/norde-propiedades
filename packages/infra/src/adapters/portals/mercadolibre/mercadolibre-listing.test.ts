@@ -213,14 +213,33 @@ describe('seller contact', () => {
     expect(splitPhone('+14155550100')).toBeUndefined();
   });
 
-  it('sends the WhatsApp as phone2, as MercadoLibre requires', () => {
+  it('sends the whole object, with the WhatsApp as phone2, as MercadoLibre requires', () => {
     expect(sellerContact(listingSource())).toEqual({
       contact: 'Casa central',
-      email: 'ventas@norde.test',
+      other_info: '',
       country_code: '54',
+      area_code: '',
       phone: '1148000000',
       country_code2: '54',
       phone2: '91166000000',
+      email: 'ventas@norde.test',
+      webpage: '',
+    });
+  });
+
+  it('leaves empty what the branch does not have', () => {
+    const source = listingSource();
+    const contact = { ...source.contact, phone: undefined, email: undefined };
+    expect(sellerContact({ contact })).toEqual({
+      contact: 'Casa central',
+      other_info: '',
+      country_code: '',
+      area_code: '',
+      phone: '',
+      country_code2: '54',
+      phone2: '91166000000',
+      email: '',
+      webpage: '',
     });
   });
 });

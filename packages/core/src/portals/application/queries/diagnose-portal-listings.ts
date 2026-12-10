@@ -51,6 +51,10 @@ export class DiagnosePortalListings {
       externalIds: [...new Set(externalIds)],
     });
     if (diagnosis.isErr()) return err(diagnosis.error);
-    return ok({ items: diagnosis.value.items, packages: diagnosis.value.packages });
+    return ok({
+      items: diagnosis.value.items,
+      packages: diagnosis.value.packages,
+      account: diagnosis.value.account,
+    });
   }
 }

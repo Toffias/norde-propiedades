@@ -265,6 +265,16 @@ export const PERMISSION_CATALOG: readonly PermissionGroup[] = [
         ],
       },
       {
+        resource: 'system-health',
+        label: 'Diagnóstico del sistema',
+        permissions: [
+          {
+            permission: 'system-health:read',
+            label: 'Ver los eventos y procesos internos que fallaron',
+          },
+        ],
+      },
+      {
         resource: 'company-files',
         label: 'Archivos de la empresa',
         permissions: [

@@ -100,3 +100,20 @@ export {
   type PublicationCriteria,
   type PublicationTier,
 } from './domain/publication-buckets';
+export type {
+  FailedJobRecord,
+  OutboxFailureRecord,
+  OutboxStatusRecord,
+  QueueJobCountsRecord,
+  SystemHealthPageRequest,
+  SystemHealthQuery,
+} from './application/ports/system-health-query';
+export {
+  GetSystemHealth,
+  SYSTEM_HEALTH_WINDOW_HOURS,
+} from './application/queries/get-system-health';
+export { ListFailedJobs, type ListFailedJobsError } from './application/queries/list-failed-jobs';
+export {
+  ListOutboxFailures,
+  type ListOutboxFailuresError,
+} from './application/queries/list-outbox-failures';

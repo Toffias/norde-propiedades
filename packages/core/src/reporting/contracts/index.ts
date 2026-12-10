@@ -116,3 +116,4 @@ export * from './home';
 export * from './global-search';
 export * from './background-tasks';
 export * from './publications';
+export * from './system-health';

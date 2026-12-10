@@ -55,6 +55,7 @@ export class DiagnosePortalListings {
       items: diagnosis.value.items,
       packages: diagnosis.value.packages,
       account: diagnosis.value.account,
+      accountProbes: diagnosis.value.accountProbes,
     });
   }
 }

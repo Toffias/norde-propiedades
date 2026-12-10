@@ -23,10 +23,12 @@ const DIAGNOSIS: PortalListingDiagnosis = {
       item: { status: 'closed', sub_status: ['pack_quota_assigned'] },
       lastModeration: undefined,
       moderationRead: 'none' as const,
+      probes: {},
     },
   ],
   packages: [{ id: 1, status: 'active' }],
   account: { status: { site_status: 'active' } },
+  accountProbes: { applications: { status: 200, body: [] } },
 };
 
 class FakeDiagnosticsReader implements PortalListingDiagnosticsReader {

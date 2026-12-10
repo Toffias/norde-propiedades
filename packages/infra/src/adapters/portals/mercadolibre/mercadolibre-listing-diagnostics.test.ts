@@ -62,6 +62,8 @@ describe('MercadoLibreListingDiagnostics', () => {
       () => Response.json(CLOSED_ITEM),
       () => Response.json({ message: 'not found' }, { status: 404 }),
       () => Response.json({ plain_text: 'Luminoso, al frente.' }),
+      () => Response.json({ infractions: [] }),
+      () => Response.json({ message: 'forbidden' }, { status: 403 }),
       () => Response.json({ message: 'not found' }, { status: 404 }),
       () => Response.json(packs),
       () =>
@@ -77,6 +79,9 @@ describe('MercadoLibreListingDiagnostics', () => {
             list: { allow: true, codes: [] },
           },
         }),
+      () => Response.json([{ id: 1, name: 'Otro CRM' }]),
+      () => Response.json({ results: [] }),
+      () => Response.json({ has_available_listings: true }),
     ]);
 
     const diagnosis = unwrap(
@@ -91,10 +96,24 @@ describe('MercadoLibreListingDiagnostics', () => {
       '/items/MLA2354398509',
       '/moderations/last_moderation/MLA2354398509-ITM',
       '/items/MLA2354398509/description',
+      '/moderations/infractions/3773207548?related_item_id=MLA2354398509&language=ES',
+      '/items/MLA2354398509/available_listing_types',
       '/items/MLA1',
       '/users/3773207548/classifieds_promotion_packs?package_content=ALL',
       '/users/me',
+      '/users/3773207548/applications',
+      '/communications/notices?limit=20&offset=0',
+      '/users/3773207548/classifieds_promotion_packs/silver?categoryId=MLA1459',
     ]);
+    expect(diagnosis.items[0]?.probes).toEqual({
+      infractions: { status: 200, body: { infractions: [] } },
+      availableListingTypes: { status: 403, body: { message: 'forbidden' } },
+    });
+    expect(diagnosis.accountProbes).toEqual({
+      applications: { status: 200, body: [{ id: 1, name: 'Otro CRM' }] },
+      notices: { status: 200, body: { results: [] } },
+      silverQuota: { status: 200, body: { has_available_listings: true } },
+    });
     expect(diagnosis.account).toMatchObject({
       user_type: 'real_estate_agency',
       tags: ['brand', 'real_estate_agency'],
@@ -109,6 +128,7 @@ describe('MercadoLibreListingDiagnostics', () => {
       item: undefined,
       lastModeration: undefined,
       moderationRead: 'none',
+      probes: {},
     });
     const item = diagnosis.items[0]?.item;
     expect(item).toMatchObject({
@@ -157,7 +177,12 @@ describe('MercadoLibreListingDiagnostics', () => {
       () => Response.json(CLOSED_ITEM),
       () => Response.json({}, { status: 403 }),
       () => Response.json({}, { status: 500 }),
+      () => Response.json({}, { status: 500 }),
+      () => Response.json({}, { status: 500 }),
       () => Response.json([]),
+      () => Response.json({}, { status: 500 }),
+      () => Response.json({}, { status: 500 }),
+      () => Response.json({}, { status: 500 }),
       () => Response.json({}, { status: 500 }),
     ]);
 

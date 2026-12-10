@@ -13,7 +13,7 @@ export const PORTAL_TOOLS: readonly McpTool[] = [
     name: 'diagnose_portal_listings',
     title: 'Diagnosticar avisos de MercadoLibre',
     description:
-      'Solo lectura: cómo ve MercadoLibre hasta 5 avisos de la cuenta conectada (estado, sub_status, tags, tipo, fechas, atributos, tamaños de fotos, largo de la descripción y última moderación, con `moderationRead` para saber si se pudo leer), todos los paquetes de la cuenta y el estado de la cuenta para publicar (`account`, sin datos personales). Usala para entender por qué ML cierra o pausa un aviso, comparándolo con uno que sigue activo. No modifica nada. Necesita permiso para administrar portales.',
+      'Solo lectura: cómo ve MercadoLibre hasta 5 avisos de la cuenta conectada (estado, sub_status, tags, tipo, fechas, atributos, tamaños de fotos, largo de la descripción y última moderación, con `moderationRead` para saber si se pudo leer), todos los paquetes de la cuenta el estado de la cuenta para publicar (`account`, sin datos personales) y otras lecturas de soporte con su status HTTP: por aviso (`probes`: infracciones y tipos de aviso disponibles) y por cuenta (`accountProbes`: aplicaciones con permiso sobre la cuenta, avisos de MercadoLibre al vendedor y cupo Plata). Usala para entender por qué ML cierra o pausa un aviso, comparándolo con uno que sigue activo. No modifica nada. Necesita permiso para administrar portales.',
     input: DiagnosePortalListingsInputSchema,
     readOnly: true,
     run: async (input, { useCases, actor }) =>

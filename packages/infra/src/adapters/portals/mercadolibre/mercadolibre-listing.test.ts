@@ -228,8 +228,23 @@ describe('listingPrice', () => {
 });
 
 describe('seller contact', () => {
-  it('splits Argentine numbers into country code and number', () => {
-    expect(splitPhone('+5491166000000')).toEqual({ countryCode: '54', number: '91166000000' });
+  it('splits Argentine numbers into mobile mark, area code and number', () => {
+    expect(splitPhone('+5491166000000')).toEqual({
+      mobile: true,
+      areaCode: '11',
+      number: '66000000',
+    });
+    expect(splitPhone('+541148000000')).toEqual({
+      mobile: false,
+      areaCode: '11',
+      number: '48000000',
+    });
+    // Fuera del AMBA el código de área no se deduce: queda dentro del número.
+    expect(splitPhone('+5492215550000')).toEqual({
+      mobile: true,
+      areaCode: '',
+      number: '2215550000',
+    });
     expect(splitPhone('+14155550100')).toBeUndefined();
   });
 
@@ -237,12 +252,12 @@ describe('seller contact', () => {
     expect(sellerContact(listingSource())).toEqual({
       contact: 'Casa central',
       other_info: '',
-      country_code: '54',
-      area_code: '',
-      phone: '1148000000',
-      country_code2: '54',
-      area_code2: '',
-      phone2: '91166000000',
+      country_code: '+54',
+      area_code: '11',
+      phone: '48000000',
+      country_code2: '549',
+      area_code2: '11',
+      phone2: '66000000',
       email: 'ventas@norde.test',
       webpage: '',
     });
@@ -257,9 +272,9 @@ describe('seller contact', () => {
       country_code: '',
       area_code: '',
       phone: '',
-      country_code2: '54',
-      area_code2: '',
-      phone2: '91166000000',
+      country_code2: '549',
+      area_code2: '11',
+      phone2: '66000000',
       email: '',
       webpage: '',
     });

@@ -256,17 +256,32 @@ export function listingAttributes(content: PropertyListingContent): MlAttribute[
   return attributes;
 }
 
-/** `+5491166000000` → `{ countryCode: '54', number: '91166000000' }`. Solo números de Argentina. */
+/** El código de área que se separa del número: el del AMBA. Los demás no se deducen del número. */
+const AREA_CODE = '11';
+
+/**
+ * Las partes de un número de Argentina, como las separa Tokko: `+5491166000000` es un celular
+ * (`mobile`) del área `11` con número `66000000`. Fuera del AMBA el área queda dentro del número.
+ */
 export function splitPhone(e164: string | undefined) {
   if (e164 === undefined) return undefined;
   const digits = e164.replace(/\D/g, '');
   if (!digits.startsWith('54') || digits.length < 10) return undefined;
-  return { countryCode: '54', number: digits.slice(2) };
+  const national = digits.slice(2);
+  const mobile = national.startsWith('9');
+  const local = mobile ? national.slice(1) : national;
+  const inArea = local.startsWith(AREA_CODE);
+  return {
+    mobile,
+    areaCode: inArea ? AREA_CODE : '',
+    number: inArea ? local.slice(AREA_CODE.length) : local,
+  };
 }
 
 /**
  * El contacto del aviso. MercadoLibre exige el WhatsApp (`country_code2` y `phone2`) y pide el objeto
- * completo, como en su guía: lo que no tenemos va vacío. El código de área va dentro del número.
+ * completo, como en su guía: lo que no tenemos va vacío. País, área y número van separados como
+ * los manda Tokko: el teléfono con `+54` y el WhatsApp con `549` (el 9 del celular va con el país).
  */
 export function sellerContact(source: Pick<ListingSource, 'contact'>) {
   const phone = splitPhone(source.contact.phone);
@@ -274,12 +289,16 @@ export function sellerContact(source: Pick<ListingSource, 'contact'>) {
   return {
     contact: source.contact.name.slice(0, 60),
     other_info: '',
-    country_code: phone?.countryCode ?? '',
-    area_code: '',
+    country_code: phone === undefined ? '' : phone.mobile ? '+549' : '+54',
+    area_code: phone?.areaCode ?? '',
     phone: phone?.number ?? '',
     ...(whatsapp === undefined
       ? {}
-      : { country_code2: whatsapp.countryCode, area_code2: '', phone2: whatsapp.number }),
+      : {
+          country_code2: whatsapp.mobile ? '549' : '54',
+          area_code2: whatsapp.areaCode,
+          phone2: whatsapp.number,
+        }),
     email: source.contact.email ?? '',
     webpage: '',
   };

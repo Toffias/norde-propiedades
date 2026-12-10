@@ -18,13 +18,43 @@ const CLOSED_ITEM = {
   sub_status: ['pack_quota_assigned'],
   tags: [],
   listing_type_id: 'silver',
+  available_quantity: 1,
+  initial_quantity: 1,
+  permalink: 'https://departamento.mercadolibre.com.ar/MLA-2354398509',
   date_created: '2026-12-05T18:44:42.848Z',
   stop_time: '2026-12-05T18:46:23.235Z',
   last_updated: '2026-12-05T18:46:23.257Z',
-  seller_contact: { contact: 'Ana', phone: '1144445555', email: 'ana@norde.com' },
-  location: { address_line: 'Carhue 150' },
+  seller_contact: {
+    contact: 'Ana',
+    other_info: '',
+    country_code: '54',
+    area_code: '',
+    phone: '1144445555',
+    country_code2: '54',
+    area_code2: '',
+    phone2: '91166000000',
+    email: 'ana@norde.com',
+    webpage: '',
+  },
+  location: {
+    country: { id: 'AR', name: 'Argentina' },
+    state: { id: 'TUxBUENBUGw3M2E1', name: 'Capital Federal' },
+    city: { id: 'TUxBQ0NBUGZlZG1sYQ', name: 'Capital Federal' },
+    neighborhood: { id: 'TUxBQkxJTjg4', name: 'Liniers' },
+    address_line: 'Carhue 150',
+    latitude: -34.64,
+    longitude: -58.52,
+  },
   attributes: [{ id: 'OPERATION', name: 'Operación', value_name: 'Venta', values: [] }],
-  pictures: [{ id: '123-MLA', url: 'http://x', size: '500x375', max_size: '1200x900' }],
+  pictures: [
+    {
+      id: '123-MLA',
+      url: 'http://x',
+      size: '500x375',
+      max_size: '1200x900',
+      quality: 'good',
+    },
+  ],
 };
 
 function setup(responses: (() => Response)[], options: { tokenMissing?: boolean } = {}) {
@@ -64,6 +94,8 @@ describe('MercadoLibreListingDiagnostics', () => {
       () => Response.json({ plain_text: 'Luminoso, al frente.' }),
       () => Response.json({ infractions: [] }),
       () => Response.json({ message: 'forbidden' }, { status: 403 }),
+      () => Response.json({ score: 0.9, level: 'good' }),
+      () => Response.json({ actions: [] }),
       () => Response.json({ message: 'not found' }, { status: 404 }),
       () => Response.json(packs),
       () =>
@@ -98,6 +130,8 @@ describe('MercadoLibreListingDiagnostics', () => {
       '/items/MLA2354398509/description',
       '/moderations/infractions/3773207548?related_item_id=MLA2354398509&language=ES',
       '/items/MLA2354398509/available_listing_types',
+      '/items/MLA2354398509/health',
+      '/items/MLA2354398509/health/actions',
       '/items/MLA1',
       '/users/3773207548/classifieds_promotion_packs?package_content=ALL',
       '/users/me',
@@ -108,6 +142,8 @@ describe('MercadoLibreListingDiagnostics', () => {
     expect(diagnosis.items[0]?.probes).toEqual({
       infractions: { status: 200, body: { infractions: [] } },
       availableListingTypes: { status: 403, body: { message: 'forbidden' } },
+      health: { status: 200, body: { score: 0.9, level: 'good' } },
+      healthActions: { status: 200, body: { actions: [] } },
     });
     expect(diagnosis.accountProbes).toEqual({
       applications: { status: 200, body: [{ id: 1, name: 'Otro CRM' }] },
@@ -136,11 +172,36 @@ describe('MercadoLibreListingDiagnostics', () => {
       description_length: 20,
       sub_status: ['pack_quota_assigned'],
       listing_type_id: 'silver',
+      available_quantity: 1,
+      initial_quantity: 1,
+      permalink: 'https://departamento.mercadolibre.com.ar/MLA-2354398509',
       stop_time: '2026-12-05T18:46:23.235Z',
+      location: {
+        country: { id: 'AR', name: 'Argentina' },
+        state: { id: 'TUxBUENBUGw3M2E1', name: 'Capital Federal' },
+        city: { id: 'TUxBQ0NBUGZlZG1sYQ', name: 'Capital Federal' },
+        neighborhood: { id: 'TUxBQkxJTjg4', name: 'Liniers' },
+        hasAddressLine: true,
+        hasCoordinates: true,
+      },
+      contact_shape: {
+        hasContact: true,
+        hasOtherInfo: false,
+        countryCode: '54',
+        hasAreaCode: false,
+        hasPhone: true,
+        countryCode2: '54',
+        hasAreaCode2: false,
+        hasPhone2: true,
+        hasEmail: true,
+        hasWebpage: false,
+      },
       attributes: [{ id: 'OPERATION', value: 'Venta' }],
-      pictures: [{ id: '123-MLA', size: '500x375', maxSize: '1200x900' }],
+      pictures: [{ id: '123-MLA', size: '500x375', maxSize: '1200x900', quality: 'good' }],
     });
-    expect(JSON.stringify(item)).not.toMatch(/seller_contact|1144445555|ana@|Carhue/);
+    expect(JSON.stringify(item)).not.toMatch(
+      /seller_contact|1144445555|91166000000|ana@|Carhue|-34\.64|-58\.52/,
+    );
   });
 
   it('asks to reconnect on 401 and reports MercadoLibre down on 5xx', async () => {
@@ -157,6 +218,10 @@ describe('MercadoLibreListingDiagnostics', () => {
 
     const down = setup([
       () => Response.json(CLOSED_ITEM),
+      () => Response.json({}, { status: 500 }),
+      () => Response.json({}, { status: 500 }),
+      () => Response.json({}, { status: 500 }),
+      () => Response.json({}, { status: 500 }),
       () => Response.json({}, { status: 500 }),
       () => Response.json({}, { status: 500 }),
       () => Response.json({}, { status: 503 }),
@@ -176,6 +241,8 @@ describe('MercadoLibreListingDiagnostics', () => {
     const { diagnostics } = setup([
       () => Response.json(CLOSED_ITEM),
       () => Response.json({}, { status: 403 }),
+      () => Response.json({}, { status: 500 }),
+      () => Response.json({}, { status: 500 }),
       () => Response.json({}, { status: 500 }),
       () => Response.json({}, { status: 500 }),
       () => Response.json({}, { status: 500 }),

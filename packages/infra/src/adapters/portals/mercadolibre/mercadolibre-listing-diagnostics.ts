@@ -14,8 +14,9 @@ import {
 } from './mercadolibre-reads';
 
 /**
- * Los campos del ítem que explican su estado y cómo lo ve MercadoLibre. Lista blanca: no entran el
- * contacto del vendedor (`seller_contact`), la ubicación exacta ni las descripciones (solo su largo).
+ * Los campos del ítem que explican su estado y cómo lo ve MercadoLibre. Lista blanca: no entran
+ * datos personales del contacto (`seller_contact`), la dirección exacta, coordenadas ni el texto de
+ * las descripciones (solo su largo, la jerarquía de ubicación y qué campos de contacto tiene).
  */
 const ITEM_FIELDS = [
   'id',
@@ -37,6 +38,9 @@ const ITEM_FIELDS = [
   'seller_custom_field',
   'parent_item_id',
   'automatic_relist',
+  'available_quantity',
+  'initial_quantity',
+  'permalink',
   'health',
   'warnings',
   'price',
@@ -48,6 +52,43 @@ const ITEM_FIELDS = [
   'expiration_time',
   'last_updated',
 ] as const;
+
+const PlaceNodeSchema = z
+  .object({
+    id: z.string().nullish(),
+    name: z.string().nullish(),
+  })
+  .loose();
+
+const CoordinateSchema = z.union([z.number(), z.string()]).nullish();
+const ContactFieldSchema = z.union([z.string(), z.number()]).nullish();
+
+const LocationSchema = z
+  .object({
+    country: PlaceNodeSchema.nullish(),
+    state: PlaceNodeSchema.nullish(),
+    city: PlaceNodeSchema.nullish(),
+    neighborhood: PlaceNodeSchema.nullish(),
+    address_line: z.string().nullish(),
+    latitude: CoordinateSchema,
+    longitude: CoordinateSchema,
+  })
+  .loose();
+
+const SellerContactSchema = z
+  .object({
+    contact: ContactFieldSchema,
+    other_info: ContactFieldSchema,
+    country_code: ContactFieldSchema,
+    area_code: ContactFieldSchema,
+    phone: ContactFieldSchema,
+    country_code2: ContactFieldSchema,
+    area_code2: ContactFieldSchema,
+    phone2: ContactFieldSchema,
+    email: ContactFieldSchema,
+    webpage: ContactFieldSchema,
+  })
+  .loose();
 
 const ItemSchema = z
   .object({
@@ -62,12 +103,64 @@ const ItemSchema = z
             id: z.string().nullish(),
             size: z.string().nullish(),
             max_size: z.string().nullish(),
+            quality: z.string().nullish(),
           })
           .loose(),
       )
       .nullish(),
+    location: LocationSchema.nullish(),
+    seller_contact: SellerContactSchema.nullish(),
   })
   .loose();
+
+function trimmedText(value: string | number | null | undefined): string | undefined {
+  if (typeof value === 'number') return String(value);
+  const text = value?.trim();
+  return text === undefined || text === '' ? undefined : text;
+}
+
+function nonEmpty(value: string | number | null | undefined): boolean {
+  return trimmedText(value) !== undefined;
+}
+
+function hasCoordinate(value: number | string | null | undefined): boolean {
+  return typeof value === 'number' ? Number.isFinite(value) : nonEmpty(value);
+}
+
+function placeNode(node: z.infer<typeof PlaceNodeSchema> | null | undefined) {
+  if (node === undefined || node === null) return undefined;
+  return { id: node.id ?? undefined, name: node.name ?? undefined };
+}
+
+/** Jerarquía de ubicación resuelta por ML (sin dirección ni coordenadas exactas). */
+function locationSummary(location: z.infer<typeof LocationSchema> | null | undefined) {
+  if (location === undefined || location === null) return undefined;
+  return {
+    country: placeNode(location.country),
+    state: placeNode(location.state),
+    city: placeNode(location.city),
+    neighborhood: placeNode(location.neighborhood),
+    hasAddressLine: nonEmpty(location.address_line),
+    hasCoordinates: hasCoordinate(location.latitude) && hasCoordinate(location.longitude),
+  };
+}
+
+/** Qué campos de `seller_contact` tiene cargados el aviso, sin exponer teléfonos, mail ni nombre. */
+function contactShape(contact: z.infer<typeof SellerContactSchema> | null | undefined) {
+  if (contact === undefined || contact === null) return undefined;
+  return {
+    hasContact: nonEmpty(contact.contact),
+    hasOtherInfo: nonEmpty(contact.other_info),
+    countryCode: trimmedText(contact.country_code),
+    hasAreaCode: nonEmpty(contact.area_code),
+    hasPhone: nonEmpty(contact.phone),
+    countryCode2: trimmedText(contact.country_code2),
+    hasAreaCode2: nonEmpty(contact.area_code2),
+    hasPhone2: nonEmpty(contact.phone2),
+    hasEmail: nonEmpty(contact.email),
+    hasWebpage: nonEmpty(contact.webpage),
+  };
+}
 
 const DescriptionSchema = z.object({ plain_text: z.string().nullish() }).loose();
 
@@ -211,6 +304,8 @@ export class MercadoLibreListingDiagnostics implements PortalListingDiagnosticsR
       item: {
         ...fields,
         description_length: descriptionLength,
+        location: locationSummary(parsed.data.location),
+        contact_shape: contactShape(parsed.data.seller_contact),
         attributes: (parsed.data.attributes ?? []).map((a) => ({
           id: a.id,
           value: a.value_name ?? undefined,
@@ -219,6 +314,7 @@ export class MercadoLibreListingDiagnostics implements PortalListingDiagnosticsR
           id: p.id ?? undefined,
           size: p.size ?? undefined,
           maxSize: p.max_size ?? undefined,
+          quality: p.quality ?? undefined,
         })),
       },
       lastModeration: moderation.isOk() ? moderation.value : undefined,
@@ -237,6 +333,8 @@ export class MercadoLibreListingDiagnostics implements PortalListingDiagnosticsR
           portal,
           `/items/${id}/available_listing_types`,
         ),
+        health: await this.#api.probe(portal, `/items/${id}/health`),
+        healthActions: await this.#api.probe(portal, `/items/${id}/health/actions`),
       },
     });
   }

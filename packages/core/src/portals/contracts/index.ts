@@ -175,7 +175,7 @@ export interface PortalItemDiagnosisView {
   readonly moderationRead: 'found' | 'none' | 'failed';
   /**
    * Otras lecturas de soporte del aviso, cada una con el status y el cuerpo que dio el portal: las
-   * infracciones y los tipos de aviso disponibles.
+   * infracciones, los tipos de aviso disponibles, la salud y sus acciones.
    */
   readonly probes: Readonly<Record<string, unknown>>;
 }

@@ -89,6 +89,14 @@ const ItemSchema = ItemStateDetailsSchema.extend({
     .nullish(),
 });
 const MeSchema = z.object({ id: z.union([z.number(), z.string()]).transform(String) });
+/** `GET /users/{id}/brands`: las Tiendas Oficiales de la cuenta. */
+const BrandsSchema = z
+  .object({
+    brands: z
+      .array(z.object({ official_store_id: z.number(), status: z.string().nullish() }).loose())
+      .nullish(),
+  })
+  .loose();
 const SearchSchema = z.object({ results: z.array(z.string()) }).loose();
 /** Lo que acepta el multiget de items (`/items?ids=`) por pedido. */
 const MULTIGET_MAX = 20;
@@ -167,9 +175,12 @@ export class MercadoLibrePortalConnector implements PortalConnector {
     const existing = await this.#createdBefore(portal, user.value, content.listingId);
     if (existing.isErr()) return err(existing.error);
     if (existing.value !== undefined) return ok(existing.value);
+    const store = await this.#officialStore(portal, user.value);
+    if (store.isErr()) return err(store.error);
     const description = htmlToText(content.source.description);
     const created = await this.#call(portal, 'POST', '/items', {
       ...body.value,
+      official_store_id: store.value,
       seller_custom_field: content.listingId,
       category_id: category,
       available_quantity: 1,
@@ -183,7 +194,7 @@ export class MercadoLibrePortalConnector implements PortalConnector {
     const parsed = CreatedSchema.safeParse(created.value);
     if (!parsed.success) return this.#unexpected(portal, '/items');
     this.options.logger.info(
-      { portal, externalId: parsed.data.id },
+      { portal, externalId: parsed.data.id, officialStoreId: store.value },
       'MercadoLibre listing created',
     );
     await this.#checkCreated(portal, parsed.data.id, {
@@ -344,6 +355,8 @@ export class MercadoLibrePortalConnector implements PortalConnector {
     const existing = await this.#createdBefore(portal, user.value, content.listingId);
     if (existing.isErr()) return err(existing.error);
     if (existing.value !== undefined) return ok(existing.value);
+    const store = await this.#officialStore(portal, user.value);
+    if (store.isErr()) return err(store.error);
     const listingType = await this.#developmentListingType(portal, user.value);
     if (listingType.isErr()) return err(listingType.error);
     const place = await this.#place(content.source);
@@ -353,6 +366,7 @@ export class MercadoLibrePortalConnector implements PortalConnector {
     const created = await this.#call(portal, 'POST', '/items', {
       ...item,
       ...place.value,
+      official_store_id: store.value,
       seller_custom_field: content.listingId,
       category_id: category,
       available_quantity: item.variations.length,
@@ -366,7 +380,12 @@ export class MercadoLibrePortalConnector implements PortalConnector {
     const parsed = CreatedSchema.safeParse(created.value);
     if (!parsed.success) return this.#unexpected(portal, '/items');
     this.options.logger.info(
-      { portal, externalId: parsed.data.id, units: item.variations.length },
+      {
+        portal,
+        externalId: parsed.data.id,
+        units: item.variations.length,
+        officialStoreId: store.value,
+      },
       'MercadoLibre development listing created',
     );
     await this.#checkCreated(portal, parsed.data.id, { description, pictures: item.pictures });
@@ -464,6 +483,33 @@ export class MercadoLibrePortalConnector implements PortalConnector {
     if (me.isErr()) return err(me.error);
     const user = MeSchema.safeParse(me.value);
     return user.success ? ok(user.data.id) : this.#unexpected(portal, '/users/me');
+  }
+
+  /**
+   * La Tienda Oficial de la cuenta: MercadoLibre exige `official_store_id` en el alta de los avisos
+   * de una cuenta vinculada a una, y `null` si no tiene. Si ML rechaza la consulta (4xx), se toma
+   * como una cuenta sin tienda. Con más de una (multimarca) se usa la primera activa.
+   */
+  async #officialStore(
+    portal: PortalId,
+    userId: string,
+  ): Promise<Result<number | null, PortalSyncError>> {
+    const read = await this.#call(portal, 'GET', `/users/${encodeURIComponent(userId)}/brands`);
+    if (read.isErr()) return read.error.type === 'PortalRejected' ? ok(null) : err(read.error);
+    const parsed = BrandsSchema.safeParse(read.value);
+    if (!parsed.success) return this.#unexpected(portal, '/brands');
+    const stores = (parsed.data.brands ?? [])
+      .filter(
+        (brand) => brand.status === undefined || brand.status === null || brand.status === 'active',
+      )
+      .map((brand) => brand.official_store_id);
+    if (stores.length > 1) {
+      this.options.logger.warn(
+        { portal, stores },
+        'MercadoLibre account has several official stores: using the first one',
+      );
+    }
+    return ok(stores[0] ?? null);
   }
 
   /** El tipo de aviso de un paquete de emprendimientos activo y con cupo. */

@@ -279,7 +279,7 @@ export function sellerContact(source: Pick<ListingSource, 'contact'>) {
     phone: phone?.number ?? '',
     ...(whatsapp === undefined
       ? {}
-      : { country_code2: whatsapp.countryCode, phone2: whatsapp.number }),
+      : { country_code2: whatsapp.countryCode, area_code2: '', phone2: whatsapp.number }),
     email: source.contact.email ?? '',
     webpage: '',
   };

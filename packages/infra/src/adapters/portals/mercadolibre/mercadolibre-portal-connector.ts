@@ -76,6 +76,8 @@ const CLOSED_IN_PORTAL =
   'El aviso se cerró en MercadoLibre. Para volver a mostrarlo, publicalo de nuevo.';
 const MODERATION_PENALTY =
   'MercadoLibre pausó el aviso por moderación: no se puede activar desde Norde. Revisalo en la cuenta de MercadoLibre.';
+/** Mientras MercadoLibre descarga las fotos, el aviso queda pausado pero no se puede activar a mano. */
+const PROCESSING_PICTURES = 'picture_download_pending';
 
 const CreatedSchema = z.object({
   id: z.string(),
@@ -133,6 +135,7 @@ const MULTIGET_MAX = 20;
 const MultigetSchema = z.array(z.object({ code: z.number(), body: z.unknown() }));
 const OwnedItemSchema = z.object({
   id: z.string(),
+  status: z.string().nullish(),
   seller_custom_field: z.string().nullish(),
   permalink: z.string().nullish(),
 });
@@ -303,7 +306,13 @@ export class MercadoLibrePortalConnector implements PortalConnector {
     if (change.state === 'active' && blocked !== undefined) {
       return ok({ state: 'paused', permalink: undefined, reason: blocked });
     }
-    if (item.data.status !== change.state && blocked === undefined) {
+    const waitingPictures =
+      item.data.status === 'paused' && item.data.sub_status?.includes(PROCESSING_PICTURES) === true;
+    if (
+      item.data.status !== change.state &&
+      blocked === undefined &&
+      !(change.state === 'active' && waitingPictures)
+    ) {
       const moved = await this.#call(portal, 'PUT', path, { status: change.state });
       if (moved.isErr()) return err(moved.error);
     }
@@ -495,15 +504,16 @@ export class MercadoLibrePortalConnector implements PortalConnector {
 
     const ids = new URLSearchParams({
       ids: candidates.join(','),
-      attributes: 'id,seller_custom_field,permalink',
+      attributes: 'id,status,seller_custom_field,permalink',
     });
     const read = await this.#call(portal, 'GET', `/items?${ids.toString()}`);
     if (read.isErr()) return err(read.error);
     const items = MultigetSchema.safeParse(read.value);
     if (!items.success) return this.#unexpected(portal, '/items');
+    // Un aviso cerrado no se reactiva: al republicar (mismo listingId) hay que crear uno nuevo.
     const own = items.data
       .map((entry) => OwnedItemSchema.safeParse(entry.body).data)
-      .find((item) => item?.seller_custom_field === listingId);
+      .find((item) => item?.seller_custom_field === listingId && item.status !== 'closed');
     if (own === undefined) {
       this.options.logger.warn(
         { portal, found: candidates.length },

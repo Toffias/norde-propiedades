@@ -270,6 +270,41 @@ describe('MercadoLibrePortalConnector.create', () => {
     expect(requests.map((r) => r.method)).toEqual(['GET', 'GET', 'GET', 'GET']);
     expect(requests[3]?.path).toBe('/items');
     expect(requests[3]?.query).toContain('ids=MLA3879350706');
+    expect(requests[3]?.query).toContain('status');
+  });
+
+  it('posts a new listing when the previous one with the same listing ID is already closed', async () => {
+    const { connector, requests } = setup([
+      () => Response.json(ME),
+      () => Response.json({ results: ['MLA2354398509'], paging: { total: 1 } }),
+      () => Response.json({ results: [], paging: { total: 0 } }),
+      () =>
+        Response.json([
+          {
+            code: 200,
+            body: {
+              id: 'MLA2354398509',
+              status: 'closed',
+              seller_custom_field: CONTENT.listingId,
+              permalink: 'https://articulo.mercadolibre.com.ar/MLA-2354398509',
+            },
+          },
+        ]),
+      () => Response.json(BRANDS),
+      () => Response.json(CREATED, { status: 201 }),
+      ...STORED,
+    ]);
+
+    expect(unwrap(await connector.create('mercadolibre', CONTENT)).externalId).toBe(CREATED.id);
+    expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+      'GET /users/me',
+      'GET /users/534776711/items/search',
+      'GET /users/534776711/items/search',
+      'GET /items',
+      'GET /users/534776711/brands',
+      'POST /items',
+      ...CHECKED,
+    ]);
   });
 
   it('never takes a listing of the account that this publication did not create', async () => {
@@ -663,6 +698,32 @@ describe('MercadoLibrePortalConnector.update', () => {
     expect(updated.state).toBe('paused');
     expect(updated.reason).toContain('todavía no activó el aviso');
     expect(requests.map((r) => r.method)).toEqual(['GET']);
+  });
+
+  it('does not try to activate a listing while MercadoLibre is still downloading its pictures', async () => {
+    const { connector, requests } = setup([
+      () =>
+        Response.json({
+          ...ACTIVE_ITEM,
+          status: 'paused',
+          sub_status: ['picture_download_pending'],
+        }),
+      () => Response.json(ACTIVE_ITEM),
+      () => Response.json({ plain_text: 'Luminoso, al frente.' }),
+    ]);
+    const updated = unwrap(
+      await connector.update('mercadolibre', 'MLA3879350706', {
+        content: CONTENT,
+        contentChanged: true,
+        state: 'active',
+      }),
+    );
+    expect(updated).toEqual({ state: 'active', permalink: undefined });
+    expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+      'GET /items/MLA3879350706',
+      'PUT /items/MLA3879350706',
+      'PUT /items/MLA3879350706/description',
+    ]);
   });
 });
 

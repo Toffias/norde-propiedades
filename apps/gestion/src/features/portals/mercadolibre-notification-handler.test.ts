@@ -24,10 +24,13 @@ const LEAD = {
 function setup(options: { ratePerMinute?: number; fail?: boolean; unknownAccount?: boolean } = {}) {
   const notified: string[] = [];
   const items: [string, string][] = [];
+  const info = vi.fn();
+  const logger = pino({ level: 'silent' });
+  logger.info = info;
   const handle = createMercadoLibreNotificationHandler({
     applicationId: APP_ID,
     ratePerMinute: options.ratePerMinute ?? 240,
-    logger: pino({ level: 'silent' }),
+    logger,
     now: () => 0,
     notify: (userId) => {
       notified.push(userId);
@@ -47,7 +50,7 @@ function setup(options: { ratePerMinute?: number; fail?: boolean; unknownAccount
         body: typeof body === 'string' ? body : JSON.stringify(body),
       }),
     );
-  return { post, notified, items };
+  return { post, notified, items, info };
 }
 
 describe('MercadoLibre notifications', () => {
@@ -73,17 +76,22 @@ describe('MercadoLibre notifications', () => {
   });
 
   it('asks to reconcile the listing when one of its items changes', async () => {
-    const { post, notified, items } = setup();
+    const { post, notified, items, info } = setup();
     const response = await post({ ...LEAD, topic: 'items', resource: '/items/MLA686791111' });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ received: true });
     expect(items).toEqual([['3773207548', 'MLA686791111']]);
     expect(notified).toEqual([]);
+    expect(info).toHaveBeenCalledWith(
+      { portal: 'mercadolibre', topic: 'items', externalId: 'MLA686791111' },
+      'MercadoLibre item notification received',
+    );
 
     const notOurs = setup({ unknownAccount: true });
     const ignored = await notOurs.post({ ...LEAD, topic: 'items', resource: '/items/MLA1' });
     // Igual que uno propio: la respuesta no dice qué avisos son de Norde.
     expect(await ignored.json()).toEqual({ received: true });
+    expect(notOurs.info).not.toHaveBeenCalled();
   });
 
   it('accepts and ignores other topics and accounts Norde has not connected', async () => {

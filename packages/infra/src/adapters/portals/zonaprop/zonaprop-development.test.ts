@@ -238,6 +238,7 @@ describe('ZonapropPortalConnector with developments', () => {
       await connector.update('zonaprop', CODE, {
         content: content({ units: [] }),
         contentChanged: true,
+        picturesChanged: true,
         state: 'paused',
       }),
     );

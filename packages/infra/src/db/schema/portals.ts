@@ -65,6 +65,8 @@ export const portalListings = coreSchema.table(
     intent: text('intent').notNull().default('active'),
     /** Huella de lo último que se mandó al portal: si no cambió, no se vuelve a mandar. */
     contentHash: text('content_hash'),
+    /** Huella de las fotos que se mandaron: si no cambiaron, una edición reusa las del portal. */
+    picturesHash: text('pictures_hash'),
     title: text('title'),
     alerts: jsonb('alerts')
       .notNull()

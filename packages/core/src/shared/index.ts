@@ -5,7 +5,11 @@ export type { DomainEvent } from './domain/domain-event';
 export { parseId, type Id, type InvalidIdError } from './domain/id';
 export { Err, Ok, err, ok, type Result } from './domain/result';
 export { Email, type InvalidEmailError } from './domain/value-objects/email';
-export { Phone, type InvalidPhoneError } from './domain/value-objects/phone';
+export {
+  Phone,
+  type ArgentinePhoneParts,
+  type InvalidPhoneError,
+} from './domain/value-objects/phone';
 export { isTokkoUnassignedAgent } from './domain/tokko-migration';
 export { htmlToText, normalizeRichText, sanitizeRichText } from './domain/rich-text';
 export {

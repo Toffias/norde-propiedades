@@ -38,6 +38,11 @@ export function RemoteListingsGrid({
       cell: (row) => (
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="font-medium">{row.title}</span>
+          {row.paused && (
+            <StatusPill tone="amber" className="self-start">
+              Pausado en {site}
+            </StatusPill>
+          )}
           <span className="text-xs text-muted-foreground">
             {[row.location, `N.º ${row.remoteId}`].filter(Boolean).join(' · ')}
           </span>

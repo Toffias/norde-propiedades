@@ -61,6 +61,7 @@ function listingRow(n: number, overrides: Partial<ListingSnapshot>): ListingSnap
     lastSyncedAt: undefined,
     publishedAt: undefined,
     contentHash: undefined,
+    picturesHash: undefined,
     createdAt: new Date(NOW),
     ...overrides,
   };

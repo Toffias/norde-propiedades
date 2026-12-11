@@ -27,6 +27,8 @@ export interface RemoteListing {
   readonly permalink: string | undefined;
   /** Un emprendimiento (o una de sus unidades): se vincula con los emprendimientos. */
   readonly isDevelopment: boolean;
+  /** Pausado en el portal: se puede vincular, pero no se muestra hasta reactivarlo. */
+  readonly paused: boolean;
 }
 
 /** Una unidad de un emprendimiento que está online en el portal. */

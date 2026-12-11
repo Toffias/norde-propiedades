@@ -82,6 +82,8 @@ function toRemote(summary: z.infer<typeof SummarySchema>): RemoteListing {
         summary.tipoDeAviso !== null &&
         summary.tipoDeAviso !== 'AVISO_CLASIFICADO') ||
       (summary.idDesarrolloNavplat !== undefined && summary.idDesarrolloNavplat !== null),
+    // Zonaprop lista solo los avisos online.
+    paused: false,
   };
 }
 

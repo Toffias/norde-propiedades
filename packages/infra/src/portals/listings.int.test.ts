@@ -141,8 +141,11 @@ describe('portal listings (Postgres)', () => {
       createdBy: ADMIN.id,
       updatedBy: 'system:portal-sync',
     });
+    // La huella de las fotos que se mandaron (D-28) vuelve con la publicación.
+    expect(row?.picturesHash).toMatch(/^[0-9a-f]+$/);
     const found = await listings.findForProperty(LISTED_PROPERTY_ID);
     expect(found.map((l) => l.toSnapshot().externalId)).toEqual(['MLA1']);
+    expect(found[0]?.toSnapshot().picturesHash).toBe(row?.picturesHash);
 
     const audits = await db
       .select()

@@ -246,6 +246,7 @@ describe('ZonapropPortalConnector', () => {
       await connector.update('zonaprop', CODE, {
         content: content(),
         contentChanged: true,
+        picturesChanged: true,
         state: 'active',
       }),
     );
@@ -288,6 +289,7 @@ describe('ZonapropPortalConnector', () => {
         await connector.update('zonaprop', CODE, {
           content: content(),
           contentChanged: true,
+          picturesChanged: true,
           state: 'paused',
         }),
       ),
@@ -302,6 +304,7 @@ describe('ZonapropPortalConnector', () => {
         await connector.update('zonaprop', CODE, {
           content: content(),
           contentChanged: false,
+          picturesChanged: true,
           state: 'active',
         }),
       ),

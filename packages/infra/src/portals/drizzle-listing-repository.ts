@@ -65,6 +65,7 @@ function toListing(row: typeof portalListings.$inferSelect): Listing {
     lastSyncedAt: row.lastSyncedAt ?? undefined,
     publishedAt: row.publishedAt ?? undefined,
     contentHash: row.contentHash ?? undefined,
+    picturesHash: row.picturesHash ?? undefined,
     createdAt: row.createdAt,
   });
 }
@@ -193,6 +194,7 @@ export class DrizzleListingRepository implements ListingRepository {
       lastSyncedAt: s.lastSyncedAt ?? null,
       publishedAt: s.publishedAt ?? null,
       contentHash: s.contentHash ?? null,
+      picturesHash: s.picturesHash ?? null,
       updatedAt: now,
       updatedBy: actorId,
     };

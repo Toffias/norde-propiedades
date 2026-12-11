@@ -307,6 +307,22 @@ describe('SyncListing', () => {
     expect(uow.audit.entries).toHaveLength(audits);
   });
 
+  it('keeps the pictures the portal has when only the rest changed (D-28)', async () => {
+    const { sync, connector, reader, listingId } = await published();
+    reader.sources.set(LISTED_PROPERTY_ID, listingSource({ title: 'Nuevo título' }));
+    unwrap(await sync.execute({ listingId }, PORTAL_SYNC));
+    expect(connector.calls[0]).toMatchObject({ method: 'update', keepsPictures: true });
+
+    connector.calls.length = 0;
+    const photos = [
+      { id: 'photo-2', version: '2026-10-02T00:00:00.000Z', url: 'https://signed/new' },
+    ];
+    reader.sources.set(LISTED_PROPERTY_ID, listingSource({ title: 'Nuevo título', photos }));
+    unwrap(await sync.execute({ listingId }, PORTAL_SYNC));
+    expect(connector.calls[0]).toMatchObject({ method: 'update', content: { operation: 'sale' } });
+    expect(connector.calls[0]).not.toHaveProperty('keepsPictures');
+  });
+
   it('ignores a new signed URL for the same photo', async () => {
     const { sync, connector, reader, listingId } = await published();
     const photos = [

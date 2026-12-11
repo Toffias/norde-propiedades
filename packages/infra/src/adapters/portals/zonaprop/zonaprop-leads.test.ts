@@ -86,6 +86,7 @@ class FakeCatalog implements Pick<PortalListingCatalog, 'online'> {
               location: undefined,
               permalink: undefined,
               isDevelopment: false,
+              paused: false,
             },
           ];
     return Promise.resolve(ok({ items, total: items.length }));

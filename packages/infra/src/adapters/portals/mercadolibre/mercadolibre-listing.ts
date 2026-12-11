@@ -6,8 +6,9 @@ import {
   type ListingType,
   type PropertyListingContent,
 } from '@norde/core/portals';
+import { Phone } from '@norde/core/shared';
 
-import { featureAttributes } from './mercadolibre-features';
+import { featureAttributes, yesNoValue } from './mercadolibre-features';
 
 // Traducción pura de una publicación al aviso de MercadoLibre (categoría, atributos, contacto). Los
 // IDs salen de la API pública de categorías de MLA (`/categories/{id}/attributes`), relevados el
@@ -46,7 +47,7 @@ export function listingTypeOf(listingTypeId: string | null | undefined): Listing
 
 /** Fotos por aviso de inmuebles. */
 export const ML_MAX_PICTURES = 30;
-const ML_MAX_TITLE = 200;
+export const ML_MAX_TITLE = 200;
 
 type NumericField =
   'surfaceTotal' | 'surfaceCovered' | 'rooms' | 'bedrooms' | 'bathrooms' | 'parkingSpaces';
@@ -156,9 +157,20 @@ export function whatsappProblems(contact: ListingSource['contact']): string[] {
       `La sucursal ${contact.name} no tiene WhatsApp: cargalo en Mi empresa → Sucursales. MercadoLibre lo exige en cada aviso.`,
     ];
   }
-  if (splitPhone(contact.whatsapp) === undefined) {
+  if (!contact.whatsapp.replace(/\D/g, '').startsWith('54')) {
     return [
       `El WhatsApp de la sucursal ${contact.name} no es de Argentina (+54): MercadoLibre solo toma números argentinos. Cambialo en Mi empresa → Sucursales.`,
+    ];
+  }
+  const parts = splitPhone(contact.whatsapp);
+  if (parts === undefined) {
+    return [
+      `El WhatsApp de la sucursal ${contact.name} no es un número válido de Argentina. Revisalo en Mi empresa → Sucursales.`,
+    ];
+  }
+  if (!parts.mobile) {
+    return [
+      `El WhatsApp de la sucursal ${contact.name} es un número fijo o le falta el 9 de celular (+54 9 …): MercadoLibre lo toma como celular de WhatsApp. Corregilo en Mi empresa → Sucursales.`,
     ];
   }
   return [];
@@ -188,10 +200,6 @@ const DISPOSITION: Readonly<Record<string, string>> = {
 const LAND_ACCESS_OTHER = '245047';
 
 const RESIDENTIAL: readonly ListingPropertyKind[] = ['apartment', 'house', 'ph'];
-
-function yesNo(value: boolean): string {
-  return value ? 'Sí' : 'No';
-}
 
 function quantity(value: number): string {
   return String(Math.round(value));
@@ -244,11 +252,11 @@ export function listingAttributes(content: PropertyListingContent): MlAttribute[
     attributes.push({ id: 'DISPOSITION', value_id: disposition });
   }
   if (source.kind === 'apartment' || source.kind === 'house') {
-    add('FURNISHED', yesNo(c.isFurnished));
-    add('PROFESSIONAL_USE_ALLOWED', yesNo(c.professionalUse));
+    attributes.push({ id: 'FURNISHED', ...yesNoValue(c.isFurnished) });
+    attributes.push({ id: 'PROFESSIONAL_USE_ALLOWED', ...yesNoValue(c.professionalUse) });
   }
   if (operation === 'sale' && RESIDENTIAL.includes(source.kind)) {
-    add('SUITABLE_FOR_MORTGAGE_LOAN', yesNo(source.creditEligible));
+    attributes.push({ id: 'SUITABLE_FOR_MORTGAGE_LOAN', ...yesNoValue(source.creditEligible) });
   }
   if (!(source.kind === 'ph' && operation === 'sale')) add('PROPERTY_CODE', source.code);
   // El horario de atención de la sucursal: existe en todas las categorías. Sin dato no se manda.
@@ -258,26 +266,13 @@ export function listingAttributes(content: PropertyListingContent): MlAttribute[
   return attributes;
 }
 
-/** El código de área que se separa del número: el del AMBA. Los demás no se deducen del número. */
-const AREA_CODE = '11';
-
 /**
  * Las partes de un número de Argentina, como las separa Tokko: `+5491166000000` es un celular
- * (`mobile`) del área `11` con número `66000000`. Fuera del AMBA el área queda dentro del número.
+ * (`mobile`) del área `11` con número `66000000`, y `+5493515551234` uno del área `351`. Un número
+ * inválido o de otro país es `undefined`.
  */
 export function splitPhone(e164: string | undefined) {
-  if (e164 === undefined) return undefined;
-  const digits = e164.replace(/\D/g, '');
-  if (!digits.startsWith('54') || digits.length < 10) return undefined;
-  const national = digits.slice(2);
-  const mobile = national.startsWith('9');
-  const local = mobile ? national.slice(1) : national;
-  const inArea = local.startsWith(AREA_CODE);
-  return {
-    mobile,
-    areaCode: inArea ? AREA_CODE : '',
-    number: inArea ? local.slice(AREA_CODE.length) : local,
-  };
+  return e164 === undefined ? undefined : Phone.argentineParts(e164);
 }
 
 /**
@@ -310,8 +305,9 @@ export function sellerContact(source: Pick<ListingSource, 'contact'>) {
   };
 }
 
-export function listingTitle(source: ListingSource): string {
-  return source.title.trim().slice(0, ML_MAX_TITLE);
+/** El título, recortado al largo de la categoría (si ML no lo informa, el de inmuebles). */
+export function listingTitle(source: ListingSource, maxLength = ML_MAX_TITLE): string {
+  return source.title.trim().slice(0, maxLength);
 }
 
 /** El precio de la operación, en unidades enteras de la moneda. */

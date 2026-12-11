@@ -45,8 +45,47 @@ export function itemStateDetails(item: ItemStateDetails) {
   };
 }
 
-/** Mientras MercadoLibre descarga las fotos, el aviso queda pausado pero no se puede activar a mano. */
-export const PROCESSING_PICTURES = 'picture_download_pending';
+/**
+ * Mientras MercadoLibre descarga las fotos, el aviso queda pausado (o en revisión) y no se puede
+ * activar a mano. La guía lo nombra de dos formas: se reconocen las dos (D-39).
+ */
+const PROCESSING_PICTURES: ReadonlySet<string> = new Set([
+  'picture_download_pending',
+  'picture_downloading_pending',
+]);
+
+/** Si el aviso espera que MercadoLibre termine de descargar sus fotos. */
+export function downloadingPictures(subStatus: readonly string[] | null | undefined): boolean {
+  return (subStatus ?? []).some((status) => PROCESSING_PICTURES.has(status));
+}
+
+/** `GET /moderations/last_moderation/{id}-ITM`: las moderaciones del aviso con sus textos. */
+export const LastModerationSchema = z.array(
+  z
+    .object({
+      wordings: z.array(z.object({ type: z.string(), value: z.string() }).loose()).nullish(),
+    })
+    .loose(),
+);
+
+/**
+ * El motivo de una moderación y qué puede hacer la persona para resolverla (los textos `REASON` y
+ * `REMEDY` de la última moderación, D-39): "MercadoLibre pausó el aviso: <motivo>. Qué hacer:
+ * <acción>". Sin textos, que lo revise en la cuenta. Una baja definitiva solo trae el motivo.
+ */
+export function moderationMessage(what: string, lastModeration: unknown): string {
+  const wordings =
+    LastModerationSchema.safeParse(lastModeration).data?.flatMap((m) => m.wordings ?? []) ?? [];
+  const text = (type: string) =>
+    wordings
+      .find((w) => w.type === type)
+      ?.value.trim()
+      .replace(/\.+$/, '');
+  const reason = text('REASON');
+  const remedy = text('REMEDY');
+  if (reason === undefined) return `${what} por moderación. Revisalo en la cuenta de MercadoLibre.`;
+  return remedy === undefined ? `${what}: ${reason}.` : `${what}: ${reason}. Qué hacer: ${remedy}.`;
+}
 
 export const PAYMENT_REQUIRED_REASON = 'MercadoLibre espera un pago para mostrar el aviso.';
 export const PROCESSING_REASON =
@@ -54,7 +93,7 @@ export const PROCESSING_REASON =
 
 /**
  * Un aviso que ya existe en MercadoLibre pero todavía no se muestra: lo está procesando
- * (`not_yet_active`, o pausado mientras descarga las fotos) o espera un pago. `undefined` si no es
+ * (`not_yet_active`, o pausado o en revisión mientras descarga las fotos) o espera un pago. `undefined` si no es
  * ninguno de esos casos.
  */
 export function awaitingStateOf(item: {
@@ -65,7 +104,10 @@ export function awaitingStateOf(item: {
     return { state: 'payment_required', reason: PAYMENT_REQUIRED_REASON };
   }
   if (item.status === 'not_yet_active') return { state: 'processing', reason: PROCESSING_REASON };
-  if (item.status === 'paused' && item.sub_status?.includes(PROCESSING_PICTURES) === true) {
+  if (
+    (item.status === 'paused' || item.status === 'under_review') &&
+    downloadingPictures(item.sub_status)
+  ) {
     return { state: 'processing', reason: PROCESSING_REASON };
   }
   return undefined;

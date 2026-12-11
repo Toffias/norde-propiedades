@@ -20,7 +20,8 @@ import {
 import {
   ITEM_STATE_ATTRIBUTES,
   ItemStateDetailsSchema,
-  PROCESSING_PICTURES,
+  downloadingPictures,
+  moderationMessage,
   awaitingStateOf,
   itemStateDetails,
 } from './mercadolibre-item-state';
@@ -34,14 +35,6 @@ export type MercadoLibreAccountReaderOptions = MercadoLibreReadsOptions;
 
 const ItemSchema = ItemStateDetailsSchema;
 type Item = z.infer<typeof ItemSchema>;
-
-const ModerationSchema = z.array(
-  z
-    .object({
-      wordings: z.array(z.object({ type: z.string(), value: z.string() }).loose()).nullish(),
-    })
-    .loose(),
-);
 
 const PACKAGE_CONTENTS: readonly PortalPackageContent[] = [
   'publications',
@@ -290,38 +283,67 @@ export class MercadoLibreAccountReader
       date_to: isoDay(endingAt),
     });
 
-    const total = await this.#api.get(portal, `/visits/items?ids=${id}`);
-    if (total.isErr()) return err(total.error);
-    const totals = TotalVisitsSchema.safeParse(total.value);
-    if (!totals.success) return this.#api.unexpected(portal, '/visits/items');
-
     const visitsQuery = new URLSearchParams(range);
     visitsQuery.set('ids', externalId);
-    const visits = await this.#api.get(portal, `/items/visits?${visitsQuery.toString()}`);
-    if (visits.isErr()) return err(visits.error);
-    const inRange = RangeVisitsSchema.safeParse(visits.value);
-    if (!inRange.success) return this.#api.unexpected(portal, '/items/visits');
-
-    const contacts: number[] = [];
-    for (const metric of CONTACT_METRICS) {
-      const path = `/items/${id}/contacts/${metric}`;
-      const read = await this.#api.get(portal, `${path}?${range.toString()}`);
-      if (read.isErr()) return err(read.error);
-      const parsed = ContactsSchema.safeParse(read.value);
-      if (!parsed.success) return this.#api.unexpected(portal, path);
-      contacts.push(parsed.data.total);
+    const reads = [
+      () =>
+        this.#metric(portal, `/visits/items?ids=${id}`, (body) => {
+          const totals = TotalVisitsSchema.safeParse(body);
+          return totals.success ? (totals.data[externalId] ?? 0) : undefined;
+        }),
+      () =>
+        this.#metric(portal, `/items/visits?${visitsQuery.toString()}`, (body) => {
+          const inRange = RangeVisitsSchema.safeParse(body);
+          if (!inRange.success) return undefined;
+          return Array.isArray(inRange.data)
+            ? (inRange.data[0]?.total_visits ?? 0)
+            : inRange.data.total_visits;
+        }),
+      ...CONTACT_METRICS.map(
+        (metric) => () =>
+          this.#metric(portal, `/items/${id}/contacts/${metric}?${range.toString()}`, (body) => {
+            const parsed = ContactsSchema.safeParse(body);
+            return parsed.success ? parsed.data.total : undefined;
+          }),
+      ),
+    ];
+    // Cada métrica por separado: si ML niega una (un 403 de las visitas), las demás se muestran.
+    const values: (number | null)[] = [];
+    for (const read of reads) {
+      const value = await read();
+      if (value.isErr()) return err(value.error);
+      values.push(value.value);
     }
-    const [questions = 0, phoneViews = 0, whatsapp = 0] = contacts;
+    if (values.every((value) => value === null)) return err({ type: 'PortalUnavailable' });
+    const [
+      totalVisits = null,
+      visits = null,
+      questions = null,
+      phoneViews = null,
+      whatsapp = null,
+    ] = values;
+    return ok({ totalVisits, visits, questions, phoneViews, whatsapp });
+  }
 
-    return ok({
-      totalVisits: totals.data[externalId] ?? 0,
-      visits: Array.isArray(inRange.data)
-        ? (inRange.data[0]?.total_visits ?? 0)
-        : inRange.data.total_visits,
-      questions,
-      phoneViews,
-      whatsapp,
-    });
+  /**
+   * Una métrica de las estadísticas: su cantidad, o `null` si ML no la dio (la rechazó o respondió
+   * algo que no se entiende). Sin credenciales es un error: ninguna otra va a andar.
+   */
+  async #metric(
+    portal: PortalId,
+    path: string,
+    read: (body: unknown) => number | undefined,
+  ): Promise<Result<number | null, ReadError>> {
+    const response = await this.#api.get(portal, path);
+    if (response.isErr()) {
+      return response.error.type === 'PortalCredentialsMissing' ? err(response.error) : ok(null);
+    }
+    const value = read(response.value);
+    if (value === undefined) {
+      this.#api.unexpected(portal, path);
+      return ok(null);
+    }
+    return ok(value);
   }
 
   /** El estado del aviso para Norde (en proceso o impago incluidos); `undefined` si es desconocido. */
@@ -342,7 +364,7 @@ export class MercadoLibreAccountReader
       case 'payment_required':
         return ok(awaitingStateOf(item));
       case 'paused':
-        if (subStatus.includes(PROCESSING_PICTURES)) return ok(awaitingStateOf(item));
+        if (downloadingPictures(subStatus)) return ok(awaitingStateOf(item));
         if (!tags.includes('moderation_penalty')) {
           return ok({ state: 'paused', reason: PAUSED_IN_PORTAL });
         }
@@ -369,23 +391,14 @@ export class MercadoLibreAccountReader
     const path = `/moderations/last_moderation/${encodeURIComponent(externalId)}-ITM`;
     const read = await this.#api.get(portal, path);
     if (read.isErr() && read.error.type === 'PortalCredentialsMissing') return err(read.error);
-    const reason = read.isOk()
-      ? ModerationSchema.safeParse(read.value)
-          .data?.flatMap((m) => m.wordings ?? [])
-          .find((w) => w.type === 'REASON')?.value
-      : undefined;
-    if (reason === undefined) {
+    const lastModeration = read.isOk() ? read.value : undefined;
+    const reason = moderationMessage(what, lastModeration);
+    if (lastModeration === undefined) {
       this.options.logger.warn(
         { portal, externalId },
         'MercadoLibre did not report the moderation reason',
       );
     }
-    return ok({
-      state: 'paused',
-      reason:
-        reason === undefined
-          ? `${what} por moderación. Revisalo en la cuenta de MercadoLibre.`
-          : `${what}: ${reason}`,
-    });
+    return ok({ state: 'paused', reason });
   }
 }

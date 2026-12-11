@@ -16,6 +16,7 @@ import { portalAccountTarget } from '../portal-account-audit';
 import {
   auditStatusChange,
   contentFingerprint,
+  picturesFingerprint,
   listingIdOf,
   SYNC_RECONNECT,
   SYNC_UNAVAILABLE,
@@ -150,6 +151,7 @@ export class SyncListing {
     const now = () => this.deps.clock.now();
     const { content, availability } = await this.#content(listing);
     const hash = content ? contentFingerprint(content) : '';
+    const picturesHash = content ? picturesFingerprint(content) : '';
     const step = listing.plan(availability, hash);
 
     if (step.kind === 'none') return 'unchanged';
@@ -186,6 +188,7 @@ export class SyncListing {
       const created = await this.deps.connector.create(portal, content);
       if (created.isErr()) return this.#fail(listing, reasonOf(created.error), created.error);
       listing.recordCreated({ ...created.value, contentHash: hash, now: now() });
+      listing.recordPicturesSent(picturesHash);
       return 'synced';
     }
 
@@ -193,10 +196,12 @@ export class SyncListing {
     const updated = await this.deps.connector.update(portal, remoteId, {
       content,
       contentChanged: sendsContent,
+      picturesChanged: sendsContent && listing.picturesChanged(picturesHash),
       state,
     });
     if (updated.isErr()) return this.#fail(listing, reasonOf(updated.error), updated.error);
     this.#recordState(listing, updated.value, sendsContent ? hash : undefined);
+    if (sendsContent) listing.recordPicturesSent(picturesHash);
     return 'synced';
   }
 
@@ -241,6 +246,7 @@ export class SyncListing {
     const paused = await this.deps.connector.update(listing.portal, remoteId, {
       content,
       contentChanged: false,
+      picturesChanged: false,
       state: 'paused',
     });
     if (paused.isErr()) return this.#fail(listing, problem, paused.error);

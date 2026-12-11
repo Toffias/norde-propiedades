@@ -118,6 +118,11 @@ export interface ListingSnapshot {
   readonly publishedAt: Date | undefined;
   /** Huella de lo último que se mandó al portal: si no cambió, no se vuelve a mandar. */
   readonly contentHash: string | undefined;
+  /**
+   * Huella de las fotos que se mandaron (D-28): si no cambiaron, una edición reusa las fotos que el
+   * portal ya tiene en vez de mandar otra vez los links firmados. Sin huella, se mandan.
+   */
+  readonly picturesHash: string | undefined;
   readonly createdAt: Date;
 }
 
@@ -185,6 +190,7 @@ export class Listing extends AggregateRoot<ListingId, ListingEvent> {
       lastSyncedAt: undefined,
       publishedAt: undefined,
       contentHash: undefined,
+      picturesHash: undefined,
       createdAt: input.now,
     });
     listing.requestSync(input.now);
@@ -225,6 +231,8 @@ export class Listing extends AggregateRoot<ListingId, ListingEvent> {
       lastSyncedAt: input.now,
       publishedAt: input.now,
       contentHash: input.contentHash,
+      // Las fotos del aviso tomado son las de quien lo publicó: la primera edición manda las nuestras.
+      picturesHash: undefined,
       createdAt: input.now,
     });
   }
@@ -322,6 +330,7 @@ export class Listing extends AggregateRoot<ListingId, ListingEvent> {
       lastSyncedAt: input.now,
       publishedAt: input.now,
       contentHash: input.contentHash,
+      picturesHash: undefined,
     };
     return ok(undefined);
   }
@@ -343,6 +352,7 @@ export class Listing extends AggregateRoot<ListingId, ListingEvent> {
       lastError: undefined,
       retryCount: 0,
       contentHash: undefined,
+      picturesHash: undefined,
       publishedAt: undefined,
     };
     this.requestSync(now);
@@ -407,6 +417,19 @@ export class Listing extends AggregateRoot<ListingId, ListingEvent> {
     return activate || contentChanged
       ? { kind: 'update', activate, contentChanged }
       : { kind: 'none' };
+  }
+
+  /**
+   * Si hay que mandar las fotos con el contenido: cambiaron desde el último envío, nunca se mandaron
+   * desde Norde (un aviso tomado de otro sistema) o la última sincronización falló.
+   */
+  picturesChanged(picturesHash: string): boolean {
+    return picturesHash !== this.#state.picturesHash || this.#state.status === 'error';
+  }
+
+  /** El portal recibió las fotos de `picturesHash` (en un alta o una edición con contenido). */
+  recordPicturesSent(picturesHash: string): void {
+    this.#state = { ...this.#state, picturesHash };
   }
 
   /**

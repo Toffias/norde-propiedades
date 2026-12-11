@@ -138,6 +138,7 @@ export {
   type MercadoLibreAccessTokens,
   type MercadoLibrePortalConnectorOptions,
 } from './adapters/portals/mercadolibre/mercadolibre-portal-connector';
+export { MercadoLibreCategories } from './adapters/portals/mercadolibre/mercadolibre-categories';
 export { MercadoLibreLocations } from './adapters/portals/mercadolibre/mercadolibre-locations';
 export {
   MercadoLibreAccountReader,

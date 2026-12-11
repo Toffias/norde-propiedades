@@ -74,11 +74,16 @@ export class MercadoLibreReads {
     return this.#probe(portal, path);
   }
 
-  /** Diagnostica la portada existente sin cargar fotos ni actualizar el aviso. */
-  diagnoseThumbnail(portal: PortalId, pictureId: string, categoryId: string): Promise<Probe> {
+  /** Diagnostica una foto existente sin cargar fotos ni actualizar el aviso. */
+  diagnosePicture(
+    portal: PortalId,
+    pictureId: string,
+    categoryId: string,
+    pictureType: 'thumbnail' | 'other',
+  ): Promise<Probe> {
     return this.#probe(portal, '/moderations/pictures/diagnostic', {
       picture_id: pictureId,
-      context: { category_id: categoryId, picture_type: 'thumbnail' },
+      context: { category_id: categoryId, picture_type: pictureType },
     });
   }
 
@@ -94,7 +99,9 @@ export class MercadoLibreReads {
           ...(input === undefined ? {} : { 'Content-Type': 'application/json' }),
         },
         signal: AbortSignal.timeout(TIMEOUT_MS),
-        ...(input === undefined ? {} : { method: 'POST', body: JSON.stringify(input) }),
+        ...(input === undefined
+          ? {}
+          : { method: 'POST', body: JSON.stringify(input), redirect: 'error' }),
       });
       const body: unknown = await response.json().catch(() => undefined);
       return { status: response.status, body };

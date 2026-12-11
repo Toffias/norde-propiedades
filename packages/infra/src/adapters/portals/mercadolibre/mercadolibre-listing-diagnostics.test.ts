@@ -298,7 +298,73 @@ describe('MercadoLibreListingDiagnostics', () => {
     ]);
   });
 
-  it('tells a moderation it could not read from one that does not exist', async () => {
+  it('diagnoses secondary photos and searches the owned listing reference without changing items', async () => {
+    const noErrors = () => Response.json({ message: "Picture hasn't errors" }, { status: 404 });
+    const photoDiagnostic = {
+      diagnostics: [{ picture_type: 'other', action: 'empty', detections: [] }],
+    };
+    const { diagnostics, paths, payloads } = setup([
+      () =>
+        Response.json({
+          ...CLOSED_ITEM,
+          seller_custom_field: 'local-123',
+          attributes: [...CLOSED_ITEM.attributes, { id: 'SELLER_SKU', value_name: 'seller-789' }],
+          pictures: [...CLOSED_ITEM.pictures, { id: '789-MLA' }],
+        }),
+      ...Array.from({ length: 6 }, () => () => Response.json({}, { status: 404 })),
+      noErrors,
+      () => Response.json({ diagnostics: [] }),
+      noErrors,
+      () => Response.json(photoDiagnostic),
+      () => Response.json({ results: [CLOSED_ITEM.id], paging: { total: 1 } }),
+      () => Response.json({ results: [], paging: { total: 0 } }),
+      ...Array.from({ length: 6 }, () => () => Response.json({}, { status: 404 })),
+    ]);
+
+    const result = unwrap(
+      await diagnostics.diagnose({
+        portal: 'mercadolibre',
+        externalAccountId: '3773207548',
+        externalIds: [CLOSED_ITEM.id],
+        includeSecondaryPictures: true,
+        includeReferenceMatches: true,
+      }),
+    );
+    expect(result.items[0]?.probes.secondaryPictures).toMatchObject([
+      {
+        pictureId: '789-MLA',
+        position: 2,
+        errors: { status: 404 },
+        diagnosis: { status: 200, body: photoDiagnostic },
+      },
+    ]);
+    expect(result.items[0]?.probes.referenceMatches).toEqual({
+      sku: { status: 200, ids: [CLOSED_ITEM.id], total: 1 },
+      sellerSku: { status: 200, ids: [], total: 0 },
+    });
+    expect(paths).toContain('/users/3773207548/items/search?sku=local-123&limit=50');
+    expect(paths).toContain('/users/3773207548/items/search?seller_sku=seller-789&limit=50');
+    expect(payloads.filter(({ method }) => method !== 'GET')).toEqual([
+      {
+        method: 'POST',
+        path: '/moderations/pictures/diagnostic',
+        body: {
+          picture_id: '123-MLA',
+          context: { category_id: 'MLA401686', picture_type: 'thumbnail' },
+        },
+      },
+      {
+        method: 'POST',
+        path: '/moderations/pictures/diagnostic',
+        body: {
+          picture_id: '789-MLA',
+          context: { category_id: 'MLA401686', picture_type: 'other' },
+        },
+      },
+    ]);
+  });
+
+  it('tells a moderation it could not read from one that does not exist without probing a foreign listing', async () => {
     const { diagnostics, payloads } = setup([
       () => Response.json(CLOSED_ITEM),
       () => Response.json({}, { status: 403 }),
@@ -319,6 +385,8 @@ describe('MercadoLibreListingDiagnostics', () => {
         portal: 'mercadolibre',
         externalAccountId: '1',
         externalIds: ['MLA2354398509'],
+        includeSecondaryPictures: true,
+        includeReferenceMatches: true,
       }),
     );
 
@@ -326,6 +394,8 @@ describe('MercadoLibreListingDiagnostics', () => {
     expect(diagnosis.items[0]?.item).toMatchObject({ status: 'closed' });
     expect(diagnosis.items[0]?.item?.description_length).toBeUndefined();
     expect(diagnosis.account).toBeUndefined();
+    expect(diagnosis.items[0]?.probes.secondaryPictures).toBeUndefined();
+    expect(diagnosis.items[0]?.probes.referenceMatches).toBeUndefined();
     expect(payloads.filter(({ method }) => method !== 'GET')).toEqual([]);
   });
 });

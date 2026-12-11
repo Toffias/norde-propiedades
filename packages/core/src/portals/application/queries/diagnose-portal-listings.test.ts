@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import { Actor, err, ok, type Result } from '../../../shared';
 import { unwrap, unwrapErr } from '../../../shared/testing';
-import type { PortalId } from '../../domain/portal';
 import { InMemoryPortalAccountRepository } from '../../testing';
 import type { PortalUnavailableError } from '../ports/portal-authorizer';
 import type { PortalCredentialsMissingError } from '../ports/portal-connector';
@@ -32,15 +31,11 @@ const DIAGNOSIS: PortalListingDiagnosis = {
 };
 
 class FakeDiagnosticsReader implements PortalListingDiagnosticsReader {
-  readonly calls: {
-    portal: PortalId;
-    externalAccountId: string;
-    externalIds: readonly string[];
-  }[] = [];
+  readonly calls: Parameters<PortalListingDiagnosticsReader['diagnose']>[0][] = [];
   answer: Result<PortalListingDiagnosis, PortalUnavailableError | PortalCredentialsMissingError> =
     ok(DIAGNOSIS);
 
-  diagnose(input: { portal: PortalId; externalAccountId: string; externalIds: readonly string[] }) {
+  diagnose(input: Parameters<PortalListingDiagnosticsReader['diagnose']>[0]) {
     this.calls.push(input);
     return Promise.resolve(this.answer);
   }
@@ -115,6 +110,25 @@ describe('DiagnosePortalListings', () => {
     );
 
     expect(error).toEqual({ type: 'PortalNotConnected' });
+  });
+
+  it('only requests the extra probes for a single listing', async () => {
+    const { reader, diagnose } = setup();
+    const options = { includeSecondaryPictures: true, includeReferenceMatches: true };
+    unwrap(
+      await diagnose.execute(
+        { portal: 'mercadolibre', externalIds: ['MLA2354398509'], ...options },
+        ADMIN,
+      ),
+    );
+    expect(reader.calls[0]).toMatchObject(options);
+
+    const invalid = await diagnose.execute(
+      { portal: 'mercadolibre', externalIds: ['MLA2354398509', 'MLA12345678'], ...options },
+      ADMIN,
+    );
+    expect(unwrapErr(invalid).type).toBe('ValidationFailed');
+    expect(reader.calls).toHaveLength(1);
   });
 
   it('passes on MercadoLibre not answering or asking to reconnect', async () => {

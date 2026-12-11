@@ -40,7 +40,7 @@ export class DiagnosePortalListings {
     }
     const parsed = parseInput(DiagnosePortalListingsInputSchema, input);
     if (parsed.isErr()) return err(parsed.error);
-    const { portal, externalIds } = parsed.value;
+    const { portal, externalIds, includeSecondaryPictures, includeReferenceMatches } = parsed.value;
 
     const connection = (await this.deps.accounts.get(portal)).toSnapshot().connection;
     if (!connection) return err({ type: 'PortalNotConnected' });
@@ -49,6 +49,8 @@ export class DiagnosePortalListings {
       portal,
       externalAccountId: connection.externalAccountId,
       externalIds: [...new Set(externalIds)],
+      ...(includeSecondaryPictures ? { includeSecondaryPictures } : {}),
+      ...(includeReferenceMatches ? { includeReferenceMatches } : {}),
     });
     if (diagnosis.isErr()) return err(diagnosis.error);
     return ok({

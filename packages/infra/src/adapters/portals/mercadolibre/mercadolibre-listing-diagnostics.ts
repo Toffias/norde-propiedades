@@ -158,6 +158,12 @@ function contactShape(contact: z.infer<typeof SellerContactSchema> | null | unde
 }
 
 const DescriptionSchema = z.object({ plain_text: z.string().nullish() }).loose();
+const ReferenceSearchSchema = z.object({
+  results: z.array(z.string().regex(/^ML[A-Z]\d+$/)),
+  paging: z.object({ total: z.number().int().nonnegative() }).optional(),
+});
+
+const SECONDARY_PICTURE_BATCH_SIZE = 4;
 
 /**
  * Lo que dice `/users/me` sobre si la cuenta puede publicar. Lista blanca: no entran nombre, mail,
@@ -198,16 +204,17 @@ export class MercadoLibreListingDiagnostics implements PortalListingDiagnosticsR
     readonly portal: PortalId;
     readonly externalAccountId: string;
     readonly externalIds: readonly string[];
+    readonly includeSecondaryPictures?: boolean;
+    readonly includeReferenceMatches?: boolean;
   }): Promise<Result<PortalListingDiagnosis, ReadError>> {
     const { portal, externalAccountId, externalIds } = input;
     const items: PortalItemDiagnosis[] = [];
     for (const externalId of externalIds) {
-      const item = await this.#item(
-        portal,
-        externalId,
-        externalAccountId,
-        externalIds.length === 1,
-      );
+      const item = await this.#item(portal, externalId, externalAccountId, {
+        cover: externalIds.length === 1,
+        secondaryPictures: input.includeSecondaryPictures === true,
+        referenceMatches: input.includeReferenceMatches === true,
+      });
       if (item.isErr()) return err(item.error);
       items.push(item.value);
     }
@@ -274,7 +281,11 @@ export class MercadoLibreListingDiagnostics implements PortalListingDiagnosticsR
     portal: PortalId,
     externalId: string,
     externalAccountId: string,
-    inspectCover: boolean,
+    inspect: {
+      readonly cover: boolean;
+      readonly secondaryPictures: boolean;
+      readonly referenceMatches: boolean;
+    },
   ): Promise<Result<PortalItemDiagnosis, ReadError>> {
     const id = encodeURIComponent(externalId);
     const read = await this.#api.get(portal, `/items/${id}`, { notFound: true });
@@ -300,6 +311,7 @@ export class MercadoLibreListingDiagnostics implements PortalListingDiagnosticsR
     }
     const descriptionLength = await this.#descriptionLength(portal, id);
     const raw: Readonly<Record<string, unknown>> = parsed.data;
+    const inspectOwnedItem = inspect.cover && String(raw.seller_id) === externalAccountId;
     const fields = Object.fromEntries(
       ITEM_FIELDS.filter((field) => field in raw).map((field) => [field, raw[field]]),
     );
@@ -341,25 +353,91 @@ export class MercadoLibreListingDiagnostics implements PortalListingDiagnosticsR
         ),
         health: await this.#api.probe(portal, `/items/${id}/health`),
         healthActions: await this.#api.probe(portal, `/items/${id}/health/actions`),
-        ...(inspectCover
-          ? { coverPicture: await this.#coverPicture(portal, parsed.data, externalAccountId) }
+        ...(inspectOwnedItem
+          ? { coverPicture: await this.#coverPicture(portal, parsed.data) }
+          : {}),
+        ...(inspectOwnedItem && inspect.secondaryPictures
+          ? { secondaryPictures: await this.#secondaryPictures(portal, parsed.data) }
+          : {}),
+        ...(inspectOwnedItem && inspect.referenceMatches
+          ? {
+              referenceMatches: await this.#referenceMatches(
+                portal,
+                parsed.data,
+                externalAccountId,
+              ),
+            }
           : {}),
       },
     });
   }
 
-  /** Limita la validación de imágenes a la portada de un aviso del vendedor conectado. */
-  async #coverPicture(portal: PortalId, item: z.infer<typeof ItemSchema>, sellerId: string) {
+  async #coverPicture(portal: PortalId, item: z.infer<typeof ItemSchema>) {
     const pictureId = item.pictures?.[0]?.id;
     const categoryId = item.category_id;
-    if (!pictureId || typeof categoryId !== 'string' || String(item.seller_id) !== sellerId) {
-      return undefined;
-    }
+    return pictureId && typeof categoryId === 'string'
+      ? this.#picture(portal, pictureId, categoryId, 'thumbnail')
+      : undefined;
+  }
 
+  /** Diagnostica las fotos secundarias en orden, con un límite de pedidos simultáneos al portal. */
+  async #secondaryPictures(portal: PortalId, item: z.infer<typeof ItemSchema>) {
+    const { category_id: categoryId, pictures } = item;
+    if (typeof categoryId !== 'string') return undefined;
+    const secondary = (pictures ?? [])
+      .slice(1)
+      .flatMap(({ id }, index) => (id ? [{ id, position: index + 2 }] : []));
+    const diagnoses = [];
+    for (let i = 0; i < secondary.length; i += SECONDARY_PICTURE_BATCH_SIZE) {
+      diagnoses.push(
+        ...(await Promise.all(
+          secondary.slice(i, i + SECONDARY_PICTURE_BATCH_SIZE).map(async ({ id, position }) => ({
+            position,
+            ...(await this.#picture(portal, id, categoryId, 'other')),
+          })),
+        )),
+      );
+    }
+    return diagnoses;
+  }
+
+  async #picture(
+    portal: PortalId,
+    pictureId: string,
+    categoryId: string,
+    pictureType: 'thumbnail' | 'other',
+  ) {
     const [errors, diagnosis] = await Promise.all([
       this.#api.probe(portal, `/pictures/${encodeURIComponent(pictureId)}/errors`),
-      this.#api.diagnoseThumbnail(portal, pictureId, categoryId),
+      this.#api.diagnosePicture(portal, pictureId, categoryId, pictureType),
     ]);
     return { pictureId, errors, diagnosis };
+  }
+
+  /**
+   * Busca IDs que compartan la referencia del aviso, sin filtrar por estado. `seller_sku` usa el
+   * atributo del aviso, o la misma referencia que prueba el alta si ese atributo está ausente.
+   */
+  async #referenceMatches(portal: PortalId, item: z.infer<typeof ItemSchema>, sellerId: string) {
+    const value = item.seller_custom_field;
+    const customField = typeof value === 'string' ? value.trim() : undefined;
+    const skuAttribute = item.attributes
+      ?.find((attribute) => attribute.id === 'SELLER_SKU')
+      ?.value_name?.trim();
+    const sellerSku =
+      skuAttribute === undefined || skuAttribute === '' ? customField : skuAttribute;
+    const search = async (filter: 'sku' | 'seller_sku', reference: string | undefined) => {
+      if (!reference) return undefined;
+      const query = new URLSearchParams({ [filter]: reference, limit: '50' });
+      const path = `/users/${encodeURIComponent(sellerId)}/items/search?${query.toString()}`;
+      const response = await this.#api.probe(portal, path);
+      const result = ReferenceSearchSchema.safeParse(response?.body).data;
+      return { status: response?.status, ids: result?.results, total: result?.paging?.total };
+    };
+    const [sku, sellerSkuResult] = await Promise.all([
+      search('sku', customField),
+      search('seller_sku', sellerSku),
+    ]);
+    return { sku, sellerSku: sellerSkuResult };
   }
 }

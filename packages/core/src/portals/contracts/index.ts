@@ -149,18 +149,27 @@ export const DIAGNOSE_LISTINGS_MAX = 5;
  * Diagnóstico de solo lectura de avisos de una cuenta de MercadoLibre (soporte): los IDs `MLA…` de
  * los avisos a comparar.
  */
-export const DiagnosePortalListingsInputSchema = z.object({
-  portal: z.enum(['mercadolibre', 'mercadolibre_developments']),
-  externalIds: z
-    .array(
-      z
-        .string()
-        .trim()
-        .regex(/^ML[A-Z]\d{6,}$/, 'Usá el número del aviso, como MLA2354398509.'),
-    )
-    .min(1)
-    .max(DIAGNOSE_LISTINGS_MAX),
-});
+export const DiagnosePortalListingsInputSchema = z
+  .object({
+    portal: z.enum(['mercadolibre', 'mercadolibre_developments']),
+    externalIds: z
+      .array(
+        z
+          .string()
+          .trim()
+          .regex(/^ML[A-Z]\d{6,}$/, 'Usá el número del aviso, como MLA2354398509.'),
+      )
+      .min(1)
+      .max(DIAGNOSE_LISTINGS_MAX),
+    includeSecondaryPictures: z.boolean().optional(),
+    includeReferenceMatches: z.boolean().optional(),
+  })
+  .refine(
+    (input) =>
+      (input.includeSecondaryPictures !== true && input.includeReferenceMatches !== true) ||
+      input.externalIds.length === 1,
+    { path: ['externalIds'], message: 'Pedí un solo aviso para estas consultas.' },
+  );
 export type DiagnosePortalListingsInput = z.input<typeof DiagnosePortalListingsInputSchema>;
 
 /** Lo que el portal informa de un aviso, tal cual (sin datos de contacto). */

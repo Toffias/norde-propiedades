@@ -43,6 +43,8 @@ export interface PortalListingDiagnosticsReader {
     readonly portal: PortalId;
     readonly externalAccountId: string;
     readonly externalIds: readonly string[];
+    readonly includeSecondaryPictures?: boolean;
+    readonly includeReferenceMatches?: boolean;
   }): Promise<
     Result<PortalListingDiagnosis, PortalUnavailableError | PortalCredentialsMissingError>
   >;

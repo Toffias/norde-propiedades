@@ -20,6 +20,8 @@ import {
 import {
   ITEM_STATE_ATTRIBUTES,
   ItemStateDetailsSchema,
+  PROCESSING_PICTURES,
+  awaitingStateOf,
   itemStateDetails,
 } from './mercadolibre-item-state';
 import {
@@ -107,12 +109,9 @@ const MODERATED = {
   under_review: 'MercadoLibre está revisando el aviso',
   inactive: 'MercadoLibre inactivó el aviso',
 } as const;
-const PAYMENT_REQUIRED = 'MercadoLibre espera un pago para mostrar el aviso.';
 /** Cuánto vale una lectura de estadísticas, y cuántas se guardan. */
 const STATS_CACHE_MS = 5 * 60 * 1000;
 const STATS_CACHE_SIZE = 500;
-/** Mientras MercadoLibre descarga las fotos, el aviso no está activo todavía: no es un cambio. */
-const PROCESSING_PICTURES = 'picture_download_pending';
 
 /**
  * Lecturas de una cuenta de MercadoLibre que no son la publicación en sí: cómo están los avisos
@@ -325,7 +324,7 @@ export class MercadoLibreAccountReader
     });
   }
 
-  /** El estado del aviso para Norde; `undefined` si está en un estado transitorio o desconocido. */
+  /** El estado del aviso para Norde (en proceso o impago incluidos); `undefined` si es desconocido. */
   async #stateOf(
     portal: PortalId,
     item: Item,
@@ -340,11 +339,10 @@ export class MercadoLibreAccountReader
         return ok({ state: 'closed', reason: known ?? CLOSED });
       }
       case 'not_yet_active':
-        return ok(undefined);
       case 'payment_required':
-        return ok({ state: 'paused', reason: PAYMENT_REQUIRED });
+        return ok(awaitingStateOf(item));
       case 'paused':
-        if (subStatus.includes(PROCESSING_PICTURES)) return ok(undefined);
+        if (subStatus.includes(PROCESSING_PICTURES)) return ok(awaitingStateOf(item));
         if (!tags.includes('moderation_penalty')) {
           return ok({ state: 'paused', reason: PAUSED_IN_PORTAL });
         }

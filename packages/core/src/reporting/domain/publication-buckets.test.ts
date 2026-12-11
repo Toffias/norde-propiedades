@@ -47,7 +47,7 @@ describe('publicationCriteria', () => {
 
   it('tells the listings paused by the portal from the ones paused by the team', () => {
     expect(publicationCriteria('review')).toMatchObject({
-      statuses: ['paused'],
+      statuses: ['paused', 'payment_required'],
       portalPaused: true,
     });
     expect(publicationCriteria('paused')).toMatchObject({
@@ -58,8 +58,27 @@ describe('publicationCriteria', () => {
 
   it('looks for the errors, the pending and what is missing', () => {
     expect(publicationCriteria('error')).toMatchObject({ statuses: ['error'] });
-    expect(publicationCriteria('pending')).toMatchObject({ statuses: ['pending'] });
+    expect(publicationCriteria('pending')).toMatchObject({ statuses: ['pending', 'processing'] });
     expect(publicationCriteria('missing')).toEqual({ kind: 'missing' });
+  });
+});
+
+describe('tallyPublications with listings awaiting the portal', () => {
+  it('counts processing as pending and unpaid as review, never as published', () => {
+    const counts = tallyPublications(
+      [
+        { status: 'processing', listingType: 'simple', plan: undefined, hasReason: true, count: 2 },
+        {
+          status: 'payment_required',
+          listingType: 'simple',
+          plan: undefined,
+          hasReason: true,
+          count: 1,
+        },
+      ],
+      0,
+    );
+    expect(counts).toMatchObject({ pending: 2, review: 1, published: 0 });
   });
 });
 

@@ -433,3 +433,73 @@ describe('Listing.reconcile', () => {
     expect(listing.reconcile(ACTIVE, LATER)).toBe(false);
   });
 });
+
+describe('Listing awaiting the portal (processing or payment)', () => {
+  function created(state: 'processing' | 'payment_required', reason = 'motivo') {
+    const listing = requested();
+    listing.recordCreated({
+      externalId: 'MLA1',
+      permalink: 'https://ml/1',
+      contentHash: 'hash-1',
+      now: NOW,
+      state,
+      reason,
+    });
+    listing.pullEvents();
+    return listing;
+  }
+
+  it('keeps the remote ID of a listing the portal is still processing, without calling it published', () => {
+    const snapshot = created('processing', 'Procesando fotos').toSnapshot();
+    expect(snapshot).toMatchObject({
+      status: 'processing',
+      externalId: 'MLA1',
+      lastError: 'Procesando fotos',
+    });
+  });
+
+  it('does not create the listing again on a retry: it continues on the same ID', () => {
+    const listing = created('payment_required');
+    expect(listing.plan('active', 'hash-1')).toEqual({ kind: 'none' });
+    expect(listing.plan('active', 'hash-2')).toEqual({
+      kind: 'update',
+      activate: false,
+      contentChanged: true,
+    });
+    listing.recordAwaiting('payment_required', 'hash-2', LATER, 'Pago');
+    expect(listing.toSnapshot()).toMatchObject({
+      status: 'payment_required',
+      externalId: 'MLA1',
+      contentHash: 'hash-2',
+      lastError: 'Pago',
+    });
+  });
+
+  it('becomes published only when the portal reports it active, and closed after that', () => {
+    const listing = created('processing');
+    expect(listing.reconcile({ state: 'processing', reason: 'motivo' }, LATER)).toBe(false);
+    expect(listing.reconcile({ state: 'active', reason: undefined }, LATER)).toBe(true);
+    expect(listing.toSnapshot()).toMatchObject({ status: 'published', lastError: undefined });
+    expect(listing.pullEvents()).toEqual([]);
+
+    expect(listing.reconcile({ state: 'closed', reason: 'Cerrado allá' }, LATER)).toBe(true);
+    expect(listing.toSnapshot()).toMatchObject({
+      status: 'unpublished',
+      intent: 'closed',
+      externalId: 'MLA1',
+      lastError: 'Cerrado allá',
+    });
+  });
+
+  it('corrects a listing shown as published that the portal reports unpaid', () => {
+    const listing = published();
+    expect(listing.reconcile({ state: 'payment_required', reason: 'Pago' }, LATER)).toBe(true);
+    expect(listing.toSnapshot()).toMatchObject({ status: 'payment_required', lastError: 'Pago' });
+  });
+
+  it('asks the portal again for awaiting listings', () => {
+    const listing = created('processing');
+    listing.requestPortalCheck(LATER);
+    expect(listing.pullEvents().map((e) => e.type)).toEqual(['portals.listing_changed_on_portal']);
+  });
+});

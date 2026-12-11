@@ -253,7 +253,9 @@ export class SyncListing {
     const { state, permalink, reason } = update;
     if (state === 'closed') listing.recordClosed(now, reason);
     else if (state === 'paused') listing.recordPaused(hash, now, reason);
-    else listing.recordActive(hash ?? listing.toSnapshot().contentHash ?? '', now, permalink);
+    else if (state === 'processing' || state === 'payment_required') {
+      listing.recordAwaiting(state, hash, now, reason);
+    } else listing.recordActive(hash ?? listing.toSnapshot().contentHash ?? '', now, permalink);
   }
 
   /** El portal rechazó las credenciales: la cuenta queda pidiendo reconectar (Mi empresa lo muestra). */

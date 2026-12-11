@@ -118,6 +118,8 @@ export {
   type ListingSyncStep,
   type ListingType,
   type OwnerAvailability,
+  type AwaitingListingStatus,
+  type CreatedListingState,
   type RemoteListingState,
 } from './domain/listing';
 export type {
@@ -149,6 +151,7 @@ export type {
   MercadoLibrePropertyValidator,
   MercadoLibrePropertyValidation,
   MercadoLibreValidationOutcome,
+  PortalCreatedListing,
   PortalCredentialsMissingError,
   PortalListingContent,
   PortalListingState,

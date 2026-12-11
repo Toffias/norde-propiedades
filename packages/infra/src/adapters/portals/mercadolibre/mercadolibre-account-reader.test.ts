@@ -153,7 +153,7 @@ describe('MercadoLibreAccountReader.states', () => {
     ]);
   });
 
-  it('marks a listing paused from MercadoLibre without moderation, and skips transient states', async () => {
+  it('marks a listing paused from MercadoLibre without moderation, and reports processing and unpaid ones', async () => {
     const { reader } = setup([
       () =>
         Response.json([
@@ -169,10 +169,12 @@ describe('MercadoLibreAccountReader.states', () => {
       await reader.states('mercadolibre', ['MLA1', 'MLA2', 'MLA3', 'MLA4', 'MLA5']),
     );
 
-    expect([...states.keys()]).toEqual(['MLA1', 'MLA5']);
+    expect([...states.keys()]).toEqual(['MLA1', 'MLA2', 'MLA3', 'MLA5']);
     expect(states.get('MLA1')?.state).toBe('paused');
+    expect(states.get('MLA2')?.state).toBe('processing');
+    expect(states.get('MLA3')?.state).toBe('processing');
     expect(states.get('MLA5')).toEqual({
-      state: 'paused',
+      state: 'payment_required',
       reason: 'MercadoLibre espera un pago para mostrar el aviso.',
     });
   });

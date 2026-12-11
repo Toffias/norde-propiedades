@@ -1,10 +1,12 @@
 import type {
+  CreatedListingState,
   DevelopmentListingContent,
   ListingSource,
   ListingSourceContact,
   MercadoLibrePropertyValidator,
   MercadoLibreValidationOutcome,
   PortalConnector,
+  PortalCreatedListing,
   PortalId,
   PortalListingContent,
   PortalListingUpdate,
@@ -29,7 +31,12 @@ import {
   developmentUnits,
   type ExistingVariation,
 } from './mercadolibre-development';
-import { ItemStateDetailsSchema, itemStateDetails } from './mercadolibre-item-state';
+import {
+  ItemStateDetailsSchema,
+  PROCESSING_PICTURES,
+  awaitingStateOf,
+  itemStateDetails,
+} from './mercadolibre-item-state';
 import {
   ML_LISTING_TYPES,
   categoryOf,
@@ -85,8 +92,6 @@ const CLOSED_IN_PORTAL =
   'El aviso se cerró en MercadoLibre. Para volver a mostrarlo, publicalo de nuevo.';
 const MODERATION_PENALTY =
   'MercadoLibre pausó el aviso por moderación: no se puede activar desde Norde. Revisalo en la cuenta de MercadoLibre.';
-/** Mientras MercadoLibre descarga las fotos, el aviso queda pausado pero no se puede activar a mano. */
-const PROCESSING_PICTURES = 'picture_download_pending';
 
 const CreatedSchema = z.object({
   id: z.string(),
@@ -143,6 +148,7 @@ const SearchSchema = z.object({ results: z.array(z.string()) }).loose();
 const OwnedItemSchema = z.object({
   id: z.string(),
   status: z.string().nullish(),
+  sub_status: z.array(z.string()).nullish(),
   seller_custom_field: z.string().nullish(),
   permalink: z.string().nullish(),
 });
@@ -220,9 +226,7 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
   async create(
     portal: PortalId,
     content: PortalListingContent,
-  ): Promise<
-    Result<{ readonly externalId: string; readonly permalink: string | undefined }, PortalSyncError>
-  > {
+  ): Promise<Result<PortalCreatedListing, PortalSyncError>> {
     if (content.kind === 'development') return this.#createDevelopment(portal, content);
     const draft = await this.#propertyCreateDraft(content);
     if (draft.isErr()) return err(draft.error);
@@ -254,6 +258,7 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
       pictures: listingPictures(content.source),
     });
     return ok({
+      ...awaitingState(parsed.data),
       externalId: parsed.data.id,
       permalink: parsed.data.permalink ?? itemPermalink(parsed.data.id),
     });
@@ -410,6 +415,10 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
       }
     }
 
+    const awaiting = awaitingStateOf(item.data);
+    if (change.state === 'active' && awaiting !== undefined) {
+      return ok({ state: awaiting.state, permalink: undefined, reason: awaiting.reason });
+    }
     const blocked = blockedReason(item.data);
     if (change.state === 'active' && blocked !== undefined) {
       return ok({ state: 'paused', permalink: undefined, reason: blocked });
@@ -533,9 +542,7 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
   async #createDevelopment(
     portal: PortalId,
     content: DevelopmentListingContent,
-  ): Promise<
-    Result<{ readonly externalId: string; readonly permalink: string | undefined }, PortalSyncError>
-  > {
+  ): Promise<Result<PortalCreatedListing, PortalSyncError>> {
     const category = developmentCategory(content.source);
     if (category === undefined) {
       return err({
@@ -585,6 +592,7 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     );
     await this.#checkCreated(portal, parsed.data.id, { description, pictures: item.pictures });
     return ok({
+      ...awaitingState(parsed.data),
       externalId: parsed.data.id,
       permalink: parsed.data.permalink ?? itemPermalink(parsed.data.id),
     });
@@ -632,12 +640,7 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     portal: PortalId,
     userId: string,
     listingId: string,
-  ): Promise<
-    Result<
-      { readonly externalId: string; readonly permalink: string | undefined } | undefined,
-      PortalSyncError
-    >
-  > {
+  ): Promise<Result<PortalCreatedListing | undefined, PortalSyncError>> {
     // La guía de MercadoLibre busca el `seller_custom_field` con `sku` y el atributo `SELLER_SKU`
     // con `seller_sku`: se consultan los dos, y lo que decide es el campo del aviso.
     const results: string[] = [];
@@ -655,7 +658,13 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
 
     for (let i = 0; i < candidates.length; i += ML_BULK_ITEM_LIMIT) {
       const batch = candidates.slice(i, i + ML_BULK_ITEM_LIMIT);
-      const path = bulkItemsPath(batch, ['id', 'status', 'seller_custom_field', 'permalink']);
+      const path = bulkItemsPath(batch, [
+        'id',
+        'status',
+        'sub_status',
+        'seller_custom_field',
+        'permalink',
+      ]);
       const read = await this.#call(portal, 'GET', path);
       if (read.isErr()) return err(read.error);
       const items = BulkItemsSchema.safeParse(read.value);
@@ -676,7 +685,12 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
           { portal, externalId: id },
           'MercadoLibre listing was already created: taking it instead of posting another',
         );
-        return ok({ externalId: id, permalink: item.data.permalink ?? undefined });
+        // Puede estar todavía en proceso o impago: se sigue sobre ese aviso, sin darlo por activo.
+        return ok({
+          ...awaitingState(item.data),
+          externalId: id,
+          permalink: item.data.permalink ?? undefined,
+        });
       }
     }
     this.options.logger.warn(
@@ -900,6 +914,15 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     this.options.logger.error({ portal, path }, 'Unexpected MercadoLibre response');
     return err({ type: 'PortalUnavailable' });
   }
+}
+
+/** El estado de un aviso recién creado o encontrado que todavía no se muestra; vacío si está activo. */
+function awaitingState(item: {
+  readonly status?: string | null | undefined;
+  readonly sub_status?: readonly string[] | null | undefined;
+}): { readonly state?: CreatedListingState; readonly reason?: string } {
+  const awaiting = awaitingStateOf(item);
+  return awaiting === undefined ? {} : { state: awaiting.state, reason: awaiting.reason };
 }
 
 /** Por qué MercadoLibre no deja activar el aviso ahora; `undefined` si se puede. */

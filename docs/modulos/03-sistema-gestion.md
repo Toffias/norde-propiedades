@@ -811,7 +811,7 @@ Diseño propuesto:
 2. **Publicar propiedades** (hecha). Decisiones técnicas en los ADR 0024 y 0031.
    - **Pestaña Difusión** de la ficha, con `portals:publish` o `portals:manage` y la función prendida:
      - Una fila por operación de la propiedad (venta, alquiler) en cada cuenta activa.
-     - Cada fila muestra el estado (Publicando…, Publicada, Pausada, Con error, Dada de baja), el tipo (simple o destacado), el último error, la última sincronización y el botón **Ver publicación**, que abre el aviso en el portal en otra pestaña. Si ML no informa el link del aviso, se arma con su ID (`https://articulo.mercadolibre.com.ar/MLA-…`).
+     - Cada fila muestra el estado (Publicando…, En procesamiento, Pago requerido, Publicada, Pausada, Con error, Dada de baja), el tipo (simple o destacado), el último error, la última sincronización y el botón **Ver publicación**, que abre el aviso en el portal en otra pestaña. Si ML no informa el link del aviso, se arma con su ID (`https://articulo.mercadolibre.com.ar/MLA-…`).
      - Acciones: **Publicar** (eligiendo simple o destacado), **Pausar** y **Reactivar**, **Pasar a destacado/simple**, **Sincronizar** y **Dar de baja** (con confirmación).
      - Mientras un aviso se publica, la pestaña se refresca sola.
    - **Un aviso por operación**: venta y alquiler son dos avisos (son categorías distintas de ML, y cada uno consume cupo).
@@ -847,9 +847,10 @@ Diseño propuesto:
    - **Auditoría** contra la propiedad:
      - Lo que pide el equipo: `property.portal_publish_requested`, `property.portal_pause_requested`, `property.portal_resume_requested`, `property.portal_unpublish_requested` y `property.portal_type_changed`.
      - Lo que pasa en el portal, por `system:portal-sync`: `property.portal_published`, `property.portal_paused`, `property.portal_unpublished` y `property.portal_sync_failed` (con el motivo).
-   - **Conciliación diaria (2b).** Todos los días a las 6 se lee de MercadoLibre cómo están los avisos publicados, y la fila de Difusión refleja lo que pasó allá:
+   - **Alta en proceso o impaga (D‑36).** MercadoLibre puede devolver el ID del aviso mientras todavía procesa las fotos o asigna el cupo (`not_yet_active`, o pausado con `picture_download_pending`), o dejarlo esperando un pago (`payment_required`). La publicación guarda el ID igual y queda **En procesamiento** o **Pago requerido**, con el motivo; solo pasa a **Publicada** cuando ML lo muestra `active`. Los reintentos siguen sobre ese ID y no crean otro aviso. Lo mismo vale si al reintentar el alta se encuentra un aviso que ya se había creado. En Difusión, "En procesamiento" cuenta como Publicando y "Pago requerido", como A revisar. Historial: `property.portal_processing` y `property.portal_payment_required`.
+   - **Conciliación diaria (2b).** Todos los días a las 6 se lee de MercadoLibre cómo están los avisos publicados (y los que están en procesamiento o con pago requerido), y la fila de Difusión refleja lo que pasó allá:
      - **Vencido, borrado o dado de baja por ML**: queda "Dada de baja", con el motivo ("MercadoLibre venció el aviso: terminó su vigencia."). Volver a mostrarlo es "Volver a publicar".
-     - **Pausado por moderación, por falta de pago o desde el sitio de ML**: queda "Pausada", con el motivo que da ML ("Reportada como no disponible."). No se reactiva sola: se resuelve en MercadoLibre y se toca **Sincronizar**.
+     - **Pausado por moderación o desde el sitio de ML**: queda "Pausada", con el motivo que da ML ("Reportada como no disponible."). No se reactiva sola: se resuelve en MercadoLibre y se toca **Sincronizar**.
      - **Reactivado en ML**: vuelve a "Publicada". Si el equipo lo había pausado, se vuelve a pausar.
      - Se audita contra la propiedad por `system:portal-sync` (`property.portal_unpublished` o `property.portal_paused`, con el motivo).
      - **Al instante** (ADR 0035): MercadoLibre avisa cada cambio de un aviso (tópico `items` de la app). El sistema lee cómo quedó ese aviso y lo refleja enseguida, con la misma regla. La corrida diaria sigue como respaldo.

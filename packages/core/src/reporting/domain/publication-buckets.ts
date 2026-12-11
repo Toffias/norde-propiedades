@@ -3,10 +3,11 @@
  * (2026-10-23), en `docs/negocio/decisiones.md`.
  *
  * - `published`: online en el portal; se abre en `simple` y `featured`.
- * - `pending`: pedida, esperando que el job la cree o la actualice.
+ * - `pending`: pedida, esperando que el job la cree o la actualice, o creada y en procesamiento
+ *   en el portal (fotos o cupo).
  * - `paused`: pausada por el equipo o porque la propiedad está reservada.
- * - `review`: pausada o vencida por el portal (la conciliación diaria dejó el motivo): hay que
- *   revisarla.
+ * - `review`: pausada o vencida por el portal (la conciliación diaria dejó el motivo) o esperando
+ *   un pago: hay que revisarla.
  * - `error`: el portal la rechazó; no está publicada.
  * - `missing`: disponible (propiedad suelta o emprendimiento en comercialización) y sin aviso en
  *   ese portal.
@@ -49,10 +50,14 @@ export const PUBLISHABLE_DEVELOPMENT_STATUS = 'marketing';
  *   `portalPaused` separa las pausadas por el portal (con motivo) de las pausadas por el equipo.
  * - `missing`: lo disponible sin aviso vivo en el portal (uno dado de baja no cuenta).
  */
+/** Los estados de una publicación que entran en algún contador. */
+type ListedStatus =
+  'pending' | 'processing' | 'payment_required' | 'published' | 'paused' | 'error';
+
 export type PublicationCriteria =
   | {
       readonly kind: 'listed';
-      readonly statuses: readonly ('pending' | 'published' | 'paused' | 'error')[];
+      readonly statuses: readonly ListedStatus[];
       readonly tier: PublicationTier | undefined;
       readonly portalPaused: boolean | undefined;
     }
@@ -60,7 +65,7 @@ export type PublicationCriteria =
 
 export function publicationCriteria(bucket: PublicationBucket): PublicationCriteria {
   const listed = (
-    statuses: readonly ('pending' | 'published' | 'paused' | 'error')[],
+    statuses: readonly ListedStatus[],
     extra: { tier?: PublicationTier; portalPaused?: boolean } = {},
   ): PublicationCriteria => ({
     kind: 'listed',
@@ -76,11 +81,11 @@ export function publicationCriteria(bucket: PublicationBucket): PublicationCrite
     case 'featured':
       return listed(['published'], { tier: 'featured' });
     case 'pending':
-      return listed(['pending']);
+      return listed(['pending', 'processing']);
     case 'paused':
       return listed(['paused'], { portalPaused: false });
     case 'review':
-      return listed(['paused'], { portalPaused: true });
+      return listed(['paused', 'payment_required'], { portalPaused: true });
     case 'error':
       return listed(['error']);
     case 'missing':
@@ -119,7 +124,11 @@ export function tallyPublications(tallies: readonly ListingTally[], missing: num
         counts[publicationTier(tally.listingType, tally.plan)] += tally.count;
         break;
       case 'pending':
+      case 'processing':
         counts.pending += tally.count;
+        break;
+      case 'payment_required':
+        counts.review += tally.count;
         break;
       case 'paused':
         counts[tally.hasReason ? 'review' : 'paused'] += tally.count;

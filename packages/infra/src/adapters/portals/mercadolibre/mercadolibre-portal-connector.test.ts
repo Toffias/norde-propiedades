@@ -426,6 +426,7 @@ describe('MercadoLibrePortalConnector.create', () => {
             status_code: 200,
             body: {
               id: 'MLA3879350706',
+              status: 'active',
               seller_custom_field: CONTENT.listingId,
               permalink: CREATED.permalink,
             },
@@ -440,7 +441,7 @@ describe('MercadoLibrePortalConnector.create', () => {
     expect(requests[3]?.path).toBe('/items/bulk');
     expect(requests[3]?.query).toContain('ids=MLA3879350706');
     expect(new URLSearchParams(requests[3]?.query).get('attributes')).toBe(
-      'body.id,body.status,body.seller_custom_field,body.permalink',
+      'body.id,body.status,body.sub_status,body.seller_custom_field,body.permalink',
     );
   });
 
@@ -498,13 +499,33 @@ describe('MercadoLibrePortalConnector.create', () => {
         ]),
     ]);
 
-    expect(unwrap(await connector.create('mercadolibre', CONTENT)).externalId).toBe(CREATED.id);
+    expect(unwrap(await connector.create('mercadolibre', CONTENT))).toEqual({
+      externalId: CREATED.id,
+      permalink: undefined,
+      state: 'payment_required',
+      reason: 'MercadoLibre espera un pago para mostrar el aviso.',
+    });
     expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
       'GET /users/me',
       'GET /users/534776711/items/search',
       'GET /users/534776711/items/search',
       'GET /items/bulk',
     ]);
+  });
+
+  it('keeps the ID of a listing MercadoLibre created but has not activated yet', async () => {
+    const { connector } = setup([
+      () => Response.json(ME),
+      () => Response.json({ results: [], paging: { total: 0 } }),
+      () => Response.json({ results: [], paging: { total: 0 } }),
+      () => Response.json(BRANDS),
+      () => Response.json({ ...CREATED, status: 'not_yet_active' }, { status: 201 }),
+      ...STORED,
+    ]);
+    expect(unwrap(await connector.create('mercadolibre', CONTENT))).toMatchObject({
+      externalId: CREATED.id,
+      state: 'processing',
+    });
   });
 
   it('does not create a duplicate when bulk cannot verify a search candidate', async () => {
@@ -835,7 +856,6 @@ describe('MercadoLibrePortalConnector.update', () => {
   it.each([
     [{ status: 'under_review' }, 'está revisando'],
     [{ status: 'inactive' }, 'inactivó'],
-    [{ status: 'payment_required' }, 'espera un pago'],
     [{ status: 'paused', tags: ['moderation_penalty'] }, 'por moderación'],
   ])('does not try to activate an item MercadoLibre holds (%o)', async (remote, reason) => {
     const { connector, requests } = setup([() => Response.json({ ...ACTIVE_ITEM, ...remote })]);
@@ -848,6 +868,25 @@ describe('MercadoLibrePortalConnector.update', () => {
     );
     expect(update).toMatchObject({ state: 'paused' });
     expect(update.reason).toContain(reason);
+    expect(requests).toHaveLength(1);
+  });
+
+  it('reports an unpaid item as awaiting payment instead of paused', async () => {
+    const { connector, requests } = setup([
+      () => Response.json({ ...ACTIVE_ITEM, status: 'payment_required' }),
+    ]);
+    const update = unwrap(
+      await connector.update('mercadolibre', 'MLA3879350706', {
+        content: CONTENT,
+        contentChanged: false,
+        state: 'active',
+      }),
+    );
+    expect(update).toEqual({
+      state: 'payment_required',
+      permalink: undefined,
+      reason: 'MercadoLibre espera un pago para mostrar el aviso.',
+    });
     expect(requests).toHaveLength(1);
   });
 
@@ -917,8 +956,8 @@ describe('MercadoLibrePortalConnector.update', () => {
         state: 'active',
       }),
     );
-    expect(updated.state).toBe('paused');
-    expect(updated.reason).toContain('todavía no activó el aviso');
+    expect(updated.state).toBe('processing');
+    expect(updated.reason).toContain('todavía está procesando el aviso');
     expect(requests.map((r) => r.method)).toEqual(['GET']);
   });
 
@@ -940,7 +979,7 @@ describe('MercadoLibrePortalConnector.update', () => {
         state: 'active',
       }),
     );
-    expect(updated).toEqual({ state: 'active', permalink: undefined });
+    expect(updated).toMatchObject({ state: 'processing', permalink: undefined });
     expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
       'GET /items/MLA3879350706',
       'PUT /items/MLA3879350706',

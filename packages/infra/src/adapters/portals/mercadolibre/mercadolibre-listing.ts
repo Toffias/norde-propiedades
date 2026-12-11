@@ -281,26 +281,30 @@ export function splitPhone(e164: string | undefined) {
 }
 
 /**
- * El contacto del aviso. MercadoLibre exige el WhatsApp (`country_code2` y `phone2`) y pide el objeto
- * completo, como en su guía: lo que no tenemos va vacío. País, área y número van separados como
- * los manda Tokko: el teléfono con `+54` y el WhatsApp con `549` (el 9 del celular va con el país).
+ * El WhatsApp como lo pide la guía de MercadoLibre ("Actualiza tus publicaciones"): solo dígitos,
+ * el código de país en `country_code2` y el resto del número junto en `phone2`. `+5491166000000` →
+ * `54` y `91166000000`. Un número que no es de Argentina no se manda.
+ */
+export function whatsappContact(e164: string | undefined) {
+  if (splitPhone(e164) === undefined) return undefined;
+  const digits = (e164 ?? '').replace(/\D/g, '');
+  return { country_code2: digits.slice(0, 2), phone2: digits.slice(2) };
+}
+
+/**
+ * El contacto del aviso. MercadoLibre exige el WhatsApp (`country_code2` y `phone2`, ver
+ * `whatsappContact`) y pide el objeto completo, como en su guía: lo que no tenemos va vacío. El
+ * teléfono va con país, área y número separados, como lo manda Tokko (`+54` / `11` / número).
  */
 export function sellerContact(source: Pick<ListingSource, 'contact'>) {
   const phone = splitPhone(source.contact.phone);
-  const whatsapp = splitPhone(source.contact.whatsapp);
   return {
     contact: source.contact.name.slice(0, 60),
     other_info: '',
     country_code: phone === undefined ? '' : phone.mobile ? '+549' : '+54',
     area_code: phone?.areaCode ?? '',
     phone: phone?.number ?? '',
-    ...(whatsapp === undefined
-      ? {}
-      : {
-          country_code2: whatsapp.mobile ? '549' : '54',
-          area_code2: whatsapp.areaCode,
-          phone2: whatsapp.number,
-        }),
+    ...whatsappContact(source.contact.whatsapp),
     email: source.contact.email ?? '',
     webpage: '',
   };

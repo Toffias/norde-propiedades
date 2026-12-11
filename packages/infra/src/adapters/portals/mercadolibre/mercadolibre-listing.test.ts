@@ -11,6 +11,7 @@ import {
   listingProblems,
   sellerContact,
   splitPhone,
+  whatsappContact,
 } from './mercadolibre-listing';
 
 const SALE = {
@@ -256,12 +257,25 @@ describe('seller contact', () => {
       country_code: '+54',
       area_code: '11',
       phone: '48000000',
-      country_code2: '549',
-      area_code2: '11',
-      phone2: '66000000',
+      country_code2: '54',
+      phone2: '91166000000',
       email: 'ventas@norde.test',
       webpage: '',
     });
+  });
+
+  it('sends the WhatsApp as the guide asks: only the country code in country_code2', () => {
+    expect(whatsappContact('+5491166000000')).toEqual({
+      country_code2: '54',
+      phone2: '91166000000',
+    });
+    expect(whatsappContact('+5492215550000')).toEqual({
+      country_code2: '54',
+      phone2: '92215550000',
+    });
+    expect(whatsappContact('+541148000000')).toEqual({ country_code2: '54', phone2: '1148000000' });
+    expect(whatsappContact('+14155550100')).toBeUndefined();
+    expect(whatsappContact(undefined)).toBeUndefined();
   });
 
   it('sends the contact schedule of the branch, and nothing when it has none', () => {
@@ -285,9 +299,8 @@ describe('seller contact', () => {
       country_code: '',
       area_code: '',
       phone: '',
-      country_code2: '549',
-      area_code2: '11',
-      phone2: '66000000',
+      country_code2: '54',
+      phone2: '91166000000',
       email: '',
       webpage: '',
     });

@@ -153,7 +153,7 @@ describe('MercadoLibrePortalConnector.create', () => {
         latitude: -34.588,
         longitude: -58.43,
       },
-      seller_contact: { country_code2: '549', area_code2: '11', phone2: '66000000' },
+      seller_contact: { country_code2: '54', phone2: '91166000000' },
     });
     // Toda escritura queda en el log, con los campos que llevó y sin su contenido.
     const writes = logs
@@ -848,7 +848,7 @@ describe('MercadoLibrePortalConnector with developments', () => {
       available_quantity: 1,
       currency_id: 'USD',
       location: { neighborhood: { id: 'TUxBQlBBTDI1MTVa' } },
-      seller_contact: { country_code2: '549', area_code2: '11', phone2: '66000000' },
+      seller_contact: { country_code2: '54', phone2: '91166000000' },
       variations: [{ seller_custom_field: '01920000-0000-7000-8000-0000000000e1' }],
     });
   });

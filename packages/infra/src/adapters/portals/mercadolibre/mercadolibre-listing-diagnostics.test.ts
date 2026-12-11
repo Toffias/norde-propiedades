@@ -59,15 +59,21 @@ const CLOSED_ITEM = {
 
 function setup(responses: (() => Response)[], options: { tokenMissing?: boolean } = {}) {
   const paths: string[] = [];
+  const payloads: { readonly method: string; readonly path: string; readonly body: unknown }[] = [];
   const logs: string[] = [];
   const logger: InfraLogger = {
     info: (details) => logs.push(JSON.stringify(details)),
     warn: (details) => logs.push(JSON.stringify(details)),
     error: (details) => logs.push(JSON.stringify(details)),
   };
-  const fakeFetch: typeof fetch = (input) => {
+  const fakeFetch: typeof fetch = (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input.toString());
     paths.push(`${url.pathname}${url.search}`);
+    payloads.push({
+      method: init?.method ?? 'GET',
+      path: url.pathname,
+      body: typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined,
+    });
     const next = responses.shift();
     if (!next) throw new Error(`Unexpected request ${url.pathname}`);
     return Promise.resolve(next());
@@ -82,7 +88,7 @@ function setup(responses: (() => Response)[], options: { tokenMissing?: boolean 
     logger,
     fetch: fakeFetch,
   });
-  return { diagnostics, paths };
+  return { diagnostics, paths, payloads };
 }
 
 describe('MercadoLibreListingDiagnostics', () => {
@@ -235,6 +241,7 @@ describe('MercadoLibreListingDiagnostics', () => {
     const { diagnostics } = setup([
       () => Response.json({ ...CLOSED_ITEM, status: 'payment_required', sub_status: [] }),
       ...Array.from({ length: 6 }, () => () => Response.json({}, { status: 404 })),
+      ...Array.from({ length: 2 }, () => () => Response.json({}, { status: 403 })),
       () => Response.json({}, { status }),
       () => Response.json({ user_type: 'normal' }),
       ...Array.from({ length: 4 }, () => () => Response.json({}, { status: 404 })),
@@ -252,8 +259,47 @@ describe('MercadoLibreListingDiagnostics', () => {
     expect(diagnosis.accountProbes.packages).toEqual({ status });
   });
 
+  it('queries the picture errors and diagnoses the existing cover without writing the item', async () => {
+    const body = {
+      id: 'image-diagnosis-id',
+      diagnostics: [
+        { picture_type: 'thumbnail', action: 'diagnostic', detections: [{ name: 'watermark' }] },
+      ],
+    };
+    const { diagnostics, payloads } = setup([
+      () => Response.json(CLOSED_ITEM),
+      ...Array.from({ length: 6 }, () => () => Response.json({}, { status: 404 })),
+      () => Response.json({ errors: [] }),
+      () => Response.json(body),
+      ...Array.from({ length: 6 }, () => () => Response.json({}, { status: 404 })),
+    ]);
+
+    const diagnosis = unwrap(
+      await diagnostics.diagnose({
+        portal: 'mercadolibre',
+        externalAccountId: '3773207548',
+        externalIds: [CLOSED_ITEM.id],
+      }),
+    );
+    expect(diagnosis.items[0]?.probes.coverPicture).toEqual({
+      pictureId: '123-MLA',
+      errors: { status: 200, body: { errors: [] } },
+      diagnosis: { status: 200, body },
+    });
+    expect(payloads.filter(({ method }) => method !== 'GET')).toEqual([
+      {
+        method: 'POST',
+        path: '/moderations/pictures/diagnostic',
+        body: {
+          picture_id: '123-MLA',
+          context: { category_id: 'MLA401686', picture_type: 'thumbnail' },
+        },
+      },
+    ]);
+  });
+
   it('tells a moderation it could not read from one that does not exist', async () => {
-    const { diagnostics } = setup([
+    const { diagnostics, payloads } = setup([
       () => Response.json(CLOSED_ITEM),
       () => Response.json({}, { status: 403 }),
       () => Response.json({}, { status: 500 }),
@@ -280,5 +326,6 @@ describe('MercadoLibreListingDiagnostics', () => {
     expect(diagnosis.items[0]?.item).toMatchObject({ status: 'closed' });
     expect(diagnosis.items[0]?.item?.description_length).toBeUndefined();
     expect(diagnosis.account).toBeUndefined();
+    expect(payloads.filter(({ method }) => method !== 'GET')).toEqual([]);
   });
 });

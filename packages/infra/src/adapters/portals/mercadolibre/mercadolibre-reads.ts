@@ -17,6 +17,7 @@ export interface MercadoLibreReadsOptions {
 }
 
 export type MercadoLibreReadError = PortalUnavailableError | PortalCredentialsMissingError;
+type Probe = { readonly status: number; readonly body: unknown } | undefined;
 
 const TIMEOUT_MS = 20_000;
 
@@ -69,17 +70,31 @@ export class MercadoLibreReads {
    * Una lectura de diagnóstico: devuelve el status y el cuerpo tal cual, también cuando MercadoLibre
    * la rechaza (para soporte importa saber si fue 403, 404 o 5xx). Sin token o sin red, `undefined`.
    */
-  async probe(
-    portal: PortalId,
-    path: string,
-  ): Promise<{ readonly status: number; readonly body: unknown } | undefined> {
+  probe(portal: PortalId, path: string): Promise<Probe> {
+    return this.#probe(portal, path);
+  }
+
+  /** Diagnostica la portada existente sin cargar fotos ni actualizar el aviso. */
+  diagnoseThumbnail(portal: PortalId, pictureId: string, categoryId: string): Promise<Probe> {
+    return this.#probe(portal, '/moderations/pictures/diagnostic', {
+      picture_id: pictureId,
+      context: { category_id: categoryId, picture_type: 'thumbnail' },
+    });
+  }
+
+  async #probe(portal: PortalId, path: string, input?: object): Promise<Probe> {
     const { logger, tokens } = this.options;
     const token = await tokens.accessToken(portal);
     if (token.isErr()) return undefined;
     try {
       const response = await this.#fetch(`${this.#baseUrl}${path}`, {
-        headers: { Accept: 'application/json', Authorization: `Bearer ${token.value}` },
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token.value}`,
+          ...(input === undefined ? {} : { 'Content-Type': 'application/json' }),
+        },
         signal: AbortSignal.timeout(TIMEOUT_MS),
+        ...(input === undefined ? {} : { method: 'POST', body: JSON.stringify(input) }),
       });
       const body: unknown = await response.json().catch(() => undefined);
       return { status: response.status, body };

@@ -202,7 +202,12 @@ export class MercadoLibreListingDiagnostics implements PortalListingDiagnosticsR
     const { portal, externalAccountId, externalIds } = input;
     const items: PortalItemDiagnosis[] = [];
     for (const externalId of externalIds) {
-      const item = await this.#item(portal, externalId, externalAccountId);
+      const item = await this.#item(
+        portal,
+        externalId,
+        externalAccountId,
+        externalIds.length === 1,
+      );
       if (item.isErr()) return err(item.error);
       items.push(item.value);
     }
@@ -269,6 +274,7 @@ export class MercadoLibreListingDiagnostics implements PortalListingDiagnosticsR
     portal: PortalId,
     externalId: string,
     externalAccountId: string,
+    inspectCover: boolean,
   ): Promise<Result<PortalItemDiagnosis, ReadError>> {
     const id = encodeURIComponent(externalId);
     const read = await this.#api.get(portal, `/items/${id}`, { notFound: true });
@@ -335,7 +341,25 @@ export class MercadoLibreListingDiagnostics implements PortalListingDiagnosticsR
         ),
         health: await this.#api.probe(portal, `/items/${id}/health`),
         healthActions: await this.#api.probe(portal, `/items/${id}/health/actions`),
+        ...(inspectCover
+          ? { coverPicture: await this.#coverPicture(portal, parsed.data, externalAccountId) }
+          : {}),
       },
     });
+  }
+
+  /** Limita la validación de imágenes a la portada de un aviso del vendedor conectado. */
+  async #coverPicture(portal: PortalId, item: z.infer<typeof ItemSchema>, sellerId: string) {
+    const pictureId = item.pictures?.[0]?.id;
+    const categoryId = item.category_id;
+    if (!pictureId || typeof categoryId !== 'string' || String(item.seller_id) !== sellerId) {
+      return undefined;
+    }
+
+    const [errors, diagnosis] = await Promise.all([
+      this.#api.probe(portal, `/pictures/${encodeURIComponent(pictureId)}/errors`),
+      this.#api.diagnoseThumbnail(portal, pictureId, categoryId),
+    ]);
+    return { pictureId, errors, diagnosis };
   }
 }

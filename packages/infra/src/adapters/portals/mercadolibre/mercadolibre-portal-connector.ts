@@ -462,6 +462,11 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     if (body.isErr()) return err(body.error);
     return ok({
       ...body.value,
+      // En el alta de venta, ML rechaza este atributo aunque figure en avisos ya guardados.
+      attributes:
+        category === 'MLA401686'
+          ? body.value.attributes.filter((attribute) => attribute.id !== 'WITH_GATED_COMMUNITY')
+          : body.value.attributes,
       seller_custom_field: content.listingId,
       category_id: category,
       available_quantity: 1,

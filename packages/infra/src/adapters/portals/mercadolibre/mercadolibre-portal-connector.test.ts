@@ -136,6 +136,11 @@ describe('MercadoLibrePortalConnector.validatePropertyCreate', () => {
       'POST /items/validate',
     ]);
     expect(validation.requests[2]?.body).toEqual(creation.requests[4]?.body);
+    const payload = creation.requests[4]?.body as { attributes: { id: string }[] };
+    expect(payload.attributes.map((attribute) => attribute.id)).toContain('IN_GATED_COMMUNITY');
+    expect(payload.attributes.map((attribute) => attribute.id)).not.toContain(
+      'WITH_GATED_COMMUNITY',
+    );
     expect(validation.requests.map((r) => r.auth)).toEqual(Array(3).fill(`Bearer ${TOKEN}`));
     expect(result).toMatchObject({
       httpStatus: 204,
@@ -187,7 +192,7 @@ describe('MercadoLibrePortalConnector.validatePropertyCreate', () => {
               {
                 code: 'item.attributes.invalid',
                 type: 'warning',
-                message: 'Invalid attribute [WITH_GATED_COMMUNITY], other data DO_NOT_ECHO',
+                message: 'Invalid attribute [PROPERTY_CODE], other data DO_NOT_ECHO',
               },
             ],
           },
@@ -197,7 +202,7 @@ describe('MercadoLibrePortalConnector.validatePropertyCreate', () => {
     ]);
 
     const result = unwrap(
-      await connector.validatePropertyCreate(CONTENT, String(ME.id), 'WITH_GATED_COMMUNITY'),
+      await connector.validatePropertyCreate(CONTENT, String(ME.id), 'PROPERTY_CODE'),
     );
 
     expect(requests.slice(2).map((request) => request.path)).toEqual([
@@ -205,7 +210,7 @@ describe('MercadoLibrePortalConnector.validatePropertyCreate', () => {
       '/items/validate',
     ]);
     const original = requests[2]?.body as { attributes: { id: string }[] };
-    const kept = original.attributes.filter((attribute) => attribute.id !== 'WITH_GATED_COMMUNITY');
+    const kept = original.attributes.filter((attribute) => attribute.id !== 'PROPERTY_CODE');
     expect(kept).toHaveLength(original.attributes.length - 1);
     expect(requests[3]?.body).toEqual({ ...original, attributes: kept });
     expect(result).toMatchObject({
@@ -213,10 +218,10 @@ describe('MercadoLibrePortalConnector.validatePropertyCreate', () => {
       causes: [
         {
           code: 'item.attributes.invalid',
-          attributeIds: ['WITH_GATED_COMMUNITY'],
+          attributeIds: ['PROPERTY_CODE'],
         },
       ],
-      comparison: { httpStatus: 204, omittedAttribute: 'WITH_GATED_COMMUNITY' },
+      comparison: { httpStatus: 204, omittedAttribute: 'PROPERTY_CODE' },
     });
     expect(JSON.stringify(result)).not.toContain('DO_NOT_ECHO');
   });

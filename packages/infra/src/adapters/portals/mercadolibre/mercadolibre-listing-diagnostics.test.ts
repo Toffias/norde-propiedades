@@ -148,6 +148,7 @@ describe('MercadoLibreListingDiagnostics', () => {
       healthActions: { status: 200, body: { actions: [] } },
     });
     expect(diagnosis.accountProbes).toEqual({
+      packages: { status: 200 },
       applications: { status: 200, body: [{ id: 1, name: 'Otro CRM' }] },
       brands: { status: 200, body: { brands: [{ official_store_id: 58922, status: 'active' }] } },
       notices: { status: 200, body: { results: [] } },
@@ -218,16 +219,7 @@ describe('MercadoLibreListingDiagnostics', () => {
       ),
     ).toEqual({ type: 'PortalCredentialsMissing' });
 
-    const down = setup([
-      () => Response.json(CLOSED_ITEM),
-      () => Response.json({}, { status: 500 }),
-      () => Response.json({}, { status: 500 }),
-      () => Response.json({}, { status: 500 }),
-      () => Response.json({}, { status: 500 }),
-      () => Response.json({}, { status: 500 }),
-      () => Response.json({}, { status: 500 }),
-      () => Response.json({}, { status: 503 }),
-    ]);
+    const down = setup([() => Response.json({}, { status: 503 })]);
     expect(
       unwrapErr(
         await down.diagnostics.diagnose({
@@ -237,6 +229,27 @@ describe('MercadoLibreListingDiagnostics', () => {
         }),
       ),
     ).toEqual({ type: 'PortalUnavailable' });
+  });
+
+  it.each([403, 404, 503])('reports the item state when packages returns %s', async (status) => {
+    const { diagnostics } = setup([
+      () => Response.json({ ...CLOSED_ITEM, status: 'payment_required', sub_status: [] }),
+      ...Array.from({ length: 6 }, () => () => Response.json({}, { status: 404 })),
+      () => Response.json({}, { status }),
+      () => Response.json({ user_type: 'normal' }),
+      ...Array.from({ length: 4 }, () => () => Response.json({}, { status: 404 })),
+    ]);
+
+    const diagnosis = unwrap(
+      await diagnostics.diagnose({
+        portal: 'mercadolibre',
+        externalAccountId: '3773207548',
+        externalIds: ['MLA2354398509'],
+      }),
+    );
+    expect(diagnosis.items[0]?.item?.status).toBe('payment_required');
+    expect(diagnosis.packages).toBeUndefined();
+    expect(diagnosis.accountProbes.packages).toEqual({ status });
   });
 
   it('tells a moderation it could not read from one that does not exist', async () => {

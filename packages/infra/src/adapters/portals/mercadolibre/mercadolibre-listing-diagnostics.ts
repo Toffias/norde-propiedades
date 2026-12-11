@@ -206,15 +206,17 @@ export class MercadoLibreListingDiagnostics implements PortalListingDiagnosticsR
       if (item.isErr()) return err(item.error);
       items.push(item.value);
     }
-    const path = `/users/${encodeURIComponent(externalAccountId)}/classifieds_promotion_packs`;
-    const packages = await this.#api.get(portal, `${path}?package_content=ALL`);
-    if (packages.isErr()) return err(packages.error);
     const user = encodeURIComponent(externalAccountId);
+    const packages = await this.#api.probe(
+      portal,
+      `/users/${user}/classifieds_promotion_packs?package_content=ALL`,
+    );
     return ok({
       items,
-      packages: packages.value,
+      packages: packages?.status === 200 ? packages.body : undefined,
       account: await this.#account(portal),
       accountProbes: {
+        packages: { status: packages?.status },
         // Qué aplicaciones pueden actuar sobre la cuenta (otra integración puede cerrar avisos).
         applications: await this.#api.probe(portal, `/users/${user}/applications`),
         // Las Tiendas Oficiales de la cuenta: el alta tiene que mandar su `official_store_id`.
@@ -322,7 +324,7 @@ export class MercadoLibreListingDiagnostics implements PortalListingDiagnosticsR
           ? 'none'
           : 'found',
       probes: {
-        // Las bajas por duplicado no figuran acá: vacío en un aviso cerrado apunta a eso.
+        // Un resultado vacío indica que la consulta no informó infracciones para este aviso.
         infractions: await this.#api.probe(
           portal,
           `/moderations/infractions/${encodeURIComponent(externalAccountId)}?related_item_id=${id}&language=ES`,

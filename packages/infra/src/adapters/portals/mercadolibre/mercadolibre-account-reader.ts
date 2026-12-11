@@ -12,6 +12,12 @@ import { err, ok, type Result } from '@norde/core/shared';
 import { z } from 'zod';
 
 import {
+  BulkItemsSchema,
+  ML_BULK_ITEM_LIMIT,
+  ML_BULK_ITEMS_PATH,
+  bulkItemsPath,
+} from './mercadolibre-bulk-items';
+import {
   ITEM_STATE_ATTRIBUTES,
   ItemStateDetailsSchema,
   itemStateDetails,
@@ -24,11 +30,6 @@ import {
 
 export type MercadoLibreAccountReaderOptions = MercadoLibreReadsOptions;
 
-/** Lo que acepta el multiget de items (`/items?ids=`) por pedido. */
-const MULTIGET_SIZE = 20;
-
-/** Cada respuesta del multiget: el código y el ítem (o el error) en `body`. */
-const MultigetSchema = z.array(z.object({ code: z.number(), body: z.unknown() }));
 const ItemSchema = ItemStateDetailsSchema;
 type Item = z.infer<typeof ItemSchema>;
 
@@ -137,35 +138,29 @@ export class MercadoLibreAccountReader
     externalIds: readonly string[],
   ): Promise<Result<ReadonlyMap<string, RemoteListingState>, ReadError>> {
     const states = new Map<string, RemoteListingState>();
-    for (let i = 0; i < externalIds.length; i += MULTIGET_SIZE) {
-      const ids = externalIds.slice(i, i + MULTIGET_SIZE);
-      const query = new URLSearchParams({
-        ids: ids.join(','),
-        attributes: ITEM_STATE_ATTRIBUTES.join(','),
-      });
-      const batch = await this.#api.get(portal, `/items?${query.toString()}`);
-      // MercadoLibre a veces rechaza el multiget (403) justo después de avisar un cambio: un aviso
-      // solo se vuelve a pedir directo, para no perder su estado en ese momento.
+    for (let i = 0; i < externalIds.length; i += ML_BULK_ITEM_LIMIT) {
+      const ids = externalIds.slice(i, i + ML_BULK_ITEM_LIMIT);
+      const batch = await this.#api.get(portal, bulkItemsPath(ids, ITEM_STATE_ATTRIBUTES));
+      // Si falla la consulta múltiple de un aviso notificado, se vuelve a pedir directo.
       const read =
         batch.isErr() && batch.error.type === 'PortalUnavailable' && externalIds.length === 1
           ? await this.#single(portal, externalIds[0] ?? '')
           : batch;
       if (read.isErr()) return err(read.error);
-      const parsed = MultigetSchema.safeParse(read.value);
-      if (!parsed.success) return this.#api.unexpected(portal, '/items');
+      const parsed = BulkItemsSchema.safeParse(read.value);
+      if (!parsed.success) return this.#api.unexpected(portal, ML_BULK_ITEMS_PATH);
 
-      for (const [index, entry] of parsed.data.entries()) {
-        // El multiget responde en el orden de los IDs pedidos.
-        const id = ids[index];
-        if (id === undefined) continue;
-        if (entry.code === 404) {
+      const byId = new Map(parsed.data.map((entry) => [entry.id, entry]));
+      for (const id of ids) {
+        const entry = byId.get(id);
+        if (entry?.status_code === 404) {
           states.set(id, { state: 'closed', reason: NOT_FOUND });
           continue;
         }
-        const body = ItemSchema.safeParse(entry.body);
-        if (entry.code !== 200 || !body.success) {
+        const body = ItemSchema.safeParse(entry?.body);
+        if (entry?.status_code !== 200 || !body.success || body.data.id !== id) {
           this.options.logger.warn(
-            { portal, externalId: id, code: entry.code },
+            { portal, externalId: id, code: entry?.status_code },
             'MercadoLibre did not report a listing',
           );
           continue;
@@ -190,14 +185,14 @@ export class MercadoLibreAccountReader
     return ok(states);
   }
 
-  /** Un aviso leído directo (`/items/{id}`), con la forma de una respuesta del multiget. */
+  /** Un aviso leído directo (`/items/{id}`), con la forma de una respuesta de bulk. */
   async #single(portal: PortalId, externalId: string): Promise<Result<unknown, ReadError>> {
     const read = await this.#api.get(portal, `/items/${encodeURIComponent(externalId)}`, {
       notFound: true,
     });
     if (read.isErr()) return err(read.error);
     return ok([
-      read.value === undefined ? { code: 404, body: {} } : { code: 200, body: read.value },
+      { id: externalId, status_code: read.value === undefined ? 404 : 200, body: read.value },
     ]);
   }
 

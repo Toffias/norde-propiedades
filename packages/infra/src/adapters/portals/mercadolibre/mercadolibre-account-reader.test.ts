@@ -11,7 +11,7 @@ import { MercadoLibreAccountReader } from './mercadolibre-account-reader';
 const TOKEN = 'APP_USR-test-access-token'; // gitleaks:allow
 
 function item(id: string, status: string, extra: { sub_status?: string[]; tags?: string[] } = {}) {
-  return { code: 200, body: { id, status, sub_status: [], tags: [], ...extra } };
+  return { id, status_code: 200, body: { id, status, sub_status: [], tags: [], ...extra } };
 }
 
 const PACKAGES = [
@@ -90,10 +90,10 @@ describe('MercadoLibreAccountReader.states', () => {
     const { reader, requests } = setup([
       () =>
         Response.json([
+          { id: 'MLA4', status_code: 404, body: { message: 'Item with id MLA4 not found' } },
           item('MLA1', 'active'),
           item('MLA2', 'closed', { sub_status: ['expired'] }),
           item('MLA3', 'closed', { sub_status: ['deleted'] }),
-          { code: 404, body: { message: 'Item with id MLA4 not found' } },
         ]),
     ]);
 
@@ -105,10 +105,10 @@ describe('MercadoLibreAccountReader.states', () => {
       MLA3: { state: 'closed', reason: 'El aviso se borró en MercadoLibre.' },
       MLA4: { state: 'closed', reason: 'El aviso ya no existe en MercadoLibre.' },
     });
-    expect(requests[0]?.path).toBe('/items');
+    expect(requests[0]?.path).toBe('/items/bulk');
     expect(requests[0]?.query.get('ids')).toBe('MLA1,MLA2,MLA3,MLA4');
     expect(requests[0]?.query.get('attributes')).toBe(
-      'id,status,sub_status,tags,listing_type_id,date_created,last_updated,stop_time',
+      'body.id,body.status,body.sub_status,body.tags,body.listing_type_id,body.date_created,body.last_updated,body.stop_time',
     );
     expect(requests[0]?.auth).toBe(`Bearer ${TOKEN}`);
   });
@@ -147,7 +147,7 @@ describe('MercadoLibreAccountReader.states', () => {
       },
     });
     expect(requests.map((r) => r.path)).toEqual([
-      '/items',
+      '/items/bulk',
       '/moderations/last_moderation/MLA1-ITM',
       '/moderations/last_moderation/MLA2-ITM',
     ]);
@@ -183,7 +183,8 @@ describe('MercadoLibreAccountReader.states', () => {
         Response.json([
           item('MLA1', 'active'),
           {
-            code: 200,
+            id: 'MLA2',
+            status_code: 200,
             body: {
               id: 'MLA2',
               status: 'closed',
@@ -220,7 +221,8 @@ describe('MercadoLibreAccountReader.states', () => {
       () =>
         Response.json([
           {
-            code: 200,
+            id: 'MLA1',
+            status_code: 200,
             body: {
               id: 'MLA1',
               status: 'active',
@@ -259,7 +261,7 @@ describe('MercadoLibreAccountReader.states', () => {
     ]);
     const states = unwrap(await reader.states('mercadolibre', ['MLA1']));
     expect(states.get('MLA1')).toEqual({ state: 'active', reason: undefined });
-    expect(requests.map((r) => r.path)).toEqual(['/items', '/items/MLA1']);
+    expect(requests.map((r) => r.path)).toEqual(['/items/bulk', '/items/MLA1']);
 
     // Con varios avisos no hay segundo intento: la conciliación diaria vuelve a pasar.
     const batch = setup([() => Response.json({ message: 'forbidden' }, { status: 403 })]);

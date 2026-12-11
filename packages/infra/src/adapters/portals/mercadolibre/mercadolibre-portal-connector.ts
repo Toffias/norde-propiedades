@@ -17,6 +17,12 @@ import { z } from 'zod';
 import type { InfraLogger } from '../../../shared/logger';
 
 import {
+  BulkItemsSchema,
+  ML_BULK_ITEM_LIMIT,
+  ML_BULK_ITEMS_PATH,
+  bulkItemsPath,
+} from './mercadolibre-bulk-items';
+import {
   developmentCategory,
   developmentItem,
   developmentProblems,
@@ -134,10 +140,6 @@ const BrandsSchema = z
   })
   .loose();
 const SearchSchema = z.object({ results: z.array(z.string()) }).loose();
-/** Lo que acepta el multiget de items (`/items?ids=`) por pedido. */
-const MULTIGET_MAX = 20;
-/** Cada respuesta del multiget: el código y el ítem (o el error) en `body`. */
-const MultigetSchema = z.array(z.object({ code: z.number(), body: z.unknown() }));
 const OwnedItemSchema = z.object({
   id: z.string(),
   status: z.string().nullish(),
@@ -648,33 +650,40 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
       if (!search.success) return this.#unexpected(portal, '/items/search');
       results.push(...search.data.results);
     }
-    const candidates = [...new Set(results)].slice(0, MULTIGET_MAX);
+    const candidates = [...new Set(results)];
     if (candidates.length === 0) return ok(undefined);
 
-    const ids = new URLSearchParams({
-      ids: candidates.join(','),
-      attributes: 'id,status,seller_custom_field,permalink',
-    });
-    const read = await this.#call(portal, 'GET', `/items?${ids.toString()}`);
-    if (read.isErr()) return err(read.error);
-    const items = MultigetSchema.safeParse(read.value);
-    if (!items.success) return this.#unexpected(portal, '/items');
-    // Un aviso cerrado no se reactiva: al republicar (mismo listingId) hay que crear uno nuevo.
-    const own = items.data
-      .map((entry) => OwnedItemSchema.safeParse(entry.body).data)
-      .find((item) => item?.seller_custom_field === listingId && item.status !== 'closed');
-    if (own === undefined) {
-      this.options.logger.warn(
-        { portal, found: candidates.length },
-        'MercadoLibre search returned listings that are not this one: ignoring them',
-      );
-      return ok(undefined);
+    for (let i = 0; i < candidates.length; i += ML_BULK_ITEM_LIMIT) {
+      const batch = candidates.slice(i, i + ML_BULK_ITEM_LIMIT);
+      const path = bulkItemsPath(batch, ['id', 'status', 'seller_custom_field', 'permalink']);
+      const read = await this.#call(portal, 'GET', path);
+      if (read.isErr()) return err(read.error);
+      const items = BulkItemsSchema.safeParse(read.value);
+      if (!items.success) return this.#unexpected(portal, ML_BULK_ITEMS_PATH);
+
+      const byId = new Map(items.data.map((entry) => [entry.id, entry]));
+      for (const id of batch) {
+        const entry = byId.get(id);
+        if (entry?.status_code === 404) continue;
+        const item = OwnedItemSchema.safeParse(entry?.body);
+        // Si no se pudo verificar un candidato, no se arriesga un alta duplicada.
+        if (entry?.status_code !== 200 || !item.success || item.data.id !== id) {
+          return this.#unexpected(portal, ML_BULK_ITEMS_PATH);
+        }
+        // Un aviso cerrado no se reactiva: al republicar hay que crear uno nuevo.
+        if (item.data.seller_custom_field !== listingId || item.data.status === 'closed') continue;
+        this.options.logger.warn(
+          { portal, externalId: id },
+          'MercadoLibre listing was already created: taking it instead of posting another',
+        );
+        return ok({ externalId: id, permalink: item.data.permalink ?? undefined });
+      }
     }
     this.options.logger.warn(
-      { portal, externalId: own.id },
-      'MercadoLibre listing was already created: taking it instead of posting another',
+      { portal, found: candidates.length },
+      'MercadoLibre search returned no reusable listing',
     );
-    return ok({ externalId: own.id, permalink: own.permalink ?? undefined });
+    return ok(undefined);
   }
 
   /** El `user_id` de la cuenta en ML. */

@@ -422,7 +422,8 @@ describe('MercadoLibrePortalConnector.create', () => {
       () =>
         Response.json([
           {
-            code: 200,
+            id: 'MLA3879350706',
+            status_code: 200,
             body: {
               id: 'MLA3879350706',
               seller_custom_field: CONTENT.listingId,
@@ -436,9 +437,11 @@ describe('MercadoLibrePortalConnector.create', () => {
       permalink: CREATED.permalink,
     });
     expect(requests.map((r) => r.method)).toEqual(['GET', 'GET', 'GET', 'GET']);
-    expect(requests[3]?.path).toBe('/items');
+    expect(requests[3]?.path).toBe('/items/bulk');
     expect(requests[3]?.query).toContain('ids=MLA3879350706');
-    expect(requests[3]?.query).toContain('status');
+    expect(new URLSearchParams(requests[3]?.query).get('attributes')).toBe(
+      'body.id,body.status,body.seller_custom_field,body.permalink',
+    );
   });
 
   it('posts a new listing when the previous one with the same listing ID is already closed', async () => {
@@ -449,7 +452,8 @@ describe('MercadoLibrePortalConnector.create', () => {
       () =>
         Response.json([
           {
-            code: 200,
+            id: 'MLA2354398509',
+            status_code: 200,
             body: {
               id: 'MLA2354398509',
               status: 'closed',
@@ -468,11 +472,53 @@ describe('MercadoLibrePortalConnector.create', () => {
       'GET /users/me',
       'GET /users/534776711/items/search',
       'GET /users/534776711/items/search',
-      'GET /items',
+      'GET /items/bulk',
       'GET /users/534776711/brands',
       'POST /items',
       ...CHECKED,
     ]);
+  });
+
+  it('can recover an item still awaiting payment without confirming remote activation', async () => {
+    const { connector, requests } = setup([
+      () => Response.json(ME),
+      () => Response.json({ results: [CREATED.id] }),
+      () => Response.json({ results: [] }),
+      () =>
+        Response.json([
+          {
+            id: CREATED.id,
+            status_code: 200,
+            body: {
+              id: CREATED.id,
+              status: 'payment_required',
+              seller_custom_field: CONTENT.listingId,
+            },
+          },
+        ]),
+    ]);
+
+    expect(unwrap(await connector.create('mercadolibre', CONTENT)).externalId).toBe(CREATED.id);
+    expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+      'GET /users/me',
+      'GET /users/534776711/items/search',
+      'GET /users/534776711/items/search',
+      'GET /items/bulk',
+    ]);
+  });
+
+  it('does not create a duplicate when bulk cannot verify a search candidate', async () => {
+    const { connector, requests } = setup([
+      () => Response.json(ME),
+      () => Response.json({ results: [CREATED.id] }),
+      () => Response.json({ results: [] }),
+      () => Response.json([{ id: CREATED.id, status_code: 403, body: { error: 'forbidden' } }]),
+    ]);
+
+    expect(unwrapErr(await connector.create('mercadolibre', CONTENT))).toEqual({
+      type: 'PortalUnavailable',
+    });
+    expect(requests.every((r) => r.method === 'GET')).toBe(true);
   });
 
   it('never takes a listing of the account that this publication did not create', async () => {
@@ -483,8 +529,16 @@ describe('MercadoLibrePortalConnector.create', () => {
       () => Response.json({ results: ['MLA1111111111', 'MLA2222222222'], paging: { total: 2 } }),
       () =>
         Response.json([
-          { code: 200, body: { id: 'MLA1111111111', seller_custom_field: 'NPH456198' } },
-          { code: 200, body: { id: 'MLA2222222222', seller_custom_field: null } },
+          {
+            id: 'MLA1111111111',
+            status_code: 200,
+            body: { id: 'MLA1111111111', seller_custom_field: 'NPH456198' },
+          },
+          {
+            id: 'MLA2222222222',
+            status_code: 200,
+            body: { id: 'MLA2222222222', seller_custom_field: null },
+          },
         ]),
       () => Response.json(BRANDS),
       () => Response.json(CREATED, { status: 201 }),
@@ -496,7 +550,7 @@ describe('MercadoLibrePortalConnector.create', () => {
       'GET /users/me',
       'GET /users/534776711/items/search',
       'GET /users/534776711/items/search',
-      'GET /items',
+      'GET /items/bulk',
       'GET /users/534776711/brands',
       'POST /items',
       ...CHECKED,

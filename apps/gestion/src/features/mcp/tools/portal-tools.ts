@@ -13,6 +13,7 @@ import {
   RequestDevelopmentPublicationInputSchema,
   RequestPublicationInputSchema,
   SetPortalAccountEnabledInputSchema,
+  ValidateMercadoLibreListingInputSchema,
 } from '@norde/core/portals/contracts';
 import { ListPortalPublicationsQuerySchema } from '@norde/core/reporting/contracts';
 import { err } from '@norde/core/shared';
@@ -264,5 +265,17 @@ export const PORTAL_TOOLS: readonly McpTool[] = [
     readOnly: true,
     run: (input, context) =>
       withPortals(context, (portals) => portals.diagnoseListings.execute(input, context.actor)),
+  }),
+  defineTool({
+    name: 'validate_mercadolibre_listing',
+    title: 'Validar el alta de un aviso de MercadoLibre',
+    description:
+      'Valida el cuerpo de alta actual de una publicación de propiedad, con su ID local (get_property_listings) y el ID del vendedor conectado (list_portal_accounts). Usa solo /items/validate y no publica ni consume cupo. Devuelve HTTP, códigos de error y advertencias sin exponer el contenido de la ficha. Necesita permiso para administrar portales.',
+    input: ValidateMercadoLibreListingInputSchema,
+    readOnly: true,
+    run: (input, context) =>
+      withPortals(context, (portals) =>
+        portals.validateMercadoLibreListing.execute(input, context.actor),
+      ),
   }),
 ];

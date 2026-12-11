@@ -2,6 +2,7 @@ import type {
   DevelopmentListingContent,
   ListingSource,
   ListingSourceContact,
+  MercadoLibrePropertyValidator,
   PortalConnector,
   PortalId,
   PortalListingContent,
@@ -165,6 +166,29 @@ const ErrorSchema = z.object({
     .optional(),
 });
 
+const ValidationCodeSchema = z
+  .string()
+  .max(160)
+  .regex(/^[a-zA-Z0-9_.:[\]-]+$/);
+const ValidationResponseSchema = z.object({
+  error: ValidationCodeSchema.optional().catch(undefined),
+  message: ValidationCodeSchema.optional().catch(undefined),
+  cause: z
+    .array(
+      z.object({
+        code: ValidationCodeSchema.optional().catch(undefined),
+        type: ValidationCodeSchema.optional().catch(undefined),
+        references: z.array(ValidationCodeSchema).optional().catch(undefined),
+      }),
+    )
+    .optional()
+    .catch(undefined),
+  warnings: z
+    .array(z.object({ code: ValidationCodeSchema }))
+    .optional()
+    .catch(undefined),
+});
+
 const TIMEOUT_MS = 20_000;
 
 type Call = Result<unknown, PortalSyncError>;
@@ -175,7 +199,7 @@ type Call = Result<unknown, PortalSyncError>;
  * al error del puerto: 4xx es un rechazo con su motivo, 429/5xx/red es "no respondió" (el job
  * reintenta) y 401 pide volver a conectar la cuenta. Nunca loguea tokens ni datos de contacto.
  */
-export class MercadoLibrePortalConnector implements PortalConnector {
+export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibrePropertyValidator {
   readonly #fetch: typeof fetch;
   readonly #baseUrl: string;
 
@@ -195,15 +219,8 @@ export class MercadoLibrePortalConnector implements PortalConnector {
     Result<{ readonly externalId: string; readonly permalink: string | undefined }, PortalSyncError>
   > {
     if (content.kind === 'development') return this.#createDevelopment(portal, content);
-    const category = categoryOf(content.source.kind, content.operation);
-    if (category === undefined) {
-      return err({
-        type: 'PortalRejected',
-        reason: 'MercadoLibre no tiene categoría para este aviso.',
-      });
-    }
-    const body = await this.#itemBody(content);
-    if (body.isErr()) return err(body.error);
+    const draft = await this.#propertyCreateDraft(content);
+    if (draft.isErr()) return err(draft.error);
     const user = await this.#userId(portal);
     if (user.isErr()) return err(user.error);
     const existing = await this.#createdBefore(portal, user.value, content.listingId);
@@ -211,18 +228,9 @@ export class MercadoLibrePortalConnector implements PortalConnector {
     if (existing.value !== undefined) return ok(existing.value);
     const store = await this.#officialStore(portal, user.value);
     if (store.isErr()) return err(store.error);
-    const description = htmlToText(content.source.description);
     const created = await this.#call(portal, 'POST', '/items', {
-      ...body.value,
+      ...draft.value,
       official_store_id: store.value,
-      seller_custom_field: content.listingId,
-      category_id: category,
-      available_quantity: 1,
-      buying_mode: 'classified',
-      condition: 'not_specified',
-      listing_type_id: ML_LISTING_TYPES[content.listingType],
-      channels: ['marketplace'],
-      description: { plain_text: description },
     });
     if (created.isErr()) return err(created.error);
     const parsed = CreatedSchema.safeParse(created.value);
@@ -237,12 +245,62 @@ export class MercadoLibrePortalConnector implements PortalConnector {
       'MercadoLibre listing created',
     );
     await this.#checkCreated(portal, parsed.data.id, {
-      description,
+      description: draft.value.description.plain_text,
       pictures: listingPictures(content.source),
     });
     return ok({
       externalId: parsed.data.id,
       permalink: parsed.data.permalink ?? itemPermalink(parsed.data.id),
+    });
+  }
+
+  async validatePropertyCreate(
+    content: PropertyListingContent,
+    expectedSellerId: string,
+  ): ReturnType<MercadoLibrePropertyValidator['validatePropertyCreate']> {
+    const portal = 'mercadolibre';
+    const token = await this.options.tokens.accessToken(portal);
+    if (token.isErr()) return err(token.error);
+    const user = await this.#userId(portal, token.value);
+    if (user.isErr()) return err(user.error);
+    if (user.value !== expectedSellerId) return err({ type: 'PortalAccountChanged' });
+
+    const draft = await this.#propertyCreateDraft(content);
+    if (draft.isErr()) return err(draft.error);
+    const store = await this.#officialStore(portal, user.value, token.value);
+    if (store.isErr()) return err(store.error);
+    const payload = { ...draft.value, official_store_id: store.value };
+    const response = await this.#request(
+      portal,
+      'POST',
+      '/items/validate',
+      token.value,
+      payload,
+      'error',
+    );
+    if (response.isErr()) return err(response.error);
+    const { value } = response;
+    const body: unknown = await value.json().catch(() => undefined);
+    const parsed = ValidationResponseSchema.safeParse(body).data;
+    return ok({
+      httpStatus: value.status,
+      requestId: ValidationCodeSchema.safeParse(value.headers.get('x-request-id')).data,
+      errorCode: parsed?.error,
+      messageCode: parsed?.message,
+      causes: (parsed?.cause ?? []).map((cause) => ({
+        code: cause.code,
+        type: cause.type,
+        references: cause.references ?? [],
+      })),
+      warnings: (parsed?.warnings ?? []).map((warning) => warning.code),
+      payload: {
+        categoryId: payload.category_id,
+        officialStoreId: payload.official_store_id,
+        listingTypeId: payload.listing_type_id,
+        pictureCount: payload.pictures.length,
+        attributeCount: payload.attributes.length,
+        descriptionLength: payload.description.plain_text.length,
+      },
     });
   }
 
@@ -345,12 +403,36 @@ export class MercadoLibrePortalConnector implements PortalConnector {
     return closed.isErr() ? err(closed.error) : ok(undefined);
   }
 
+  /** El mismo cuerpo de alta se usa para publicar y para el validador de ML. */
+  async #propertyCreateDraft(content: PropertyListingContent) {
+    const category = categoryOf(content.source.kind, content.operation);
+    if (category === undefined) {
+      return err({
+        type: 'PortalRejected' as const,
+        reason: 'MercadoLibre no tiene categoría para este aviso.',
+      });
+    }
+    const body = await this.#itemBody(content);
+    if (body.isErr()) return err(body.error);
+    return ok({
+      ...body.value,
+      seller_custom_field: content.listingId,
+      category_id: category,
+      available_quantity: 1,
+      buying_mode: 'classified',
+      condition: 'not_specified',
+      listing_type_id: ML_LISTING_TYPES[content.listingType],
+      channels: ['marketplace'],
+      description: { plain_text: htmlToText(content.source.description) },
+    });
+  }
+
   /** Lo que comparten el alta y la edición: título, precio, fotos, atributos, ubicación, contacto. */
-  async #itemBody(content: PropertyListingContent): Promise<Result<object, PortalSyncError>> {
+  async #itemBody(content: PropertyListingContent) {
     const { source } = content;
     const price = listingPrice(content);
     if (price === undefined) {
-      return err({ type: 'PortalRejected', reason: 'La operación no tiene precio.' });
+      return err({ type: 'PortalRejected' as const, reason: 'La operación no tiene precio.' });
     }
     const place = await this.#place(source);
     if (place.isErr()) return err(place.error);
@@ -545,8 +627,8 @@ export class MercadoLibrePortalConnector implements PortalConnector {
   }
 
   /** El `user_id` de la cuenta en ML. */
-  async #userId(portal: PortalId): Promise<Result<string, PortalSyncError>> {
-    const me = await this.#call(portal, 'GET', '/users/me');
+  async #userId(portal: PortalId, token?: string): Promise<Result<string, PortalSyncError>> {
+    const me = await this.#call(portal, 'GET', '/users/me', undefined, token);
     if (me.isErr()) return err(me.error);
     const user = MeSchema.safeParse(me.value);
     return user.success ? ok(user.data.id) : this.#unexpected(portal, '/users/me');
@@ -560,8 +642,15 @@ export class MercadoLibrePortalConnector implements PortalConnector {
   async #officialStore(
     portal: PortalId,
     userId: string,
+    token?: string,
   ): Promise<Result<number | null, PortalSyncError>> {
-    const read = await this.#call(portal, 'GET', `/users/${encodeURIComponent(userId)}/brands`);
+    const read = await this.#call(
+      portal,
+      'GET',
+      `/users/${encodeURIComponent(userId)}/brands`,
+      undefined,
+      token,
+    );
     if (read.isErr()) return read.error.type === 'PortalRejected' ? ok(null) : err(read.error);
     const parsed = BrandsSchema.safeParse(read.value);
     if (!parsed.success) return this.#unexpected(portal, '/brands');
@@ -669,33 +758,46 @@ export class MercadoLibrePortalConnector implements PortalConnector {
     return this.#call(portal, 'POST', `${path}/description`, { plain_text: text });
   }
 
+  async #request(
+    portal: PortalId,
+    method: 'GET' | 'POST' | 'PUT',
+    path: string,
+    token: string,
+    body?: object,
+    redirect?: 'error',
+  ): Promise<Result<Response, PortalSyncError>> {
+    try {
+      const response = await this.#fetch(`${this.#baseUrl}${path}`, {
+        method,
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        ...(redirect === undefined ? {} : { redirect }),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      return ok(response);
+    } catch (error) {
+      this.options.logger.error({ err: error, portal, method, path }, 'MercadoLibre unreachable');
+      return err({ type: 'PortalUnavailable' });
+    }
+  }
+
   async #call(
     portal: PortalId,
     method: 'GET' | 'POST' | 'PUT',
     path: string,
     body?: object,
+    accessToken?: string,
   ): Promise<Call> {
     const { logger, tokens } = this.options;
-    const token = await tokens.accessToken(portal);
+    const token = accessToken === undefined ? await tokens.accessToken(portal) : ok(accessToken);
     if (token.isErr()) return err(token.error);
-
-    let response: Response;
-    try {
-      response = await this.#fetch(`${this.#baseUrl}${path}`, {
-        method,
-        headers: {
-          Accept: 'application/json',
-          Authorization: `Bearer ${token.value}`,
-          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-        },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
-    } catch (error) {
-      logger.error({ err: error, portal, method, path }, 'MercadoLibre unreachable');
-      return err({ type: 'PortalUnavailable' });
-    }
-
+    const sentRequest = await this.#request(portal, method, path, token.value, body);
+    if (sentRequest.isErr()) return err(sentRequest.error);
+    const response = sentRequest.value;
     const payload: unknown = await response.json().catch(() => undefined);
     if (method !== 'GET') {
       // Toda escritura queda en el log (sin el contenido): qué se le pidió a MercadoLibre y cuándo.

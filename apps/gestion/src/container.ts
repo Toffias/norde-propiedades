@@ -453,6 +453,7 @@ import {
   StartPortalConnection,
   SyncListing,
   UnpublishListing,
+  ValidateMercadoLibreListing,
 } from '@norde/core/portals';
 import {
   Actor,
@@ -849,12 +850,13 @@ function createPortalServices(
   // El código de inmobiliaria de la cuenta conectada en Mi empresa → Portales.
   const zonapropAgencyCode = async () =>
     (await accounts.get('zonaprop')).toSnapshot().connection?.externalAccountId;
+  const mercadoLibreConnector = new MercadoLibrePortalConnector({
+    tokens,
+    locations: new MercadoLibreLocations({ logger, now: () => clock.now().getTime() }),
+    logger,
+  });
   const connector = new PortalConnectorsByProvider({
-    mercadolibre: new MercadoLibrePortalConnector({
-      tokens,
-      locations: new MercadoLibreLocations({ logger, now: () => clock.now().getTime() }),
-      logger,
-    }),
+    mercadolibre: mercadoLibreConnector,
     zonaprop: new ZonapropPortalConnector({
       api: zonaprop,
       locations: new ZonapropLocations({ api: zonaprop }),
@@ -909,6 +911,7 @@ function createPortalServices(
     connector,
     directory,
     mercadoLibre,
+    mercadoLibreConnector,
     diagnostics: new MercadoLibreListingDiagnostics({ tokens, logger }),
     states,
     reader,
@@ -940,6 +943,7 @@ function createPortalsUseCases(
     connector,
     directory,
     mercadoLibre,
+    mercadoLibreConnector,
     diagnostics,
     reader,
     developments,
@@ -965,6 +969,11 @@ function createPortalsUseCases(
     getListingStats: new GetListingStats({ uow, reader: mercadoLibre, clock }),
     // Soporte, solo lectura: cómo ve MercadoLibre unos avisos y los paquetes (tool del MCP).
     diagnoseListings: new DiagnosePortalListings({ accounts, reader: diagnostics }),
+    validateMercadoLibreListing: new ValidateMercadoLibreListing({
+      uow,
+      reader,
+      validator: mercadoLibreConnector,
+    }),
     startConnection: new StartPortalConnection({ authorizer }),
     connectAccount: new ConnectPortalAccount({ uow, authorizer, clock }),
     connectAccountWithCode: new ConnectPortalAccountWithCode({ uow, directory, clock }),

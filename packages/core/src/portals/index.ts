@@ -146,6 +146,8 @@ export type {
   DevelopmentListingContent,
   PropertyListingContent,
   PortalConnector,
+  MercadoLibrePropertyValidator,
+  MercadoLibrePropertyValidation,
   PortalCredentialsMissingError,
   PortalListingContent,
   PortalListingState,
@@ -304,6 +306,7 @@ export {
   DiagnosePortalListings,
   type DiagnosePortalListingsError,
 } from './application/queries/diagnose-portal-listings';
+export { ValidateMercadoLibreListing } from './application/queries/validate-mercadolibre-listing';
 export {
   GetListingStats,
   LISTING_STATS_DAYS,

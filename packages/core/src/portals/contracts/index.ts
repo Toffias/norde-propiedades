@@ -237,6 +237,13 @@ export type RequestPublicationInput = z.input<typeof RequestPublicationInputSche
 export const ListingIdInputSchema = z.object({ listingId: z.uuid() });
 export type ListingIdInput = z.input<typeof ListingIdInputSchema>;
 
+export const ValidateMercadoLibreListingInputSchema = ListingIdInputSchema.extend({
+  expectedSellerId: z.string().regex(/^\d+$/),
+});
+export type ValidateMercadoLibreListingInput = z.input<
+  typeof ValidateMercadoLibreListingInputSchema
+>;
+
 export const ChangeListingTypeInputSchema = z.object({
   listingId: z.uuid(),
   listingType: z.enum(LISTING_TYPE_VALUES),

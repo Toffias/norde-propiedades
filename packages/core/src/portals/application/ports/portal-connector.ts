@@ -1,5 +1,6 @@
 import type { Result } from '../../../shared';
 import type { ListingOperation, ListingType } from '../../domain/listing';
+import type { PortalAccountChangedError } from '../../domain/portal-account';
 import type { ListingOwnerKind, PortalId } from '../../domain/portal';
 import type { DevelopmentListingSource } from './development-listing-source';
 import type { PortalUnavailableError } from './portal-authorizer';
@@ -42,6 +43,36 @@ export interface DevelopmentListingContent {
 }
 
 export type PortalListingContent = PropertyListingContent | DevelopmentListingContent;
+
+/** Respuesta de la validación previa de ML. Los valores del cuerpo enviado quedan en el servidor. */
+export interface MercadoLibrePropertyValidation {
+  readonly httpStatus: number;
+  readonly requestId: string | undefined;
+  readonly errorCode: string | undefined;
+  readonly messageCode: string | undefined;
+  readonly causes: readonly {
+    readonly code: string | undefined;
+    readonly type: string | undefined;
+    readonly references: readonly string[];
+  }[];
+  readonly warnings: readonly string[];
+  readonly payload: {
+    readonly categoryId: string;
+    readonly officialStoreId: number | null;
+    readonly listingTypeId: string;
+    readonly pictureCount: number;
+    readonly attributeCount: number;
+    readonly descriptionLength: number;
+  };
+}
+
+/** Valida el alta de una propiedad sin crear ni actualizar ítems en MercadoLibre. */
+export interface MercadoLibrePropertyValidator {
+  validatePropertyCreate(
+    content: PropertyListingContent,
+    expectedSellerId: string,
+  ): Promise<Result<MercadoLibrePropertyValidation, PortalSyncError | PortalAccountChangedError>>;
+}
 
 /** Estado del aviso en el portal después de un cambio. */
 export type PortalListingState = 'active' | 'paused' | 'closed';

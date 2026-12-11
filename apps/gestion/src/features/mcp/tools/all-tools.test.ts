@@ -72,6 +72,7 @@ describe('MCP_TOOLS', () => {
       'get_user_permissions',
       'get_property_listings',
       'list_portal_publications',
+      'validate_mercadolibre_listing',
     ]) {
       expect(readOnly).toContain(name);
     }

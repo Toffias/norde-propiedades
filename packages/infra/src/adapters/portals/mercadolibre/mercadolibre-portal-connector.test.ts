@@ -112,6 +112,79 @@ function setup(
   return { connector, requests, logs };
 }
 
+describe('MercadoLibrePortalConnector.validatePropertyCreate', () => {
+  it('sends the same payload as create to the validator and issues no listing writes', async () => {
+    const creation = setup([
+      ...NOT_CREATED,
+      () => Response.json(CREATED, { status: 201 }),
+      ...STORED,
+    ]);
+    const validation = setup([
+      () => Response.json(ME),
+      () => Response.json(BRANDS),
+      () => new Response(null, { status: 204, headers: { 'x-request-id': 'test-validate-123' } }),
+    ]);
+
+    unwrap(await creation.connector.create('mercadolibre', CONTENT));
+    const result = unwrap(
+      await validation.connector.validatePropertyCreate(CONTENT, String(ME.id)),
+    );
+
+    expect(validation.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+      'GET /users/me',
+      'GET /users/534776711/brands',
+      'POST /items/validate',
+    ]);
+    expect(validation.requests[2]?.body).toEqual(creation.requests[4]?.body);
+    expect(validation.requests.map((r) => r.auth)).toEqual(Array(3).fill(`Bearer ${TOKEN}`));
+    expect(result).toMatchObject({
+      httpStatus: 204,
+      requestId: 'test-validate-123',
+      causes: [],
+      warnings: [],
+      payload: { categoryId: 'MLA401686', officialStoreId: 58922, listingTypeId: 'silver' },
+    });
+  });
+
+  it('preserves rejection codes without returning free text that could echo the payload', async () => {
+    const { connector } = setup([
+      () => Response.json(ME),
+      () => Response.json(BRANDS),
+      () =>
+        Response.json(
+          {
+            ...PICTURE_REQUIRED,
+            message: 'private input details',
+            cause: [
+              { ...PICTURE_REQUIRED.cause[0], type: 'error', references: ['item.pictures[0]'] },
+            ],
+            warnings: [{ code: 'item.warning', message: 'another private detail' }],
+          },
+          { status: 400 },
+        ),
+    ]);
+
+    const result = unwrap(await connector.validatePropertyCreate(CONTENT, String(ME.id)));
+
+    expect(result).toMatchObject({
+      httpStatus: 400,
+      errorCode: 'validation_error',
+      causes: [{ code: 'item.pictures.required', type: 'error', references: ['item.pictures[0]'] }],
+      warnings: ['item.warning'],
+    });
+    expect(JSON.stringify(result)).not.toContain('private');
+  });
+
+  it('stops when the authenticated seller differs from the intended seller', async () => {
+    const { connector, requests } = setup([() => Response.json(ME)]);
+
+    expect(unwrapErr(await connector.validatePropertyCreate(CONTENT, '123'))).toEqual({
+      type: 'PortalAccountChanged',
+    });
+    expect(requests.map((r) => r.path)).toEqual(['/users/me']);
+  });
+});
+
 describe('MercadoLibrePortalConnector.create', () => {
   it('posts a classified with category, price, pictures, location and contact', async () => {
     const { connector, requests, logs } = setup([

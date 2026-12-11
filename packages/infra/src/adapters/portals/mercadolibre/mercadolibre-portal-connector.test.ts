@@ -774,6 +774,34 @@ describe('MercadoLibrePortalConnector.close', () => {
     unwrap(await connector.close('mercadolibre', 'MLA3879350706'));
     expect(requests).toHaveLength(1);
   });
+
+  it('releases a test listing awaiting payment without changing it in MercadoLibre', async () => {
+    const { connector, requests } = setup([
+      () => Response.json({ ...ACTIVE_ITEM, status: 'payment_required', tags: ['test_item'] }),
+    ]);
+
+    unwrap(await connector.close('mercadolibre', ACTIVE_ITEM.id));
+
+    expect(requests.map(({ method, path }) => ({ method, path }))).toEqual([
+      { method: 'GET', path: `/items/${ACTIVE_ITEM.id}` },
+    ]);
+  });
+
+  it.each([
+    { status: 'active', tags: ['test_item'] },
+    { status: 'payment_required', tags: [] },
+    { status: 'payment_required', tags: ['test_item'], id: 'MLA4304270074' },
+  ])('still requires a remote closure for %j', async (fields) => {
+    const { connector, requests } = setup([
+      () => Response.json({ ...ACTIVE_ITEM, ...fields }),
+      () => Response.json({ message: 'status is not modifiable.' }, { status: 400 }),
+    ]);
+
+    expect(unwrapErr(await connector.close('mercadolibre', ACTIVE_ITEM.id))).toMatchObject({
+      type: 'PortalRejected',
+    });
+    expect(requests[1]).toMatchObject({ method: 'PUT', body: { status: 'closed' } });
+  });
 });
 
 const DEVELOPMENT = {

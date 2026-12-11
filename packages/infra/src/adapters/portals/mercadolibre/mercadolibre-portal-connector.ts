@@ -327,6 +327,20 @@ export class MercadoLibrePortalConnector implements PortalConnector {
     if (current.isErr()) return err(current.error);
     const item = ItemSchema.safeParse(current.value);
     if (item.success && item.data.status === 'closed') return ok(undefined);
+    // MercadoLibre conserva el ítem de prueba que creó con 402, pero rechaza cambiarle el estado.
+    // Al pedir la baja de ese borrador se deja de seguir en Norde, sin modificarlo en el portal.
+    if (
+      item.success &&
+      item.data.id === externalId &&
+      item.data.status === 'payment_required' &&
+      item.data.tags?.includes('test_item') === true
+    ) {
+      this.options.logger.info(
+        { portal, ...itemStateDetails(item.data) },
+        'MercadoLibre unpaid test listing released locally',
+      );
+      return ok(undefined);
+    }
     const closed = await this.#call(portal, 'PUT', path, { status: 'closed' });
     return closed.isErr() ? err(closed.error) : ok(undefined);
   }

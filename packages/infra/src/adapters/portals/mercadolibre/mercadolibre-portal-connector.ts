@@ -120,6 +120,8 @@ const ItemSchema = ItemStateDetailsSchema.extend({
     .nullish(),
 });
 const MeSchema = z.object({ id: z.union([z.number(), z.string()]).transform(String) });
+/** Los estados con que MercadoLibre da de baja una Tienda Oficial. */
+const INACTIVE_STORE: ReadonlySet<string> = new Set(['inactive', 'deleted', 'disabled']);
 /** `GET /users/{id}/brands`: las Tiendas Oficiales de la cuenta. */
 const BrandsSchema = z
   .object({
@@ -549,11 +551,22 @@ export class MercadoLibrePortalConnector implements PortalConnector {
     if (read.isErr()) return read.error.type === 'PortalRejected' ? ok(null) : err(read.error);
     const parsed = BrandsSchema.safeParse(read.value);
     if (!parsed.success) return this.#unexpected(portal, '/brands');
-    const stores = (parsed.data.brands ?? [])
-      .filter(
-        (brand) => brand.status === undefined || brand.status === null || brand.status === 'active',
-      )
+    const brands = parsed.data.brands ?? [];
+    // Solo se descarta una tienda que ML informa dada de baja: cualquier otro estado sirve.
+    const stores = brands
+      .filter((brand) => !INACTIVE_STORE.has((brand.status ?? '').toLowerCase()))
       .map((brand) => brand.official_store_id);
+    if (stores.length === 0) {
+      // Una cuenta `brand` sin tienda publica con `null`, y la guía pide el ID: queda a la vista.
+      this.options.logger.warn(
+        {
+          portal,
+          fields: Object.keys(parsed.data),
+          brands: brands.map((b) => ({ store: b.official_store_id, status: b.status })),
+        },
+        'MercadoLibre account has no usable official store: posting with null',
+      );
+    }
     if (stores.length > 1) {
       this.options.logger.warn(
         { portal, stores },

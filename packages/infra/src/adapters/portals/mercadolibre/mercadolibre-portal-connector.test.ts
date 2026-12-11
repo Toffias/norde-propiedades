@@ -212,6 +212,32 @@ describe('MercadoLibrePortalConnector.create', () => {
     expect(requests[4]?.body).toMatchObject({ official_store_id: null });
   });
 
+  it('takes a store whatever its status is called, and warns when there is none to use', async () => {
+    const search = () => Response.json({ results: [], paging: { total: 0 } });
+    const upper = setup([
+      () => Response.json(ME),
+      search,
+      search,
+      () => Response.json({ brands: [{ official_store_id: 58922, status: 'ACTIVE' }] }),
+      () => Response.json(CREATED, { status: 201 }),
+      ...STORED,
+    ]);
+    unwrap(await upper.connector.create('mercadolibre', CONTENT));
+    expect(upper.requests[4]?.body).toMatchObject({ official_store_id: 58922 });
+
+    const none = setup([
+      () => Response.json(ME),
+      search,
+      search,
+      () => Response.json({ brands: [{ official_store_id: 58922, status: 'inactive' }] }),
+      () => Response.json(CREATED, { status: 201 }),
+      ...STORED,
+    ]);
+    unwrap(await none.connector.create('mercadolibre', CONTENT));
+    expect(none.requests[4]?.body).toMatchObject({ official_store_id: null });
+    expect(none.logs.some((line) => line.includes('"status":"inactive"'))).toBe(true);
+  });
+
   it('uses the first active store of an account with several', async () => {
     const { connector, requests, logs } = setup([
       () => Response.json(ME),

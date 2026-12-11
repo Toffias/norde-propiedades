@@ -217,6 +217,8 @@ export class MercadoLibreListingDiagnostics implements PortalListingDiagnosticsR
       accountProbes: {
         // Qué aplicaciones pueden actuar sobre la cuenta (otra integración puede cerrar avisos).
         applications: await this.#api.probe(portal, `/users/${user}/applications`),
+        // Las Tiendas Oficiales de la cuenta: el alta tiene que mandar su `official_store_id`.
+        brands: await this.#api.probe(portal, `/users/${user}/brands`),
         // Lo que MercadoLibre le avisa al vendedor: regularizaciones, bloqueos, pre avisos.
         notices: await this.#api.probe(portal, '/communications/notices?limit=20&offset=0'),
         silverQuota: await this.#api.probe(

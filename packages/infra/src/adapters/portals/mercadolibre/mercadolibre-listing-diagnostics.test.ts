@@ -112,6 +112,7 @@ describe('MercadoLibreListingDiagnostics', () => {
           },
         }),
       () => Response.json([{ id: 1, name: 'Otro CRM' }]),
+      () => Response.json({ brands: [{ official_store_id: 58922, status: 'active' }] }),
       () => Response.json({ results: [] }),
       () => Response.json({ has_available_listings: true }),
     ]);
@@ -136,6 +137,7 @@ describe('MercadoLibreListingDiagnostics', () => {
       '/users/3773207548/classifieds_promotion_packs?package_content=ALL',
       '/users/me',
       '/users/3773207548/applications',
+      '/users/3773207548/brands',
       '/communications/notices?limit=20&offset=0',
       '/users/3773207548/classifieds_promotion_packs/silver?categoryId=MLA1459',
     ]);
@@ -147,6 +149,7 @@ describe('MercadoLibreListingDiagnostics', () => {
     });
     expect(diagnosis.accountProbes).toEqual({
       applications: { status: 200, body: [{ id: 1, name: 'Otro CRM' }] },
+      brands: { status: 200, body: { brands: [{ official_store_id: 58922, status: 'active' }] } },
       notices: { status: 200, body: { results: [] } },
       silverQuota: { status: 200, body: { has_available_listings: true } },
     });

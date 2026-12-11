@@ -95,6 +95,7 @@ export class ListRemoteListings {
         location: r.location,
         permalink: r.permalink,
         isDevelopment: r.isDevelopment,
+        paused: r.paused,
         match: property && {
           propertyId: property.propertyId,
           code: property.code,

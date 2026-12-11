@@ -40,7 +40,7 @@ const DEFAULT_MAX_PICTURES = 200;
 const DEVELOPMENT_PICTURES = 30;
 /** Fotos propias de cada unidad en su variación. */
 const UNIT_PICTURES = 3;
-const ML_DEVELOPMENT_TITLE = 140;
+export const ML_DEVELOPMENT_TITLE = 140;
 
 type UnitField = 'surfaceTotal' | 'surfaceCovered' | 'rooms' | 'bedrooms' | 'bathrooms';
 
@@ -258,6 +258,7 @@ export interface ExistingVariation {
 export function developmentItem(
   content: DevelopmentListingContent,
   existing: readonly ExistingVariation[] = [],
+  titleLength: number = ML_DEVELOPMENT_TITLE,
 ) {
   const { source } = content;
   const kind = developmentUnitKind(source);
@@ -308,7 +309,7 @@ export function developmentItem(
     attributes.push({ id: 'POSSESSION_STATUS', value_id: POSSESSION_STATUS[source.stage] });
   }
   return {
-    title: source.title.trim().slice(0, ML_DEVELOPMENT_TITLE),
+    title: source.title.trim().slice(0, titleLength),
     price: prices.length === 0 ? 0 : Math.min(...prices),
     currency_id: currency ?? 'USD',
     pictures: pictures.map((url) => ({ source: url })),

@@ -147,6 +147,18 @@ describe('Listing.plan', () => {
   });
 });
 
+describe('Listing pictures', () => {
+  it('sends the pictures until they were sent, and again when they change or after an error', () => {
+    const listing = published();
+    expect(listing.picturesChanged('pics-1')).toBe(true);
+    listing.recordPicturesSent('pics-1');
+    expect(listing.picturesChanged('pics-1')).toBe(false);
+    expect(listing.picturesChanged('pics-2')).toBe(true);
+    listing.recordFailure('MercadoLibre no respondió.', LATER);
+    expect(listing.picturesChanged('pics-1')).toBe(true);
+  });
+});
+
 describe('Listing results', () => {
   it('records the created listing and clears the last error', () => {
     const listing = requested();

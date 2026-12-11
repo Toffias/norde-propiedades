@@ -138,7 +138,8 @@ describe('MercadoLibreAccountReader.states', () => {
     expect(Object.fromEntries(states)).toEqual({
       MLA1: {
         state: 'paused',
-        reason: 'MercadoLibre pausó el aviso: Reportada como no disponible.',
+        reason:
+          'MercadoLibre pausó el aviso: Reportada como no disponible. Qué hacer: Reactivala desde el listado.',
       },
       MLA2: {
         state: 'paused',
@@ -449,11 +450,32 @@ describe('MercadoLibreAccountReader.stats', () => {
     expect(unwrap(await reader.stats(INPUT))).toMatchObject({ totalVisits: 0, visits: 0 });
   });
 
+  it('shows the metrics ML gives when it denies or garbles the others', async () => {
+    const { reader, requests } = setup([
+      () => Response.json({ message: 'forbidden' }, { status: 403 }),
+      () => Response.json({ total_visits: 'many' }),
+      () => Response.json({ total: 3 }),
+      () => new Response(null, { status: 503 }),
+      () => Response.json({ total: 8 }),
+    ]);
+
+    expect(unwrap(await reader.stats(INPUT))).toEqual({
+      totalVisits: null,
+      visits: null,
+      questions: 3,
+      phoneViews: null,
+      whatsapp: 8,
+    });
+    expect(requests).toHaveLength(5);
+  });
+
   it('reports ML not answering and asks to reconnect without credentials', async () => {
-    const down = setup([() => new Response(null, { status: 503 })]);
+    const down = setup(Array.from({ length: 5 }, () => () => new Response(null, { status: 503 })));
     expect(unwrapErr(await down.reader.stats(INPUT))).toEqual({ type: 'PortalUnavailable' });
 
-    const unexpected = setup([() => Response.json({ MLA473861358: 'many' })]);
+    const unexpected = setup(
+      Array.from({ length: 5 }, () => () => Response.json({ MLA473861358: 'many' })),
+    );
     expect(unwrapErr(await unexpected.reader.stats(INPUT))).toEqual({
       type: 'PortalUnavailable',
     });

@@ -26,21 +26,25 @@ import {
   ML_BULK_ITEMS_PATH,
   bulkItemsPath,
 } from './mercadolibre-bulk-items';
+import type { MercadoLibreTitleLimits } from './mercadolibre-categories';
 import {
   developmentCategory,
   developmentItem,
   developmentProblems,
   developmentUnits,
+  ML_DEVELOPMENT_TITLE,
   type ExistingVariation,
 } from './mercadolibre-development';
 import {
   ItemStateDetailsSchema,
-  PROCESSING_PICTURES,
   awaitingStateOf,
+  downloadingPictures,
+  moderationMessage,
   itemStateDetails,
 } from './mercadolibre-item-state';
 import {
   ML_LISTING_TYPES,
+  ML_MAX_TITLE,
   categoryOf,
   listingAttributes,
   itemPermalink,
@@ -72,6 +76,8 @@ export interface MercadoLibreAccessTokens {
 export interface MercadoLibrePortalConnectorOptions {
   readonly tokens: MercadoLibreAccessTokens;
   readonly locations: MercadoLibreLocations;
+  /** El largo del título por categoría (D-27); sin esto, los máximos fijos de siempre. */
+  readonly categories?: MercadoLibreTitleLimits;
   readonly logger: InfraLogger;
   readonly apiBaseUrl?: string;
   readonly fetch?: typeof fetch;
@@ -81,6 +87,15 @@ export interface MercadoLibrePortalConnectorOptions {
   readonly attemptId?: () => string;
   /** La espera entre reintentos de una edición en conflicto (D-37); por defecto, un `setTimeout`. */
   readonly sleep?: (ms: number) => Promise<void>;
+}
+
+/**
+ * Lo que la búsqueda por `seller_custom_field` encontró de esta publicación: el aviso que un intento
+ * anterior ya creó, o el último que se cerró (para republicarlo con `relist`).
+ */
+interface PreviousListing {
+  readonly created?: PortalCreatedListing;
+  readonly closedId?: string;
 }
 
 /** Intentos de una edición que MercadoLibre rechaza por `item optimistic locking error` (409). */
@@ -133,8 +148,13 @@ const NOT_ACTIVATABLE: Readonly<Record<string, string>> = {
 };
 const CLOSED_IN_PORTAL =
   'El aviso se cerró en MercadoLibre. Para volver a mostrarlo, publicalo de nuevo.';
-const MODERATION_PENALTY =
-  'MercadoLibre pausó el aviso por moderación: no se puede activar desde Norde. Revisalo en la cuenta de MercadoLibre.';
+/** Cómo se nombra cada estado de moderación al explicar el motivo. */
+const MODERATED_STATUS = {
+  paused: 'MercadoLibre pausó el aviso',
+  under_review: 'MercadoLibre está revisando el aviso',
+  inactive: 'MercadoLibre inactivó el aviso',
+} as const satisfies Readonly<Record<string, string>>;
+const MODERATED_STATUS_BY: Readonly<Record<string, string>> = MODERATED_STATUS;
 
 const CreatedSchema = z.object({
   id: z.string(),
@@ -172,6 +192,7 @@ const DescriptionSchema = z.object({ plain_text: z.string().nullish() }).loose()
 const PicturesSchema = z.object({ pictures: z.array(z.unknown()).nullish() }).loose();
 const ItemSchema = ItemStateDetailsSchema.extend({
   listing_type_id: z.string(),
+  pictures: z.array(z.object({ id: z.string() }).loose()).nullish(),
   variations: z
     .array(z.object({ id: z.number(), seller_custom_field: z.string().nullish() }).loose())
     .nullish(),
@@ -179,17 +200,28 @@ const ItemSchema = ItemStateDetailsSchema.extend({
 const MeSchema = z.object({ id: z.union([z.number(), z.string()]).transform(String) });
 /** Los estados con que MercadoLibre da de baja una Tienda Oficial. */
 const INACTIVE_STORE: ReadonlySet<string> = new Set(['inactive', 'deleted', 'disabled']);
+/** La categoría raíz de Inmuebles en MLA: una tienda que la declara publica en todas sus hojas. */
+const REAL_ESTATE_CATEGORY = 'MLA1459';
 /** `GET /users/{id}/brands`: las Tiendas Oficiales de la cuenta. */
 const BrandsSchema = z
   .object({
     brands: z
-      .array(z.object({ official_store_id: z.number(), status: z.string().nullish() }).loose())
+      .array(
+        z
+          .object({
+            official_store_id: z.number(),
+            status: z.string().nullish(),
+            categories_ids: z.array(z.string()).nullish(),
+          })
+          .loose(),
+      )
       .nullish(),
   })
   .loose();
 const SearchSchema = z.object({ results: z.array(z.string()) }).loose();
 const OwnedItemSchema = z.object({
   id: z.string(),
+  last_updated: z.string().nullish(),
   status: z.string().nullish(),
   sub_status: z.array(z.string()).nullish(),
   seller_custom_field: z.string().nullish(),
@@ -283,8 +315,13 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     if (user.isErr()) return err(user.error);
     const existing = await this.#createdBefore(portal, user.value, content.listingId);
     if (existing.isErr()) return err(existing.error);
-    if (existing.value !== undefined) return ok(existing.value);
-    const store = await this.#officialStore(portal, user.value);
+    if (existing.value.created !== undefined) return ok(existing.value.created);
+    if (existing.value.closedId !== undefined) {
+      const relisted = await this.#relist(portal, existing.value.closedId, content);
+      if (relisted.isErr()) return err(relisted.error);
+      if (relisted.value !== undefined) return ok(relisted.value);
+    }
+    const store = await this.#officialStore(portal, user.value, undefined, draft.value.category_id);
     if (store.isErr()) return err(store.error);
     const created = await this.#call(portal, 'POST', '/items', {
       ...draft.value,
@@ -327,7 +364,12 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
 
     const draft = await this.#propertyCreateDraft(content);
     if (draft.isErr()) return err(draft.error);
-    const store = await this.#officialStore(portal, user.value, token.value);
+    const store = await this.#officialStore(
+      portal,
+      user.value,
+      token.value,
+      draft.value.category_id,
+    );
     if (store.isErr()) return err(store.error);
     const payload = { ...draft.value, official_store_id: store.value };
     if (
@@ -412,6 +454,7 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     change: {
       readonly content: PortalListingContent;
       readonly contentChanged: boolean;
+      readonly picturesChanged: boolean;
       readonly state: 'active' | 'paused';
     },
   ): Promise<Result<PortalListingUpdate, PortalSyncError>> {
@@ -446,7 +489,11 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     } else if (content) {
       const body = await this.#itemBody(content);
       if (body.isErr()) return err(body.error);
-      const updated = await this.#call(portal, 'PUT', path, body.value);
+      // Con las mismas fotos se mandan las que ML ya tiene, por su ID (guía "Trabajar con
+      // imágenes"): no vuelve a descargar los links firmados ni a procesar las fotos (D-28).
+      const kept = (item.data.pictures ?? []).map((picture) => ({ id: picture.id }));
+      const pictures = !change.picturesChanged && kept.length > 0 ? kept : body.value.pictures;
+      const updated = await this.#call(portal, 'PUT', path, { ...body.value, pictures });
       if (updated.isErr()) return err(updated.error);
       const description = await this.#sendDescription(
         portal,
@@ -468,21 +515,53 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     if (change.state === 'active' && awaiting !== undefined) {
       return ok({ state: awaiting.state, permalink: undefined, reason: awaiting.reason });
     }
-    const blocked = blockedReason(item.data);
+    const blocked = NOT_ACTIVATABLE[item.data.status];
     if (change.state === 'active' && blocked !== undefined) {
-      return ok({ state: 'paused', permalink: undefined, reason: blocked });
+      const moderated = MODERATED_STATUS_BY[item.data.status];
+      const reason =
+        moderated === undefined
+          ? blocked
+          : await this.#moderationReason(portal, externalId, moderated);
+      return ok({ state: 'paused', permalink: undefined, reason });
     }
     const waitingPictures =
-      item.data.status === 'paused' && item.data.sub_status?.includes(PROCESSING_PICTURES) === true;
+      item.data.status === 'paused' && downloadingPictures(item.data.sub_status);
     if (
       item.data.status !== change.state &&
       blocked === undefined &&
       !(change.state === 'active' && waitingPictures)
     ) {
-      const moved = await this.#call(portal, 'PUT', path, { status: change.state });
-      if (moved.isErr()) return err(moved.error);
+      // La guía de inmuebles pide el contacto completo (con el WhatsApp) en toda actualización
+      // desde el 01/10/2026: va también al pausar o activar (D-17).
+      const moved = await this.#call(portal, 'PUT', path, {
+        status: change.state,
+        seller_contact: sellerContact(change.content.source),
+      });
+      if (moved.isErr()) {
+        // Una pausa preventiva de ML (`moderation_penalty`) se reactiva corrigiendo el motivo
+        // (D-38): se intenta; si ML todavía no la deja, queda pausada con el motivo y qué hacer.
+        if (moved.error.type === 'PortalRejected' && moderationPaused(item.data)) {
+          this.options.logger.info(
+            { portal, ...itemStateDetails(item.data) },
+            'MercadoLibre kept the moderated listing paused',
+          );
+          const reason = await this.#moderationReason(portal, externalId, MODERATED_STATUS.paused);
+          return ok({ state: 'paused', permalink: undefined, reason });
+        }
+        return err(moved.error);
+      }
     }
     return ok({ state: change.state, permalink: undefined });
+  }
+
+  /** El motivo de la última moderación del aviso y qué hacer (D-39); si ML no lo da, el genérico. */
+  async #moderationReason(portal: PortalId, externalId: string, what: string): Promise<string> {
+    const read = await this.#call(
+      portal,
+      'GET',
+      `/moderations/last_moderation/${encodeURIComponent(externalId)}-ITM`,
+    );
+    return moderationMessage(what, read.isOk() ? read.value : undefined);
   }
 
   async close(portal: PortalId, externalId: string): Promise<Result<void, PortalSyncError>> {
@@ -547,8 +626,11 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     }
     const place = await this.#place(source);
     if (place.isErr()) return err(place.error);
+    const category = categoryOf(source.kind, content.operation);
+    const titleLength =
+      category === undefined ? ML_MAX_TITLE : await this.#titleLength(category, ML_MAX_TITLE);
     return ok({
-      title: listingTitle(source),
+      title: listingTitle(source, titleLength),
       price: price.price,
       currency_id: price.currency,
       pictures: listingPictures(source),
@@ -604,14 +686,19 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     // Antes que el cupo: un aviso que ya se creó ya lo consumió.
     const existing = await this.#createdBefore(portal, user.value, content.listingId);
     if (existing.isErr()) return err(existing.error);
-    if (existing.value !== undefined) return ok(existing.value);
-    const store = await this.#officialStore(portal, user.value);
+    // Un emprendimiento cerrado no se republica con `relist`: sus unidades se arman de nuevo.
+    if (existing.value.created !== undefined) return ok(existing.value.created);
+    const store = await this.#officialStore(portal, user.value, undefined, category);
     if (store.isErr()) return err(store.error);
     const listingType = await this.#developmentListingType(portal, user.value);
     if (listingType.isErr()) return err(listingType.error);
     const place = await this.#place(content.source);
     if (place.isErr()) return err(place.error);
-    const item = developmentItem(content);
+    const item = developmentItem(
+      content,
+      [],
+      await this.#titleLength(category, ML_DEVELOPMENT_TITLE),
+    );
     const description = htmlToText(content.source.description);
     const created = await this.#call(portal, 'POST', '/items', {
       ...item,
@@ -660,7 +747,16 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
   ): Promise<Result<void, PortalSyncError>> {
     const place = await this.#place(content.source);
     if (place.isErr()) return err(place.error);
-    const { title, pictures, attributes, variations } = developmentItem(content, existing);
+    const category = developmentCategory(content.source);
+    const titleLength =
+      category === undefined
+        ? ML_DEVELOPMENT_TITLE
+        : await this.#titleLength(category, ML_DEVELOPMENT_TITLE);
+    const { title, pictures, attributes, variations } = developmentItem(
+      content,
+      existing,
+      titleLength,
+    );
     const updated = await this.#call(portal, 'PUT', path, {
       title,
       pictures,
@@ -689,7 +785,7 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     portal: PortalId,
     userId: string,
     listingId: string,
-  ): Promise<Result<PortalCreatedListing | undefined, PortalSyncError>> {
+  ): Promise<Result<PreviousListing, PortalSyncError>> {
     // La guía de MercadoLibre busca el `seller_custom_field` con `sku` y el atributo `SELLER_SKU`
     // con `seller_sku`: se consultan los dos, y lo que decide es el campo del aviso.
     const results: string[] = [];
@@ -703,7 +799,9 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
       results.push(...search.data.results);
     }
     const candidates = [...new Set(results)];
-    if (candidates.length === 0) return ok(undefined);
+    if (candidates.length === 0) return ok({});
+    // El último aviso cerrado de esta publicación: al republicar se intenta `relist` sobre él.
+    let closed: { readonly id: string; readonly updated: string } | undefined;
 
     for (let i = 0; i < candidates.length; i += ML_BULK_ITEM_LIMIT) {
       const batch = candidates.slice(i, i + ML_BULK_ITEM_LIMIT);
@@ -713,6 +811,7 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
         'sub_status',
         'seller_custom_field',
         'permalink',
+        'last_updated',
       ]);
       const read = await this.#call(portal, 'GET', path);
       if (read.isErr()) return err(read.error);
@@ -728,25 +827,32 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
         if (entry?.status_code !== 200 || !item.success || item.data.id !== id) {
           return this.#unexpected(portal, ML_BULK_ITEMS_PATH);
         }
-        // Un aviso cerrado no se reactiva: al republicar hay que crear uno nuevo.
-        if (item.data.seller_custom_field !== listingId || item.data.status === 'closed') continue;
+        if (item.data.seller_custom_field !== listingId) continue;
+        // Un aviso cerrado no se reactiva: al republicar se lo republica (`relist`) o se crea otro.
+        if (item.data.status === 'closed') {
+          const updated = item.data.last_updated ?? '';
+          if (closed === undefined || updated > closed.updated) closed = { id, updated };
+          continue;
+        }
         this.options.logger.warn(
           { portal, externalId: id },
           'MercadoLibre listing was already created: taking it instead of posting another',
         );
         // Puede estar todavía en proceso o impago: se sigue sobre ese aviso, sin darlo por activo.
         return ok({
-          ...awaitingState(item.data),
-          externalId: id,
-          permalink: item.data.permalink ?? undefined,
+          created: {
+            ...awaitingState(item.data),
+            externalId: id,
+            permalink: item.data.permalink ?? undefined,
+          },
         });
       }
     }
     this.options.logger.warn(
-      { portal, found: candidates.length },
+      { portal, found: candidates.length, closed: closed?.id },
       'MercadoLibre search returned no reusable listing',
     );
-    return ok(undefined);
+    return ok(closed === undefined ? {} : { closedId: closed.id });
   }
 
   /** El `user_id` de la cuenta en ML. */
@@ -760,12 +866,15 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
   /**
    * La Tienda Oficial de la cuenta: MercadoLibre exige `official_store_id` en el alta de los avisos
    * de una cuenta vinculada a una, y `null` si no tiene. Si ML rechaza la consulta (4xx), se toma
-   * como una cuenta sin tienda. Con más de una (multimarca) se usa la primera activa.
+   * como una cuenta sin tienda. Con más de una (multimarca), ML no documenta un criterio (D-32): se
+   * prefiere la que declara la categoría del aviso (o la de Inmuebles) entre sus `categories_ids`,
+   * después la que está `active`, y entre iguales la primera que informa ML.
    */
   async #officialStore(
     portal: PortalId,
     userId: string,
     token?: string,
+    categoryId?: string,
   ): Promise<Result<number | null, PortalSyncError>> {
     const read = await this.#call(
       portal,
@@ -779,9 +888,18 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     if (!parsed.success) return this.#unexpected(portal, '/brands');
     const brands = parsed.data.brands ?? [];
     // Solo se descarta una tienda que ML informa dada de baja: cualquier otro estado sirve.
+    const score = (brand: (typeof brands)[number]) => {
+      const categories = brand.categories_ids ?? [];
+      const covers =
+        categoryId !== undefined &&
+        (categories.includes(categoryId) || categories.includes(REAL_ESTATE_CATEGORY));
+      return (covers ? 2 : 0) + ((brand.status ?? '').toLowerCase() === 'active' ? 1 : 0);
+    };
     const stores = brands
       .filter((brand) => !INACTIVE_STORE.has((brand.status ?? '').toLowerCase()))
-      .map((brand) => brand.official_store_id);
+      .map((brand, order) => ({ brand, order, score: score(brand) }))
+      .sort((a, b) => b.score - a.score || a.order - b.order)
+      .map(({ brand }) => brand.official_store_id);
     if (stores.length === 0) {
       // Una cuenta `brand` sin tienda publica con `null`, y la guía pide el ID: queda a la vista.
       this.options.logger.warn(
@@ -796,7 +914,7 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     if (stores.length > 1) {
       this.options.logger.warn(
         { portal, stores },
-        'MercadoLibre account has several official stores: using the first one',
+        'MercadoLibre account has several official stores: using the one that fits best',
       );
     }
     return ok(stores[0] ?? null);
@@ -819,6 +937,64 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     return detail === undefined
       ? err({ type: 'PortalRejected', reason: NO_DEVELOPMENT_PACKAGE })
       : ok(detail.listing_type_id);
+  }
+
+  /**
+   * Republica el último aviso cerrado de esta publicación (`POST /items/{id}/relist`, D-34): ML lo
+   * vincula con el anterior y, dentro de los 60 días del cierre, conserva sus visitas. Se republica
+   * con el tipo de aviso pedido y se le manda el contenido de hoy. Si ML no lo deja (ya se
+   * republicó una vez, o el aviso no se puede), devuelve `undefined` y se crea uno nuevo.
+   */
+  async #relist(
+    portal: PortalId,
+    closedId: string,
+    content: PropertyListingContent,
+  ): Promise<Result<PortalCreatedListing | undefined, PortalSyncError>> {
+    const price = listingPrice(content);
+    if (price === undefined) return ok(undefined);
+    const relisted = await this.#call(
+      portal,
+      'POST',
+      `/items/${encodeURIComponent(closedId)}/relist`,
+      {
+        price: price.price,
+        quantity: 1,
+        listing_type_id: ML_LISTING_TYPES[content.listingType],
+      },
+    );
+    if (relisted.isErr()) {
+      if (relisted.error.type !== 'PortalRejected') return err(relisted.error);
+      this.options.logger.warn(
+        { portal, closedId, reason: relisted.error.reason },
+        'MercadoLibre did not relist the closed listing: posting a new one',
+      );
+      return ok(undefined);
+    }
+    const parsed = CreatedSchema.safeParse(relisted.value);
+    if (!parsed.success) return this.#unexpected(portal, '/items/relist');
+    const externalId = parsed.data.id;
+    this.options.logger.info(
+      { portal, externalId, closedId, ...createdDetails(parsed.data) },
+      'MercadoLibre listing relisted',
+    );
+    // El aviso nuevo ya existe: si mandarle el contenido falla, la próxima edición lo reintenta.
+    const path = `/items/${encodeURIComponent(externalId)}`;
+    const body = await this.#itemBody(content);
+    const sent = body.isOk() ? await this.#call(portal, 'PUT', path, body.value) : body;
+    const description = sent.isOk()
+      ? await this.#sendDescription(portal, path, htmlToText(content.source.description))
+      : sent;
+    if (description.isErr()) {
+      this.options.logger.warn(
+        { portal, externalId, error: description.error.type },
+        'MercadoLibre relisted listing kept its old content',
+      );
+    }
+    return ok({
+      ...awaitingState(parsed.data),
+      externalId,
+      permalink: parsed.data.permalink ?? itemPermalink(externalId),
+    });
   }
 
   /**
@@ -869,6 +1045,11 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
       },
       'MercadoLibre listing created without pictures',
     );
+  }
+
+  /** El largo máximo del título en la categoría, o `fallback` si ML no lo informa. */
+  async #titleLength(categoryId: string, fallback: number): Promise<number> {
+    return (await this.options.categories?.titleLimit(categoryId)) ?? fallback;
   }
 
   /**
@@ -1039,12 +1220,9 @@ function awaitingState(item: {
   return awaiting === undefined ? {} : { state: awaiting.state, reason: awaiting.reason };
 }
 
-/** Por qué MercadoLibre no deja activar el aviso ahora; `undefined` si se puede. */
-function blockedReason(item: z.infer<typeof ItemSchema>): string | undefined {
-  if (item.status === 'paused') {
-    return item.tags?.includes('moderation_penalty') === true ? MODERATION_PENALTY : undefined;
-  }
-  return NOT_ACTIVATABLE[item.status];
+/** Pausado por ML de forma preventiva: se reactiva corrigiendo el motivo (D-38). */
+function moderationPaused(item: z.infer<typeof ItemSchema>): boolean {
+  return item.status === 'paused' && item.tags?.includes('moderation_penalty') === true;
 }
 
 /**

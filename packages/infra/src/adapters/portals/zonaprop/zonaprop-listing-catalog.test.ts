@@ -131,6 +131,7 @@ describe('ZonapropListingCatalog.online', () => {
         location: 'Mataderos, Capital Federal, Argentina',
         permalink: 'https://www.zonaprop.com.ar/propiedades/clasificado/-50044229.html',
         isDevelopment: false,
+        paused: false,
       },
       {
         remoteId: '50044300',
@@ -141,6 +142,7 @@ describe('ZonapropListingCatalog.online', () => {
         location: undefined,
         permalink: 'https://www.zonaprop.com.ar/propiedades/clasificado/-50044300.html',
         isDevelopment: true,
+        paused: false,
       },
     ]);
   });

@@ -61,7 +61,11 @@ const CONTENT = {
 
 function setup(
   responses: (() => Response | Promise<Response>)[],
-  options: { tokenMissing?: boolean; locationMissing?: boolean } = {},
+  options: {
+    tokenMissing?: boolean;
+    locationMissing?: boolean;
+    titleLimits?: Readonly<Record<string, number>>;
+  } = {},
 ) {
   const requests: {
     method: string;
@@ -107,6 +111,13 @@ function setup(
         ),
     },
     locations,
+    ...(options.titleLimits === undefined
+      ? {}
+      : {
+          categories: {
+            titleLimit: (categoryId: string) => Promise.resolve(options.titleLimits?.[categoryId]),
+          },
+        }),
     logger,
     fetch: fakeFetch,
     now: () => new Date('2026-12-11T02:51:07.517Z'),
@@ -359,6 +370,29 @@ describe('MercadoLibrePortalConnector.create', () => {
     ]);
     unwrap(await connector.create('mercadolibre', { ...CONTENT, listingType: 'featured' }));
     expect(requests[4]?.body).toMatchObject({ listing_type_id: 'gold_premium' });
+    expect(requests).toHaveLength(7);
+  });
+
+  it('cuts the title to the length of the category, and to 200 when ML does not say it', async () => {
+    const title = 'Departamento de tres ambientes con balcón al frente y cochera en Palermo';
+    const content = { ...CONTENT, source: listingSource({ title }) };
+    const limited = setup(
+      [...NOT_CREATED, () => Response.json(CREATED, { status: 201 }), ...STORED],
+      {
+        titleLimits: { MLA401686: 20 },
+      },
+    );
+    unwrap(await limited.connector.create('mercadolibre', content));
+    expect(limited.requests[4]?.body).toMatchObject({ title: title.slice(0, 20) });
+
+    const unknown = setup(
+      [...NOT_CREATED, () => Response.json(CREATED, { status: 201 }), ...STORED],
+      {
+        titleLimits: {},
+      },
+    );
+    unwrap(await unknown.connector.create('mercadolibre', content));
+    expect(unknown.requests[4]?.body).toMatchObject({ title });
   });
 
   it('sends a null official store when the account has none', async () => {
@@ -421,6 +455,26 @@ describe('MercadoLibrePortalConnector.create', () => {
     expect(logs.some((line) => line.includes('[222,333]'))).toBe(true);
   });
 
+  it('prefers the store that declares real estate, then an active one (D-32)', async () => {
+    const { connector, requests } = setup([
+      () => Response.json(ME),
+      () => Response.json({ results: [], paging: { total: 0 } }),
+      () => Response.json({ results: [], paging: { total: 0 } }),
+      () =>
+        Response.json({
+          brands: [
+            { official_store_id: 222, status: 'active', categories_ids: ['MLA1051'] },
+            { official_store_id: 333, status: 'offline', categories_ids: ['MLA1459'] },
+            { official_store_id: 444, status: 'active', categories_ids: ['MLA1459'] },
+          ],
+        }),
+      () => Response.json(CREATED, { status: 201 }),
+      ...STORED,
+    ]);
+    unwrap(await connector.create('mercadolibre', CONTENT));
+    expect(requests[4]?.body).toMatchObject({ official_store_id: 444 });
+  });
+
   it('does not post when it cannot read the official store', async () => {
     const { connector, requests } = setup([
       () => Response.json(ME),
@@ -461,11 +515,51 @@ describe('MercadoLibrePortalConnector.create', () => {
     expect(requests[3]?.path).toBe('/items/bulk');
     expect(requests[3]?.query).toContain('ids=MLA3879350706');
     expect(new URLSearchParams(requests[3]?.query).get('attributes')).toBe(
-      'body.id,body.status,body.sub_status,body.seller_custom_field,body.permalink',
+      'body.id,body.status,body.sub_status,body.seller_custom_field,body.permalink,body.last_updated',
     );
   });
 
-  it('posts a new listing when the previous one with the same listing ID is already closed', async () => {
+  it("relists the closed listing of the publication and sends it today's content (D-34)", async () => {
+    const { connector, requests } = setup([
+      () => Response.json(ME),
+      () => Response.json({ results: ['MLA2354398509', 'MLA2354398500'], paging: { total: 2 } }),
+      () => Response.json({ results: [], paging: { total: 0 } }),
+      () =>
+        Response.json(
+          ['MLA2354398509', 'MLA2354398500'].map((id, i) => ({
+            id,
+            status_code: 200,
+            body: {
+              id,
+              status: 'closed',
+              seller_custom_field: CONTENT.listingId,
+              last_updated: `2026-1${String(i)}-01T00:00:00.000Z`,
+            },
+          })),
+        ),
+      () => Response.json({ ...CREATED, id: 'MLA9990001' }, { status: 201 }),
+      () => Response.json({ ...CREATED, id: 'MLA9990001' }),
+      () => Response.json({ plain_text: 'Luminoso' }),
+    ]);
+
+    expect(unwrap(await connector.create('mercadolibre', CONTENT))).toEqual({
+      externalId: 'MLA9990001',
+      permalink: CREATED.permalink,
+    });
+    expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+      'GET /users/me',
+      'GET /users/534776711/items/search',
+      'GET /users/534776711/items/search',
+      'GET /items/bulk',
+      'POST /items/MLA2354398500/relist',
+      'PUT /items/MLA9990001',
+      'PUT /items/MLA9990001/description',
+    ]);
+    expect(requests[4]?.body).toEqual({ price: 120000, quantity: 1, listing_type_id: 'silver' });
+    expect(requests[5]?.body).toMatchObject({ title: CONTENT.source.title.trim() });
+  });
+
+  it('posts a new listing when ML does not relist the closed one', async () => {
     const { connector, requests } = setup([
       () => Response.json(ME),
       () => Response.json({ results: ['MLA2354398509'], paging: { total: 1 } }),
@@ -483,6 +577,7 @@ describe('MercadoLibrePortalConnector.create', () => {
             },
           },
         ]),
+      () => Response.json({ message: 'item already relisted' }, { status: 400 }),
       () => Response.json(BRANDS),
       () => Response.json(CREATED, { status: 201 }),
       ...STORED,
@@ -494,6 +589,7 @@ describe('MercadoLibrePortalConnector.create', () => {
       'GET /users/534776711/items/search',
       'GET /users/534776711/items/search',
       'GET /items/bulk',
+      'POST /items/MLA2354398509/relist',
       'GET /users/534776711/brands',
       'POST /items',
       ...CHECKED,
@@ -794,6 +890,7 @@ describe('MercadoLibrePortalConnector.update', () => {
       await connector.update('mercadolibre', 'MLA3879350706', {
         content: { ...CONTENT, listingType: 'featured' },
         contentChanged: true,
+        picturesChanged: true,
         state: 'paused',
       }),
     );
@@ -807,7 +904,35 @@ describe('MercadoLibrePortalConnector.update', () => {
       'PUT /items/MLA3879350706',
     ]);
     expect(requests[3]?.body).toEqual({ id: 'gold_premium' });
-    expect(requests[4]?.body).toEqual({ status: 'paused' });
+    expect(requests[4]?.body).toMatchObject({
+      status: 'paused',
+      seller_contact: { country_code2: '54', phone2: '91166000000' },
+    });
+  });
+
+  it('reuses the pictures ML has by ID when only the content changed, and sends new ones if not', async () => {
+    const withPictures = { ...ACTIVE_ITEM, pictures: [{ id: '123-A' }, { id: '456-B' }] };
+    const edit = async (picturesChanged: boolean) => {
+      const { connector, requests } = setup([
+        () => Response.json(withPictures),
+        () => Response.json(withPictures),
+        () => Response.json({ plain_text: 'Luminoso' }),
+      ]);
+      unwrap(
+        await connector.update('mercadolibre', 'MLA3879350706', {
+          content: CONTENT,
+          contentChanged: true,
+          picturesChanged,
+          state: 'active',
+        }),
+      );
+      return (requests[1]?.body as { pictures: unknown }).pictures;
+    };
+
+    expect(await edit(false)).toEqual([{ id: '123-A' }, { id: '456-B' }]);
+    expect(await edit(true)).toEqual(
+      listingSource().photos.map((photo) => ({ source: photo.url })),
+    );
   });
 
   it.each(['gold', 'gold_special', 'gold_premium'])(
@@ -822,6 +947,7 @@ describe('MercadoLibrePortalConnector.update', () => {
         await connector.update('mercadolibre', 'MLA3879350706', {
           content: { ...CONTENT, listingType: 'featured' },
           contentChanged: true,
+          picturesChanged: true,
           state: 'active',
         }),
       );
@@ -841,6 +967,7 @@ describe('MercadoLibrePortalConnector.update', () => {
       await connector.update('mercadolibre', 'MLA3879350706', {
         content: CONTENT,
         contentChanged: true,
+        picturesChanged: true,
         state: 'active',
       }),
     );
@@ -863,6 +990,7 @@ describe('MercadoLibrePortalConnector.update', () => {
       await connector.update('mercadolibre', 'MLA3879350706', {
         content: CONTENT,
         contentChanged: true,
+        picturesChanged: true,
         state: 'active',
       }),
     );
@@ -873,22 +1001,87 @@ describe('MercadoLibrePortalConnector.update', () => {
     });
   });
 
+  const MODERATION = [
+    {
+      name: 'PAUSED_PREVENTION_PRICE',
+      wordings: [
+        { type: 'REASON', value: 'El precio cambió de forma inusual.' },
+        { type: 'REMEDY', value: 'Revisá el precio y reactivá la publicación.' },
+      ],
+    },
+  ];
+  const activate = { content: CONTENT, contentChanged: false, picturesChanged: true } as const;
+
   it.each([
-    [{ status: 'under_review' }, 'está revisando'],
-    [{ status: 'inactive' }, 'inactivó'],
-    [{ status: 'paused', tags: ['moderation_penalty'] }, 'por moderación'],
-  ])('does not try to activate an item MercadoLibre holds (%o)', async (remote, reason) => {
-    const { connector, requests } = setup([() => Response.json({ ...ACTIVE_ITEM, ...remote })]);
-    const update = unwrap(
-      await connector.update('mercadolibre', 'MLA3879350706', {
-        content: CONTENT,
-        contentChanged: false,
-        state: 'active',
-      }),
-    );
-    expect(update).toMatchObject({ state: 'paused' });
-    expect(update.reason).toContain(reason);
-    expect(requests).toHaveLength(1);
+    [{ status: 'under_review' }, 'MercadoLibre está revisando el aviso'],
+    [{ status: 'inactive' }, 'MercadoLibre inactivó el aviso'],
+  ])(
+    'does not try to activate an item MercadoLibre holds, and says why and what to do (%o)',
+    async (remote, what) => {
+      const { connector, requests } = setup([
+        () => Response.json({ ...ACTIVE_ITEM, ...remote }),
+        () => Response.json(MODERATION),
+      ]);
+      const update = unwrap(
+        await connector.update('mercadolibre', 'MLA3879350706', { ...activate, state: 'active' }),
+      );
+      expect(update).toEqual({
+        state: 'paused',
+        permalink: undefined,
+        reason: `${what}: El precio cambió de forma inusual. Qué hacer: Revisá el precio y reactivá la publicación.`,
+      });
+      expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+        'GET /items/MLA3879350706',
+        'GET /moderations/last_moderation/MLA3879350706-ITM',
+      ]);
+    },
+  );
+
+  it('reactivates a listing ML paused as a prevention (D-38)', async () => {
+    const paused = { ...ACTIVE_ITEM, status: 'paused', tags: ['moderation_penalty'] };
+    const { connector, requests } = setup([
+      () => Response.json(paused),
+      () => Response.json({ ...ACTIVE_ITEM }),
+    ]);
+    expect(
+      unwrap(
+        await connector.update('mercadolibre', 'MLA3879350706', { ...activate, state: 'active' }),
+      ),
+    ).toEqual({ state: 'active', permalink: undefined });
+    expect(requests[1]?.body).toMatchObject({ status: 'active' });
+  });
+
+  it('keeps it paused with the reason and what to do when ML does not reactivate it yet', async () => {
+    const paused = { ...ACTIVE_ITEM, status: 'paused', tags: ['moderation_penalty'] };
+    const { connector } = setup([
+      () => Response.json(paused),
+      () => Response.json({ message: 'item cannot be activated' }, { status: 400 }),
+      () => Response.json(MODERATION),
+    ]);
+    expect(
+      unwrap(
+        await connector.update('mercadolibre', 'MLA3879350706', { ...activate, state: 'active' }),
+      ),
+    ).toEqual({
+      state: 'paused',
+      permalink: undefined,
+      reason:
+        'MercadoLibre pausó el aviso: El precio cambió de forma inusual. Qué hacer: Revisá el precio y reactivá la publicación.',
+    });
+  });
+
+  it('waits while ML downloads the pictures, with either name of the sub status', async () => {
+    for (const subStatus of ['picture_download_pending', 'picture_downloading_pending']) {
+      const { connector, requests } = setup([
+        () => Response.json({ ...ACTIVE_ITEM, status: 'under_review', sub_status: [subStatus] }),
+      ]);
+      expect(
+        unwrap(
+          await connector.update('mercadolibre', 'MLA3879350706', { ...activate, state: 'active' }),
+        ),
+      ).toMatchObject({ state: 'processing' });
+      expect(requests).toHaveLength(1);
+    }
   });
 
   it('reports an unpaid item as awaiting payment instead of paused', async () => {
@@ -899,6 +1092,7 @@ describe('MercadoLibrePortalConnector.update', () => {
       await connector.update('mercadolibre', 'MLA3879350706', {
         content: CONTENT,
         contentChanged: false,
+        picturesChanged: true,
         state: 'active',
       }),
     );
@@ -919,11 +1113,15 @@ describe('MercadoLibrePortalConnector.update', () => {
       await connector.update('mercadolibre', 'MLA3879350706', {
         content: CONTENT,
         contentChanged: false,
+        picturesChanged: true,
         state: 'active',
       }),
     );
     expect(requests.map((r) => r.method)).toEqual(['GET', 'PUT']);
-    expect(requests[1]?.body).toEqual({ status: 'active' });
+    expect(requests[1]?.body).toMatchObject({
+      status: 'active',
+      seller_contact: { country_code2: '54', phone2: '91166000000' },
+    });
   });
 
   it('reports a listing MercadoLibre already closed, logging why and when it closed', async () => {
@@ -943,6 +1141,7 @@ describe('MercadoLibrePortalConnector.update', () => {
         await connector.update('mercadolibre', 'MLA3879350706', {
           content: CONTENT,
           contentChanged: true,
+          picturesChanged: true,
           state: 'active',
         }),
       ),
@@ -973,6 +1172,7 @@ describe('MercadoLibrePortalConnector.update', () => {
       await connector.update('mercadolibre', 'MLA3879350706', {
         content: CONTENT,
         contentChanged: false,
+        picturesChanged: true,
         state: 'active',
       }),
     );
@@ -996,6 +1196,7 @@ describe('MercadoLibrePortalConnector.update', () => {
       await connector.update('mercadolibre', 'MLA3879350706', {
         content: CONTENT,
         contentChanged: true,
+        picturesChanged: true,
         state: 'active',
       }),
     );
@@ -1148,6 +1349,7 @@ describe('MercadoLibrePortalConnector with developments', () => {
       await connector.update('mercadolibre_developments', 'MLA843263657', {
         content: DEVELOPMENT,
         contentChanged: true,
+        picturesChanged: true,
         state: 'active',
       }),
     );
@@ -1173,12 +1375,16 @@ describe('MercadoLibrePortalConnector with developments', () => {
       await connector.update('mercadolibre_developments', 'MLA843263657', {
         content: { ...DEVELOPMENT, source: { ...DEVELOPMENT.source, units: [] } },
         contentChanged: true,
+        picturesChanged: true,
         state: 'paused',
       }),
     );
 
     expect(requests.map((r) => r.method)).toEqual(['GET', 'PUT']);
-    expect(requests[1]?.body).toEqual({ status: 'paused' });
+    expect(requests[1]?.body).toMatchObject({
+      status: 'paused',
+      seller_contact: { country_code2: '54', phone2: '91166000000' },
+    });
   });
 });
 
@@ -1234,7 +1440,12 @@ describe('MercadoLibrePortalConnector edit conflicts (D-37)', () => {
       { message: 'item optimistic locking error', error: 'conflict', status: 409, cause: [] },
       { status: 409 },
     );
-  const resume = { content: CONTENT, contentChanged: false, state: 'active' } as const;
+  const resume = {
+    content: CONTENT,
+    contentChanged: false,
+    picturesChanged: false,
+    state: 'active',
+  } as const;
 
   it('reads the item again and retries an edit MercadoLibre rejects for optimistic locking', async () => {
     const { connector, requests, waits } = setup([

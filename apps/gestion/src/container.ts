@@ -571,6 +571,7 @@ import {
   MercadoLibreListingDiagnostics,
   MercadoLibreLeads,
   MercadoLibreListingCatalog,
+  MercadoLibreCategories,
   MercadoLibreLocations,
   MercadoLibrePortalConnector,
   MercadoLibreTokens,
@@ -853,6 +854,7 @@ function createPortalServices(
   const mercadoLibreConnector = new MercadoLibrePortalConnector({
     tokens,
     locations: new MercadoLibreLocations({ logger, now: () => clock.now().getTime() }),
+    categories: new MercadoLibreCategories({ logger, now: () => clock.now().getTime() }),
     logger,
   });
   const connector = new PortalConnectorsByProvider({

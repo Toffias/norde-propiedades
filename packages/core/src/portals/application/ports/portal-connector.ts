@@ -131,7 +131,8 @@ export interface PortalConnector {
    * Lleva el aviso al estado pedido. `contentChanged` dice si hay que mandar el contenido; el
    * contenido va siempre, porque hay portales que lo piden para volver a ponerlo online (Zonaprop
    * no pausa: lo saca y lo vuelve a publicar). Si el portal ya lo había cerrado (vencido, dado de
-   * baja allá), devuelve `closed`.
+   * baja allá), devuelve `closed`. `picturesChanged` dice si las fotos cambiaron desde el último
+   * envío: si no, el portal que puede reusa las que ya tiene (MercadoLibre, por su ID).
    */
   update(
     portal: PortalId,
@@ -139,6 +140,7 @@ export interface PortalConnector {
     change: {
       readonly content: PortalListingContent;
       readonly contentChanged: boolean;
+      readonly picturesChanged: boolean;
       readonly state: 'active' | 'paused';
     },
   ): Promise<Result<PortalListingUpdate, PortalSyncError>>;

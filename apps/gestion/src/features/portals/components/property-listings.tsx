@@ -1025,20 +1025,23 @@ function count(value: number, one: string, many: string): string {
 function ListingStatsLine({ stats }: { readonly stats: ListingStatsResult }) {
   if (!stats.ok) return <p className="text-xs text-muted-foreground">{stats.message}</p>;
   const { days, totalVisits, visits, questions, phoneViews, whatsapp } = stats.stats;
+  // Una métrica que el portal no dio no se muestra; si faltan todas las del período, se avisa.
   const items = [
-    count(visits, 'visita', 'visitas'),
-    count(questions, 'pregunta', 'preguntas'),
-    count(phoneViews, 'vio el teléfono', 'vieron el teléfono'),
-    count(whatsapp, 'fue al WhatsApp', 'fueron al WhatsApp'),
-  ];
+    visits === null ? undefined : count(visits, 'visita', 'visitas'),
+    questions === null ? undefined : count(questions, 'pregunta', 'preguntas'),
+    phoneViews === null ? undefined : count(phoneViews, 'vio el teléfono', 'vieron el teléfono'),
+    whatsapp === null ? undefined : count(whatsapp, 'fue al WhatsApp', 'fueron al WhatsApp'),
+  ].filter((item) => item !== undefined);
   return (
     <div className="flex flex-col gap-1 rounded-md bg-muted/50 px-3 py-2 text-sm">
       <p>
         <span className="text-muted-foreground">Últimos {days} días: </span>
-        {items.join(' · ')}
+        {items.length > 0 ? items.join(' · ') : 'el portal no informó los datos del período'}
       </p>
       <p className="text-xs text-muted-foreground">
-        {count(totalVisits, 'visita', 'visitas')} desde que se publicó.
+        {totalVisits === null
+          ? 'El portal no informó las visitas desde que se publicó.'
+          : `${count(totalVisits, 'visita', 'visitas')} desde que se publicó.`}
       </p>
     </div>
   );

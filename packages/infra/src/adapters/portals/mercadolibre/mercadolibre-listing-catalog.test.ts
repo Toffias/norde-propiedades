@@ -33,6 +33,8 @@ function item(id: string, extra: object = {}) {
   };
 }
 
+const NO_PAUSED = () => Response.json({ results: [], paging: { total: 0 } });
+
 function setup(responses: (() => Response)[], options: { tokenMissing?: boolean } = {}) {
   const requests: { path: string; query: URLSearchParams }[] = [];
   const logger: InfraLogger = {
@@ -64,6 +66,7 @@ describe('MercadoLibreListingCatalog.online', () => {
   it('takes the property code Tokko loads in PROPERTY_CODE before the seller field', async () => {
     const { catalog } = setup([
       () => Response.json({ results: ['MLA1'], paging: { total: 1 } }),
+      NO_PAUSED,
       () =>
         Response.json([
           item('MLA1', {
@@ -81,6 +84,7 @@ describe('MercadoLibreListingCatalog.online', () => {
   it('lists a page of the active items with their operation, type and reference', async () => {
     const { catalog, requests } = setup([
       () => Response.json({ results: ['MLA1', 'MLA2'], paging: { total: 179 } }),
+      NO_PAUSED,
       () =>
         Response.json([
           item('MLA1'),
@@ -110,6 +114,7 @@ describe('MercadoLibreListingCatalog.online', () => {
         location: 'Mataderos, Capital Federal',
         permalink: 'https://inmueble.mercadolibre.com.ar/MLA-1-venta-ph-_JM',
         isDevelopment: false,
+        paused: false,
       },
       expect.objectContaining({
         remoteId: 'MLA2',
@@ -121,13 +126,15 @@ describe('MercadoLibreListingCatalog.online', () => {
     expect(requests[0]?.path).toBe('/users/3773207548/items/search');
     expect(requests[0]?.query.get('status')).toBe('active');
     expect(requests[0]?.query.get('offset')).toBe('20');
-    expect(requests[1]?.path).toBe('/items/bulk');
-    expect(requests[1]?.query.get('ids')).toBe('MLA1,MLA2');
+    expect(requests[1]?.query.get('status')).toBe('paused');
+    expect(requests[2]?.path).toBe('/items/bulk');
+    expect(requests[2]?.query.get('ids')).toBe('MLA1,MLA2');
   });
 
   it('takes the operation from the category when the item has no OPERATION attribute', async () => {
     const { catalog } = setup([
       () => Response.json({ results: ['MLA3', 'MLA4'], paging: { total: 2 } }),
+      NO_PAUSED,
       () =>
         Response.json([
           item('MLA4', { attributes: [], category_id: 'MLA9999' }),
@@ -136,6 +143,68 @@ describe('MercadoLibreListingCatalog.online', () => {
     ]);
     const page = unwrap(await catalog.online({ ...ACCOUNT, offset: 0, limit: 2 }));
     expect(page.items.map((r) => r.operation)).toEqual(['rent', undefined]);
+  });
+
+  it('lists the paused items after the active ones, across the page boundary', async () => {
+    const { catalog, requests } = setup([
+      () => Response.json({ results: ['MLA5'], paging: { total: 21 } }),
+      () => Response.json({ results: ['MLA6', 'MLA7'], paging: { total: 7 } }),
+      () => Response.json([item('MLA5'), item('MLA6', { status: 'paused' }), item('MLA7')]),
+    ]);
+
+    const page = unwrap(await catalog.online({ ...ACCOUNT, offset: 20, limit: 3 }));
+
+    expect(page.total).toBe(28);
+    expect(page.items.map((i) => [i.remoteId, i.paused])).toEqual([
+      ['MLA5', false],
+      ['MLA6', true],
+      ['MLA7', false],
+    ]);
+    expect(requests[1]?.query.get('offset')).toBe('0');
+    expect(requests[1]?.query.get('limit')).toBe('2');
+  });
+
+  it('only counts the paused items when the active ones fill the page', async () => {
+    const { catalog, requests } = setup([
+      () => Response.json({ results: ['MLA1'], paging: { total: 30 } }),
+      () => Response.json({ results: ['MLA9'], paging: { total: 4 } }),
+      () => Response.json([item('MLA1')]),
+    ]);
+
+    const page = unwrap(await catalog.online({ ...ACCOUNT, offset: 0, limit: 1 }));
+
+    expect(page.total).toBe(34);
+    expect(page.items.map((i) => i.remoteId)).toEqual(['MLA1']);
+    expect(requests[2]?.query.get('ids')).toBe('MLA1');
+  });
+
+  it('scans with scroll_id past the 1000 items MercadoLibre pages with offset', async () => {
+    const ids = (from: number, count: number) =>
+      Array.from({ length: count }, (_, i) => `MLA${String(from + i)}`);
+    const scan = Array.from(
+      { length: 11 },
+      (_, page) => () =>
+        Response.json({
+          results: ids(page * 100, 100),
+          paging: { total: 1200 },
+          scroll_id: `scroll-${String(page)}`,
+        }),
+    );
+    const { catalog, requests } = setup([
+      ...scan,
+      () => Response.json({ results: [], paging: { total: 0 } }),
+      () => Response.json([item('MLA1050'), item('MLA1051')]),
+    ]);
+
+    const page = unwrap(await catalog.online({ ...ACCOUNT, offset: 1050, limit: 2 }));
+
+    expect(page.total).toBe(1200);
+    expect(page.items.map((i) => i.remoteId)).toEqual(['MLA1050', 'MLA1051']);
+    expect(requests[0]?.query.get('search_type')).toBe('scan');
+    expect(requests[0]?.query.has('offset')).toBe(false);
+    expect(requests[1]?.query.get('scroll_id')).toBe('scroll-0');
+    expect(requests[10]?.query.get('scroll_id')).toBe('scroll-9');
+    expect(requests[11]?.query.get('status')).toBe('paused');
   });
 
   it('finds one item only if it is of the account and still active or paused', async () => {

@@ -470,6 +470,8 @@ export class FakePortalConnector implements PortalConnector {
     content?: PortalListingContent;
     state?: string;
     kind?: ListingOwnerKind;
+    /** Una edición con contenido pero con las mismas fotos: el portal reusa las que tiene. */
+    keepsPictures?: true;
   }[] = [];
   failWith: PortalSyncError | undefined;
   problemsFound: string[] = [];
@@ -508,6 +510,7 @@ export class FakePortalConnector implements PortalConnector {
     change: {
       readonly content: PortalListingContent;
       readonly contentChanged: boolean;
+      readonly picturesChanged: boolean;
       readonly state: 'active' | 'paused';
     },
   ): Promise<Result<PortalListingUpdate, PortalSyncError>> {
@@ -516,6 +519,7 @@ export class FakePortalConnector implements PortalConnector {
       method: 'update',
       externalId,
       ...(change.contentChanged ? { content: change.content } : {}),
+      ...(change.contentChanged && !change.picturesChanged ? { keepsPictures: true as const } : {}),
       state: change.state,
     });
     if (this.failWith) return Promise.resolve(err(this.failWith));
@@ -552,6 +556,7 @@ export function remoteListing(overrides: Partial<RemoteListing> = {}): RemoteLis
     location: 'Mataderos, Capital Federal, Argentina',
     permalink: 'https://portal.test/propiedades/clasificado/-50044229.html',
     isDevelopment: false,
+    paused: false,
     ...overrides,
   };
 }

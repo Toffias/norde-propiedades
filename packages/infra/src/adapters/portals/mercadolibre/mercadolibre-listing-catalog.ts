@@ -36,7 +36,20 @@ const NO_DEVELOPMENTS =
 const SearchSchema = z.object({
   results: z.array(z.string()),
   paging: z.object({ total: z.number().int().nonnegative() }).loose(),
+  scroll_id: z.string().nullish(),
 });
+
+/** Avisos por pedido a `/items/search` (el máximo de MercadoLibre). */
+const SEARCH_PAGE = 100;
+/**
+ * Hasta dónde llega la búsqueda con `offset`: más allá, MercadoLibre pide `search_type=scan` y
+ * recorrer con `scroll_id` (guía "Ítems y búsquedas").
+ */
+const SEARCH_OFFSET_LIMIT = 1000;
+
+/** Se listan primero los activos y después los pausados (Tokko pausa los de las reservadas). */
+const LISTED_STATUSES = ['active', 'paused'] as const;
+type ListedStatus = (typeof LISTED_STATUSES)[number];
 
 const ItemSchema = z
   .object({
@@ -103,12 +116,14 @@ function toRemote(item: Item): RemoteListing {
     permalink: item.permalink ?? undefined,
     // Tokko publica las unidades sueltas: cada aviso es de una propiedad.
     isDevelopment: false,
+    paused: item.status === 'paused',
   };
 }
 
 /**
  * Los avisos que la cuenta de MercadoLibre tiene online, para vincular los que publicó Tokko sin
- * republicarlos (ADR 0033). Lista los activos de la cuenta (`/users/{id}/items/search`) y lee cada
+ * republicarlos (ADR 0033). Lista los activos y después los pausados de la cuenta
+ * (`/users/{id}/items/search`, con `scan` pasados los 1000) y lee cada
  * página con el multiget de items. Vincular no cambia nada en MercadoLibre: el aviso ya tiene su ID,
  * que pasa a ser el de la publicación.
  */
@@ -137,22 +152,76 @@ export class MercadoLibreListingCatalog implements PortalListingCatalog {
       return ok({ items: own.map(toRemote), total: own.length });
     }
 
-    const path = `/users/${encodeURIComponent(externalAccountId)}/items/search`;
-    const query = new URLSearchParams({
-      status: 'active',
-      offset: String(input.offset),
-      limit: String(input.limit),
-    });
-    const read = await this.#api.get(portal, `${path}?${query.toString()}`);
-    if (read.isErr()) return err(catalogError(read.error));
-    const search = SearchSchema.safeParse(read.value);
-    if (!search.success) {
-      this.#api.unexpected(portal, path);
-      return err({ type: 'PortalUnavailable' });
+    // La página corre sobre los activos y sigue en los pausados: los pausados empiezan donde
+    // terminan los activos.
+    const ids: string[] = [];
+    let total = 0;
+    let offset = input.offset;
+    for (const status of LISTED_STATUSES) {
+      const missing = input.limit - ids.length;
+      const found = await this.#search(portal, externalAccountId, status, offset, missing);
+      if (found.isErr()) return err(found.error);
+      ids.push(...found.value.ids);
+      total += found.value.total;
+      offset = Math.max(0, offset - found.value.total);
     }
-    const items = await this.#items(portal, search.data.results);
+    const items = await this.#items(portal, ids);
     if (items.isErr()) return err(items.error);
-    return ok({ items: items.value.map(toRemote), total: search.data.paging.total });
+    return ok({ items: items.value.map(toRemote), total });
+  }
+
+  /**
+   * Los IDs de los avisos de la cuenta en un estado, de `offset` a `offset + limit`, y cuántos hay.
+   * Con `limit` 0 solo cuenta. Pasados los 1000, MercadoLibre no acepta `offset`: se recorre con
+   * `search_type=scan` hasta llegar (pocas cuentas tienen tantos avisos).
+   */
+  async #search(
+    portal: PortalId,
+    account: string,
+    status: ListedStatus,
+    offset: number,
+    limit: number,
+  ): Promise<Result<{ readonly ids: string[]; readonly total: number }, CatalogError>> {
+    const path = `/users/${encodeURIComponent(account)}/items/search`;
+    const read = async (query: Record<string, string>) => {
+      const params = new URLSearchParams({ status, ...query });
+      const response = await this.#api.get(portal, `${path}?${params.toString()}`);
+      if (response.isErr()) return err(catalogError(response.error));
+      const parsed = SearchSchema.safeParse(response.value);
+      if (!parsed.success) {
+        this.#api.unexpected(portal, path);
+        return err({ type: 'PortalUnavailable' as const });
+      }
+      return ok(parsed.data);
+    };
+
+    if (offset + limit <= SEARCH_OFFSET_LIMIT) {
+      // Con `limit` 0 ML igual informa el total: se pide uno.
+      const page = await read({ offset: String(offset), limit: String(Math.max(limit, 1)) });
+      if (page.isErr()) return err(page.error);
+      return ok({ ids: limit === 0 ? [] : page.value.results, total: page.value.paging.total });
+    }
+
+    const ids: string[] = [];
+    let seen = 0;
+    let total: number;
+    let scrollId: string | undefined;
+    do {
+      const page = await read({
+        search_type: 'scan',
+        limit: String(SEARCH_PAGE),
+        ...(scrollId === undefined ? {} : { scroll_id: scrollId }),
+      });
+      if (page.isErr()) return err(page.error);
+      total = page.value.paging.total;
+      for (const id of page.value.results) {
+        if (seen >= offset && ids.length < limit) ids.push(id);
+        seen += 1;
+      }
+      scrollId = page.value.scroll_id ?? undefined;
+      if (page.value.results.length === 0) break;
+    } while (scrollId !== undefined && ids.length < limit && seen < total);
+    return ok({ ids, total });
   }
 
   /**

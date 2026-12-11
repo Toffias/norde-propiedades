@@ -89,6 +89,21 @@ describe('listingProblems', () => {
     ]);
   });
 
+  it('rejects a branch WhatsApp that is invalid or a landline', () => {
+    const problems = (whatsapp: string) =>
+      listingProblems({
+        ...SALE,
+        source: listingSource({ contact: { ...listingSource().contact, whatsapp } }),
+      });
+    expect(problems('+54911660000')).toEqual([
+      'El WhatsApp de la sucursal Casa central no es un número válido de Argentina. Revisalo en Mi empresa → Sucursales.',
+    ]);
+    expect(problems('+541148000000')).toEqual([
+      'El WhatsApp de la sucursal Casa central es un número fijo o le falta el 9 de celular (+54 9 …): MercadoLibre lo toma como celular de WhatsApp. Corregilo en Mi empresa → Sucursales.',
+    ]);
+    expect(problems('+5493515551234')).toEqual([]);
+  });
+
   it('tells a property without a branch to pick its producer again', () => {
     const source = listingSource({
       contact: {
@@ -150,9 +165,9 @@ describe('listingAttributes', () => {
       { id: 'PROPERTY_AGE', value_name: '10 años' },
       { id: 'MAINTENANCE_FEE', value_name: '80000 ARS' },
       { id: 'FACING', value_id: '242327' },
-      { id: 'FURNISHED', value_name: 'No' },
-      { id: 'PROFESSIONAL_USE_ALLOWED', value_name: 'No' },
-      { id: 'SUITABLE_FOR_MORTGAGE_LOAN', value_name: 'Sí' },
+      { id: 'FURNISHED', value_id: '242084', value_name: 'No' },
+      { id: 'PROFESSIONAL_USE_ALLOWED', value_id: '242084', value_name: 'No' },
+      { id: 'SUITABLE_FOR_MORTGAGE_LOAN', value_id: '242085', value_name: 'Sí' },
       { id: 'PROPERTY_CODE', value_name: 'DEP0001' },
     ]);
     expect(attributes.slice(13)).toEqual(featureAttributes('MLA401686', SALE.source));
@@ -162,9 +177,9 @@ describe('listingAttributes', () => {
     const source = listingSource({ featureKeys: ['service-gas-natural', 'service-cable'] });
     const sale = listingAttributes({ ...SALE, source });
     const rent = listingAttributes({ ...SALE, source, operation: 'rent' });
-    expect(sale).toContainEqual({ id: 'HAS_NATURAL_GAS', value_name: 'Sí' });
+    expect(sale).toContainEqual({ id: 'HAS_NATURAL_GAS', value_id: '242085', value_name: 'Sí' });
     expect(sale.map((a) => a.id)).not.toContain('HAS_CABLE_TV');
-    expect(rent).toContainEqual({ id: 'HAS_CABLE_TV', value_name: 'Sí' });
+    expect(rent).toContainEqual({ id: 'HAS_CABLE_TV', value_id: '242085', value_name: 'Sí' });
   });
 
   it('sends the expenses of a home as 0 when it has none, and leaves them out of a lot', () => {
@@ -241,12 +256,23 @@ describe('seller contact', () => {
       areaCode: '11',
       number: '48000000',
     });
-    // Fuera del AMBA el código de área no se deduce: queda dentro del número.
+    // Fuera del AMBA el área sale del plan de numeración (La Plata, Córdoba, Pilar).
     expect(splitPhone('+5492215550000')).toEqual({
       mobile: true,
-      areaCode: '',
-      number: '2215550000',
+      areaCode: '221',
+      number: '5550000',
     });
+    expect(splitPhone('+543515551234')).toEqual({
+      mobile: false,
+      areaCode: '351',
+      number: '5551234',
+    });
+    expect(splitPhone('+5492320123456')).toEqual({
+      mobile: true,
+      areaCode: '2320',
+      number: '123456',
+    });
+    expect(splitPhone('+54911660000')).toBeUndefined();
     expect(splitPhone('+14155550100')).toBeUndefined();
   });
 

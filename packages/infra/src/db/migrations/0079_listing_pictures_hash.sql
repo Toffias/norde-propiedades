@@ -1,0 +1,1 @@
+ALTER TABLE "core"."portal_listings" ADD COLUMN "pictures_hash" text;

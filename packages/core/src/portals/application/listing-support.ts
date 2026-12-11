@@ -266,6 +266,24 @@ export function contentFingerprint(content: PortalListingContent): string {
   return fnv1a64(canonicalJson(comparable));
 }
 
+/**
+ * Huella de las fotos del aviso (cuáles, en qué orden y en qué versión), aparte de la del contenido:
+ * una edición sin cambios de fotos reusa las que el portal ya tiene (D-28).
+ */
+export function picturesFingerprint(content: PortalListingContent): string {
+  const { source } = content;
+  return fnv1a64(
+    canonicalJson(
+      content.kind === 'development'
+        ? {
+            photos: comparablePhotos(source.photos),
+            units: content.source.units.map((unit) => comparablePhotos(unit.photos)),
+          }
+        : { photos: comparablePhotos(source.photos) },
+    ),
+  );
+}
+
 function canonicalJson(value: unknown): string {
   if (typeof value === 'bigint') return JSON.stringify(value.toString());
   if (value === undefined) return 'null';

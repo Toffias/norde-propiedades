@@ -103,6 +103,8 @@ export class ZonapropPortalConnector implements PortalConnector {
     change: {
       readonly content: PortalListingContent;
       readonly contentChanged: boolean;
+      // Zonaprop recibe siempre las fotos con el contenido.
+      readonly picturesChanged: boolean;
       readonly state: 'active' | 'paused';
     },
   ): Promise<Result<PortalListingUpdate, PortalSyncError>> {

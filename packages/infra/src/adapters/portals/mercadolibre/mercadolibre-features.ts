@@ -8,6 +8,16 @@ import type { MlAttribute } from './mercadolibre-listing';
 // 2026-12-10: los que no son `hidden` ni `read_only`, más los que manda Tokko en sus avisos (que sí
 // se cierran solos), aunque sean `hidden`. Un atributo que la categoría no tiene no se manda.
 
+/**
+ * El valor de un atributo de sí o no (`value_type: boolean`). La guía de inmuebles pide el texto
+ * "junto con el ID preestablecido": `242085` es "Sí" y `242084` es "No" en todas las categorías.
+ */
+export function yesNoValue(value: boolean): Omit<MlAttribute, 'id'> {
+  return value
+    ? { value_id: '242085', value_name: 'Sí' }
+    : { value_id: '242084', value_name: 'No' };
+}
+
 /** Clave estable del catálogo (`feature.key`) → los atributos de ML que marca como "Sí". */
 const FEATURE_ATTRIBUTES: Readonly<Record<string, readonly string[]>> = {
   // Servicios
@@ -447,7 +457,7 @@ export function featureAttributes(
 
   const attributes: MlAttribute[] = FLAGS.filter((id) => accepted.has(id)).map((id) => ({
     id,
-    value_name: marked.has(id) ? 'Sí' : 'No',
+    ...yesNoValue(marked.has(id)),
   }));
   const add = (id: string, attribute: Omit<MlAttribute, 'id'> | undefined) => {
     if (attribute !== undefined && accepted.has(id)) attributes.push({ id, ...attribute });

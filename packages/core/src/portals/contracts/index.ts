@@ -327,16 +327,16 @@ export interface PropertyListingView {
 
 /**
  * Las visitas y los contactos de un aviso, leídos del portal: los de los últimos `days` días y las
- * visitas desde que se publicó.
+ * visitas desde que se publicó. Una cantidad que el portal no dio es `null`.
  */
 export interface ListingStatsView {
   readonly listingId: string;
   readonly days: number;
-  readonly totalVisits: number;
-  readonly visits: number;
-  readonly questions: number;
-  readonly phoneViews: number;
-  readonly whatsapp: number;
+  readonly totalVisits: number | null;
+  readonly visits: number | null;
+  readonly questions: number | null;
+  readonly phoneViews: number | null;
+  readonly whatsapp: number | null;
 }
 
 /**
@@ -398,6 +398,8 @@ export interface RemoteListingView {
   readonly location: string | undefined;
   readonly permalink: string | undefined;
   readonly isDevelopment: boolean;
+  /** Pausado en el portal: se puede vincular, pero no se muestra hasta reactivarlo. */
+  readonly paused: boolean;
   /** La propiedad con el mismo código de referencia, si hay una. */
   readonly match:
     { readonly propertyId: string; readonly code: string; readonly title: string } | undefined;

@@ -65,6 +65,7 @@ import type {
 import type { PortalPackage, PortalPackageReader } from '../application/ports/portal-packages';
 import {
   Listing,
+  type AwaitingListingStatus,
   type RemoteListingState,
   type ListingId,
   type ListingOperation,
@@ -478,6 +479,8 @@ export class FakePortalConnector implements PortalConnector {
   remotePermalink: string | undefined;
   /** Por qué el portal dejó el aviso pausado (lo está moderando). */
   remoteReason: string | undefined;
+  /** Cómo deja `create` el aviso: sin valor, activo; si no, en proceso o esperando un pago. */
+  createdState: AwaitingListingStatus | undefined;
   #next = 0;
 
   problems() {
@@ -489,7 +492,13 @@ export class FakePortalConnector implements PortalConnector {
     if (this.failWith) return Promise.resolve(err(this.failWith));
     this.#next += 1;
     return Promise.resolve(
-      ok({ externalId: `MLA${this.#next}`, permalink: `https://ml.test/MLA${this.#next}` }),
+      ok({
+        externalId: `MLA${this.#next}`,
+        permalink: `https://ml.test/MLA${this.#next}`,
+        ...(this.createdState === undefined
+          ? {}
+          : { state: this.createdState, reason: `Esperando: ${this.createdState}` }),
+      }),
     );
   }
 

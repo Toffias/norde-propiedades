@@ -258,6 +258,32 @@ describe('SyncListing', () => {
     });
   });
 
+  it('keeps the remote ID of a listing the portal is still processing, without calling it published', async () => {
+    const s = setup();
+    s.connector.createdState = 'processing';
+    const { listingId } = unwrap(await s.request.execute(SALE, AGENT));
+
+    expect(unwrap(await s.sync.execute({ listingId }, PORTAL_SYNC))).toBe('synced');
+    expect(s.uow.listings.rows.get(listingId)).toMatchObject({
+      status: 'processing',
+      externalId: 'MLA1',
+      lastError: 'Esperando: processing',
+    });
+    expect(s.uow.audit.entries.at(-1)).toMatchObject({
+      action: 'property.portal_processing',
+      changes: {
+        [`listings.${listingId}.status`]: { before: 'pending', after: 'processing' },
+        [`listings.${listingId}.externalId`]: { before: null, after: 'MLA1' },
+      },
+    });
+
+    // El reintento sigue sobre el mismo aviso: no crea otro.
+    s.connector.calls.length = 0;
+    expect(unwrap(await s.sync.execute({ listingId }, PORTAL_SYNC))).toBe('unchanged');
+    expect(s.connector.calls).toEqual([]);
+    expect(s.uow.listings.rows.get(listingId)?.externalId).toBe('MLA1');
+  });
+
   it('does not call the portal when nothing changed, but records the check', async () => {
     const { sync, connector, listingId, uow, clock } = await published();
     const audits = uow.audit.entries.length;

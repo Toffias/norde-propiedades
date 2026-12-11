@@ -171,6 +171,8 @@ export function listingAuditValue(listing: Listing) {
 /** La acción del historial cuando la publicación cambia de estado en el portal. */
 const STATUS_ACTIONS: Readonly<Record<ListingStatus, string | undefined>> = {
   pending: undefined,
+  processing: 'portal_processing',
+  payment_required: 'portal_payment_required',
   published: 'portal_published',
   paused: 'portal_paused',
   unpublished: 'portal_unpublished',
@@ -202,8 +204,9 @@ export async function auditStatusChange(
       after: lastError ?? null,
     };
   }
-  if (status === 'published' && before === 'pending') {
-    changes[`listings.${id}.externalId`] = { before: null, after: externalId ?? null };
+  // El aviso llegó al portal: el historial guarda su ID aunque todavía no se muestre.
+  if (before === 'pending' && externalId !== undefined) {
+    changes[`listings.${id}.externalId`] = { before: null, after: externalId };
     changes[`listings.${id}.permalink`] = { before: null, after: permalink ?? null };
   }
   await tx.audit.record(auditAction(actor, listingAuditTarget(action, listing), changes));

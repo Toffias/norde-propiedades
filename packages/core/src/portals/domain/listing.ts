@@ -5,9 +5,27 @@ import { err, ok, type Result } from '../../shared/domain/result';
 import type { ListingEvent } from './listing.events';
 import { PORTAL_CATALOG, type ListingOwnerKind, type PortalId } from './portal';
 
-/** Lo que muestra el panel de una publicación: en qué quedó en el portal. */
-export const LISTING_STATUSES = ['pending', 'published', 'paused', 'error', 'unpublished'] as const;
+/**
+ * Lo que muestra el panel de una publicación: en qué quedó en el portal. `processing` y
+ * `payment_required` son avisos que ya existen en el portal (tienen ID) pero todavía no se muestran:
+ * el portal procesa las fotos o asigna el cupo, o espera un pago. Solo `published` es un aviso activo.
+ */
+export const LISTING_STATUSES = [
+  'pending',
+  'processing',
+  'payment_required',
+  'published',
+  'paused',
+  'error',
+  'unpublished',
+] as const;
 export type ListingStatus = (typeof LISTING_STATUSES)[number];
+
+/** Creado en el portal pero todavía sin mostrarse: lo está procesando o espera un pago. */
+export type AwaitingListingStatus = 'processing' | 'payment_required';
+
+/** Cómo quedó un aviso recién creado (o encontrado) en el portal. */
+export type CreatedListingState = 'active' | AwaitingListingStatus;
 
 /**
  * Lo que se pidió para el aviso: activo, pausado o cerrado. Cerrar es definitivo en el portal
@@ -59,10 +77,11 @@ export function developmentAvailability(input: {
 
 /**
  * Cómo está el aviso en el portal, leído del portal (la conciliación diaria): activo, pausado
- * (por el portal o por alguien en su sitio) o cerrado (vencido, dado de baja allá).
+ * (por el portal o por alguien en su sitio), cerrado (vencido, dado de baja allá), en proceso
+ * (fotos o cupo) o esperando un pago.
  */
 export interface RemoteListingState {
-  readonly state: 'active' | 'paused' | 'closed';
+  readonly state: 'active' | 'paused' | 'closed' | AwaitingListingStatus;
   /** Por qué lo pausó o lo cerró el portal ("MercadoLibre venció el aviso."), para mostrarlo. */
   readonly reason: string | undefined;
   /** El link del aviso, si el portal lo informa al leerlo (Zonaprop no lo da al publicar). */
@@ -390,20 +409,47 @@ export class Listing extends AggregateRoot<ListingId, ListingEvent> {
       : { kind: 'none' };
   }
 
-  /** El aviso se creó en el portal. */
+  /**
+   * El aviso se creó en el portal (o se encontró uno que ya se había creado). El ID queda siempre:
+   * los reintentos siguen sobre ese aviso. Sin `state`, el portal lo dejó activo. Si todavía lo
+   * procesa o espera un pago, queda así (con el motivo, si lo hay) hasta que la conciliación lo vea
+   * activo.
+   */
   recordCreated(input: {
     readonly externalId: string;
     readonly permalink: string | undefined;
     readonly contentHash: string;
     readonly now: Date;
+    readonly state?: CreatedListingState;
+    readonly reason?: string;
   }): void {
+    const state = input.state ?? 'active';
     this.#state = {
       ...this.#succeeded(input.now),
-      status: 'published',
+      status: state === 'active' ? 'published' : state,
+      lastError: state === 'active' ? undefined : input.reason,
       externalId: input.externalId,
       permalink: input.permalink,
       contentHash: input.contentHash,
       publishedAt: input.now,
+    };
+  }
+
+  /**
+   * Se pidió activarlo pero el portal todavía lo procesa o espera un pago: queda en ese estado, con
+   * el motivo, y la conciliación lo pasa a publicado cuando el portal lo muestre.
+   */
+  recordAwaiting(
+    status: AwaitingListingStatus,
+    contentHash: string | undefined,
+    now: Date,
+    reason?: string,
+  ): void {
+    this.#state = {
+      ...this.#succeeded(now),
+      status,
+      lastError: reason,
+      contentHash: contentHash ?? this.#state.contentHash,
     };
   }
 
@@ -423,7 +469,8 @@ export class Listing extends AggregateRoot<ListingId, ListingEvent> {
    * uno con error sigue mostrando cuándo falló. Devuelve si cambió algo.
    */
   recordUpToDate(now: Date): boolean {
-    if (this.#state.status !== 'published' && this.#state.status !== 'paused') return false;
+    if (this.#state.status === 'pending' || this.#state.status === 'error') return false;
+    if (this.#state.status === 'unpublished') return false;
     this.#state = { ...this.#state, lastSyncedAt: now };
     return true;
   }
@@ -466,6 +513,8 @@ export class Listing extends AggregateRoot<ListingId, ListingEvent> {
    * - Activo allá: si estaba pausada por el portal, vuelve a publicada; si el equipo la había
    *   pausado, se pide sincronizar para pausarlo otra vez. Un error de la última sincronización
    *   queda a la vista: es sobre el contenido, no sobre el estado.
+   * - En proceso o esperando un pago allá: queda así, con el motivo. Cuando el portal lo muestra
+   *   activo, pasa a publicada.
    * Las que nunca llegaron al portal o ya están dadas de baja no se tocan. Si el portal informa el
    * link del aviso y la publicación no lo tenía (o cambió), se guarda.
    */
@@ -491,6 +540,18 @@ export class Listing extends AggregateRoot<ListingId, ListingEvent> {
       };
       return true;
     }
+    if (remote.state === 'processing' || remote.state === 'payment_required') {
+      if (status === remote.state && this.#state.lastError === remote.reason) return false;
+      // Un error de la última sincronización queda a la vista: es sobre el contenido.
+      if (status === 'error' || status === 'paused') return false;
+      this.#state = {
+        ...this.#state,
+        status: remote.state,
+        lastError: remote.reason,
+        lastSyncedAt: now,
+      };
+      return true;
+    }
     if (remote.state === 'paused') {
       // Ya en pausa por Norde (el equipo, la propiedad reservada o sin precio): queda su motivo.
       if (status === 'paused') return false;
@@ -507,6 +568,16 @@ export class Listing extends AggregateRoot<ListingId, ListingEvent> {
         lastSyncedAt: now,
       };
       this.requestSync(now);
+      return true;
+    }
+    if (status === 'processing' || status === 'payment_required') {
+      // El portal terminó de procesarlo (o se pagó): recién ahora es un aviso activo.
+      this.#state = {
+        ...this.#state,
+        status: 'published',
+        lastError: undefined,
+        lastSyncedAt: now,
+      };
       return true;
     }
     if (status !== 'paused') return false;

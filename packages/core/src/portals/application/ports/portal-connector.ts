@@ -1,5 +1,10 @@
 import type { Result } from '../../../shared';
-import type { ListingOperation, ListingType } from '../../domain/listing';
+import type {
+  AwaitingListingStatus,
+  CreatedListingState,
+  ListingOperation,
+  ListingType,
+} from '../../domain/listing';
 import type { PortalAccountChangedError } from '../../domain/portal-account';
 import type { ListingOwnerKind, PortalId } from '../../domain/portal';
 import type { DevelopmentListingSource } from './development-listing-source';
@@ -80,8 +85,22 @@ export interface MercadoLibrePropertyValidator {
   ): Promise<Result<MercadoLibrePropertyValidation, PortalSyncError | PortalAccountChangedError>>;
 }
 
-/** Estado del aviso en el portal después de un cambio. */
-export type PortalListingState = 'active' | 'paused' | 'closed';
+/**
+ * Estado del aviso en el portal después de un cambio. `processing` y `payment_required`: se pidió
+ * activarlo, pero el portal todavía lo procesa o espera un pago.
+ */
+export type PortalListingState = 'active' | 'paused' | 'closed' | AwaitingListingStatus;
+
+/**
+ * El aviso creado (o encontrado, si ya se había creado antes). Sin `state`, quedó activo; si no,
+ * el portal todavía lo procesa o espera un pago, con el motivo para mostrar.
+ */
+export interface PortalCreatedListing {
+  readonly externalId: string;
+  readonly permalink: string | undefined;
+  readonly state?: CreatedListingState;
+  readonly reason?: string;
+}
 
 /** Cómo quedó el aviso, y su link si el portal lo informa (Zonaprop lo da al mandar el aviso). */
 export interface PortalListingUpdate {
@@ -107,9 +126,7 @@ export interface PortalConnector {
   create(
     portal: PortalId,
     content: PortalListingContent,
-  ): Promise<
-    Result<{ readonly externalId: string; readonly permalink: string | undefined }, PortalSyncError>
-  >;
+  ): Promise<Result<PortalCreatedListing, PortalSyncError>>;
   /**
    * Lleva el aviso al estado pedido. `contentChanged` dice si hay que mandar el contenido; el
    * contenido va siempre, porque hay portales que lo piden para volver a ponerlo online (Zonaprop

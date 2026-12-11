@@ -26,8 +26,11 @@ const ListingRowSchema = z.object({
   intent: z.enum(LISTING_INTENTS),
 });
 
-/** Las publicaciones con un aviso vivo en el portal (`portal_listings_portal_status_idx`). */
-const LIVE_STATUSES = ['published', 'paused', 'error'] as const;
+/**
+ * Las publicaciones con un aviso vivo en el portal (`portal_listings_portal_status_idx`), incluidas
+ * las que el portal todavía procesa o que esperan un pago: la conciliación las pasa a publicadas.
+ */
+const LIVE_STATUSES = ['processing', 'payment_required', 'published', 'paused', 'error'] as const;
 
 /** Tope de publicaciones de una propiedad: una por portal y operación (o una por portal). */
 const MAX_LISTINGS_PER_PROPERTY = PORTALS.length * LISTING_OPERATIONS.length;

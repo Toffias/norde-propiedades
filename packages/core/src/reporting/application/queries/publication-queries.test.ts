@@ -143,7 +143,7 @@ describe('ListPortalPublications', () => {
     expect(publications.requests[0]).toMatchObject({
       portal: 'mercadolibre',
       kind: 'property',
-      criteria: { kind: 'listed', statuses: ['paused'], portalPaused: true },
+      criteria: { kind: 'listed', statuses: ['paused', 'payment_required'], portalPaused: true },
       publishable: { property: 'available', development: 'marketing' },
       sort: { field: 'updatedAt', direction: 'desc' },
       offset: 2,

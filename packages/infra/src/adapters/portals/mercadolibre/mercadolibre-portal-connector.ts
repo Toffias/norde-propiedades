@@ -1,10 +1,14 @@
+import { randomUUID } from 'node:crypto';
+
 import type {
+  CreatedListingState,
   DevelopmentListingContent,
   ListingSource,
   ListingSourceContact,
   MercadoLibrePropertyValidator,
   MercadoLibreValidationOutcome,
   PortalConnector,
+  PortalCreatedListing,
   PortalId,
   PortalListingContent,
   PortalListingUpdate,
@@ -17,13 +21,24 @@ import { z } from 'zod';
 import type { InfraLogger } from '../../../shared/logger';
 
 import {
+  BulkItemsSchema,
+  ML_BULK_ITEM_LIMIT,
+  ML_BULK_ITEMS_PATH,
+  bulkItemsPath,
+} from './mercadolibre-bulk-items';
+import {
   developmentCategory,
   developmentItem,
   developmentProblems,
   developmentUnits,
   type ExistingVariation,
 } from './mercadolibre-development';
-import { ItemStateDetailsSchema, itemStateDetails } from './mercadolibre-item-state';
+import {
+  ItemStateDetailsSchema,
+  PROCESSING_PICTURES,
+  awaitingStateOf,
+  itemStateDetails,
+} from './mercadolibre-item-state';
 import {
   ML_LISTING_TYPES,
   categoryOf,
@@ -60,6 +75,47 @@ export interface MercadoLibrePortalConnectorOptions {
   readonly logger: InfraLogger;
   readonly apiBaseUrl?: string;
   readonly fetch?: typeof fetch;
+  /** La hora de la traza de escrituras (D-43); por defecto, la del sistema. */
+  readonly now?: () => Date;
+  /** El identificador de cada intento de escritura; por defecto, un UUID al azar. */
+  readonly attemptId?: () => string;
+  /** La espera entre reintentos de una edición en conflicto (D-37); por defecto, un `setTimeout`. */
+  readonly sleep?: (ms: number) => Promise<void>;
+}
+
+/** Intentos de una edición que MercadoLibre rechaza por `item optimistic locking error` (409). */
+const OPTIMISTIC_LOCK_ATTEMPTS = 3;
+/** La espera antes del reintento `n` es `n` veces esto. */
+const OPTIMISTIC_LOCK_BACKOFF_MS = 500;
+const OPTIMISTIC_LOCK = /optimistic locking/i;
+
+const ITEM_IN_PATH = /^\/items\/([A-Z]{3}\d{1,20})(?:[/?]|$)/;
+
+/**
+ * Lo que identifica una escritura en la traza (D-43): el intento, la ruta sin query, el aviso de
+ * MercadoLibre si la ruta lo nombra y la publicación de Norde si el cuerpo la lleva. Del cuerpo
+ * solo van los nombres de los campos: nunca valores (contactos, URLs firmadas de fotos).
+ */
+function writeTrace(
+  attemptId: string,
+  portal: PortalId,
+  method: 'POST' | 'PUT',
+  path: string,
+  body: object | undefined,
+) {
+  const sent: Readonly<Record<string, unknown>> = { ...body };
+  const route = path.split('?')[0] ?? path;
+  return {
+    trace: 'mercadolibre.write',
+    attemptId,
+    portal,
+    method,
+    path: route,
+    externalId: ITEM_IN_PATH.exec(route)?.[1],
+    listingId: typeof sent.seller_custom_field === 'string' ? sent.seller_custom_field : undefined,
+    fields: Object.keys(sent),
+    ...(typeof sent.status === 'string' ? { state: sent.status } : {}),
+  };
 }
 
 /**
@@ -79,8 +135,6 @@ const CLOSED_IN_PORTAL =
   'El aviso se cerró en MercadoLibre. Para volver a mostrarlo, publicalo de nuevo.';
 const MODERATION_PENALTY =
   'MercadoLibre pausó el aviso por moderación: no se puede activar desde Norde. Revisalo en la cuenta de MercadoLibre.';
-/** Mientras MercadoLibre descarga las fotos, el aviso queda pausado pero no se puede activar a mano. */
-const PROCESSING_PICTURES = 'picture_download_pending';
 
 const CreatedSchema = z.object({
   id: z.string(),
@@ -134,13 +188,10 @@ const BrandsSchema = z
   })
   .loose();
 const SearchSchema = z.object({ results: z.array(z.string()) }).loose();
-/** Lo que acepta el multiget de items (`/items?ids=`) por pedido. */
-const MULTIGET_MAX = 20;
-/** Cada respuesta del multiget: el código y el ítem (o el error) en `body`. */
-const MultigetSchema = z.array(z.object({ code: z.number(), body: z.unknown() }));
 const OwnedItemSchema = z.object({
   id: z.string(),
   status: z.string().nullish(),
+  sub_status: z.array(z.string()).nullish(),
   seller_custom_field: z.string().nullish(),
   permalink: z.string().nullish(),
 });
@@ -205,10 +256,16 @@ type Call = Result<unknown, PortalSyncError>;
 export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibrePropertyValidator {
   readonly #fetch: typeof fetch;
   readonly #baseUrl: string;
+  readonly #now: () => Date;
+  readonly #attemptId: () => string;
+  readonly #sleep: (ms: number) => Promise<void>;
 
   constructor(private readonly options: MercadoLibrePortalConnectorOptions) {
     this.#fetch = options.fetch ?? fetch;
     this.#baseUrl = options.apiBaseUrl ?? 'https://api.mercadolibre.com';
+    this.#now = options.now ?? (() => new Date());
+    this.#attemptId = options.attemptId ?? randomUUID;
+    this.#sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   }
 
   problems(_portal: PortalId, content: PortalListingContent): readonly string[] {
@@ -218,9 +275,7 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
   async create(
     portal: PortalId,
     content: PortalListingContent,
-  ): Promise<
-    Result<{ readonly externalId: string; readonly permalink: string | undefined }, PortalSyncError>
-  > {
+  ): Promise<Result<PortalCreatedListing, PortalSyncError>> {
     if (content.kind === 'development') return this.#createDevelopment(portal, content);
     const draft = await this.#propertyCreateDraft(content);
     if (draft.isErr()) return err(draft.error);
@@ -252,6 +307,7 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
       pictures: listingPictures(content.source),
     });
     return ok({
+      ...awaitingState(parsed.data),
       externalId: parsed.data.id,
       permalink: parsed.data.permalink ?? itemPermalink(parsed.data.id),
     });
@@ -408,6 +464,10 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
       }
     }
 
+    const awaiting = awaitingStateOf(item.data);
+    if (change.state === 'active' && awaiting !== undefined) {
+      return ok({ state: awaiting.state, permalink: undefined, reason: awaiting.reason });
+    }
     const blocked = blockedReason(item.data);
     if (change.state === 'active' && blocked !== undefined) {
       return ok({ state: 'paused', permalink: undefined, reason: blocked });
@@ -531,9 +591,7 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
   async #createDevelopment(
     portal: PortalId,
     content: DevelopmentListingContent,
-  ): Promise<
-    Result<{ readonly externalId: string; readonly permalink: string | undefined }, PortalSyncError>
-  > {
+  ): Promise<Result<PortalCreatedListing, PortalSyncError>> {
     const category = developmentCategory(content.source);
     if (category === undefined) {
       return err({
@@ -583,6 +641,7 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     );
     await this.#checkCreated(portal, parsed.data.id, { description, pictures: item.pictures });
     return ok({
+      ...awaitingState(parsed.data),
       externalId: parsed.data.id,
       permalink: parsed.data.permalink ?? itemPermalink(parsed.data.id),
     });
@@ -630,12 +689,7 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     portal: PortalId,
     userId: string,
     listingId: string,
-  ): Promise<
-    Result<
-      { readonly externalId: string; readonly permalink: string | undefined } | undefined,
-      PortalSyncError
-    >
-  > {
+  ): Promise<Result<PortalCreatedListing | undefined, PortalSyncError>> {
     // La guía de MercadoLibre busca el `seller_custom_field` con `sku` y el atributo `SELLER_SKU`
     // con `seller_sku`: se consultan los dos, y lo que decide es el campo del aviso.
     const results: string[] = [];
@@ -648,33 +702,51 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
       if (!search.success) return this.#unexpected(portal, '/items/search');
       results.push(...search.data.results);
     }
-    const candidates = [...new Set(results)].slice(0, MULTIGET_MAX);
+    const candidates = [...new Set(results)];
     if (candidates.length === 0) return ok(undefined);
 
-    const ids = new URLSearchParams({
-      ids: candidates.join(','),
-      attributes: 'id,status,seller_custom_field,permalink',
-    });
-    const read = await this.#call(portal, 'GET', `/items?${ids.toString()}`);
-    if (read.isErr()) return err(read.error);
-    const items = MultigetSchema.safeParse(read.value);
-    if (!items.success) return this.#unexpected(portal, '/items');
-    // Un aviso cerrado no se reactiva: al republicar (mismo listingId) hay que crear uno nuevo.
-    const own = items.data
-      .map((entry) => OwnedItemSchema.safeParse(entry.body).data)
-      .find((item) => item?.seller_custom_field === listingId && item.status !== 'closed');
-    if (own === undefined) {
-      this.options.logger.warn(
-        { portal, found: candidates.length },
-        'MercadoLibre search returned listings that are not this one: ignoring them',
-      );
-      return ok(undefined);
+    for (let i = 0; i < candidates.length; i += ML_BULK_ITEM_LIMIT) {
+      const batch = candidates.slice(i, i + ML_BULK_ITEM_LIMIT);
+      const path = bulkItemsPath(batch, [
+        'id',
+        'status',
+        'sub_status',
+        'seller_custom_field',
+        'permalink',
+      ]);
+      const read = await this.#call(portal, 'GET', path);
+      if (read.isErr()) return err(read.error);
+      const items = BulkItemsSchema.safeParse(read.value);
+      if (!items.success) return this.#unexpected(portal, ML_BULK_ITEMS_PATH);
+
+      const byId = new Map(items.data.map((entry) => [entry.id, entry]));
+      for (const id of batch) {
+        const entry = byId.get(id);
+        if (entry?.status_code === 404) continue;
+        const item = OwnedItemSchema.safeParse(entry?.body);
+        // Si no se pudo verificar un candidato, no se arriesga un alta duplicada.
+        if (entry?.status_code !== 200 || !item.success || item.data.id !== id) {
+          return this.#unexpected(portal, ML_BULK_ITEMS_PATH);
+        }
+        // Un aviso cerrado no se reactiva: al republicar hay que crear uno nuevo.
+        if (item.data.seller_custom_field !== listingId || item.data.status === 'closed') continue;
+        this.options.logger.warn(
+          { portal, externalId: id },
+          'MercadoLibre listing was already created: taking it instead of posting another',
+        );
+        // Puede estar todavía en proceso o impago: se sigue sobre ese aviso, sin darlo por activo.
+        return ok({
+          ...awaitingState(item.data),
+          externalId: id,
+          permalink: item.data.permalink ?? undefined,
+        });
+      }
     }
     this.options.logger.warn(
-      { portal, externalId: own.id },
-      'MercadoLibre listing was already created: taking it instead of posting another',
+      { portal, found: candidates.length },
+      'MercadoLibre search returned no reusable listing',
     );
-    return ok({ externalId: own.id, permalink: own.permalink ?? undefined });
+    return ok(undefined);
   }
 
   /** El `user_id` de la cuenta en ML. */
@@ -836,6 +908,12 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     }
   }
 
+  /**
+   * Un pedido a MercadoLibre. Una edición (`PUT`) que ML rechaza por `item optimistic locking error`
+   * (otro cambio del mismo ítem en curso) se reintenta después de volver a leer el ítem, con espera
+   * creciente y hasta `OPTIMISTIC_LOCK_ATTEMPTS` veces; si sigue en conflicto queda como no
+   * disponible, para que el job lo reintente más tarde (D-37).
+   */
   async #call(
     portal: PortalId,
     method: 'GET' | 'POST' | 'PUT',
@@ -843,29 +921,75 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     body?: object,
     accessToken?: string,
   ): Promise<Call> {
+    for (let attempt = 1; ; attempt += 1) {
+      const sent = await this.#send(portal, method, path, body, accessToken);
+      if (!sent.optimisticLock) return sent.result;
+      if (attempt >= OPTIMISTIC_LOCK_ATTEMPTS) {
+        this.options.logger.warn(
+          { portal, method, path, attempts: attempt },
+          'MercadoLibre optimistic locking conflict persists: leaving it for a later retry',
+        );
+        return err({ type: 'PortalUnavailable' });
+      }
+      this.options.logger.warn(
+        { portal, method, path, attempt },
+        'MercadoLibre optimistic locking conflict: reading the item again before retrying',
+      );
+      await this.#sleep(OPTIMISTIC_LOCK_BACKOFF_MS * attempt);
+      const item = ITEM_IN_PATH.exec(path)?.[1];
+      if (item !== undefined) {
+        const reread = await this.#send(portal, 'GET', `/items/${item}`, undefined, accessToken);
+        if (reread.result.isErr()) return reread.result;
+      }
+    }
+  }
+
+  /** Un pedido, y si ML lo rechazó por un conflicto de edición (`optimistic locking`). */
+  async #send(
+    portal: PortalId,
+    method: 'GET' | 'POST' | 'PUT',
+    path: string,
+    body: object | undefined,
+    accessToken: string | undefined,
+  ): Promise<{ readonly result: Call; readonly optimisticLock: boolean }> {
     const { logger, tokens } = this.options;
     const token = accessToken === undefined ? await tokens.accessToken(portal) : ok(accessToken);
-    if (token.isErr()) return err(token.error);
-    const sentRequest = await this.#request(portal, method, path, token.value, body);
-    if (sentRequest.isErr()) return err(sentRequest.error);
-    const response = sentRequest.value;
-    const payload: unknown = await response.json().catch(() => undefined);
-    if (method !== 'GET') {
-      // Toda escritura queda en el log (sin el contenido): qué se le pidió a MercadoLibre y cuándo.
-      const sent: Readonly<Record<string, unknown>> = { ...body };
+    if (token.isErr()) return { result: err(token.error), optimisticLock: false };
+    // Toda escritura queda en la traza antes de mandarla y otra vez con su resultado (D-43), así
+    // se distingue un pedido que no tuvo respuesta de una respuesta HTTP de MercadoLibre.
+    const trace =
+      method === 'GET' ? undefined : writeTrace(this.#attemptId(), portal, method, path, body);
+    if (trace) {
       logger.info(
-        {
-          portal,
-          method,
-          path,
-          status: response.status,
-          fields: Object.keys(sent),
-          ...(typeof sent.status === 'string' ? { state: sent.status } : {}),
-        },
-        'MercadoLibre write sent',
+        { ...trace, phase: 'sending', at: this.#now().toISOString() },
+        'MercadoLibre write sending',
       );
     }
-    if (response.ok) return ok(payload);
+    const sentRequest = await this.#request(portal, method, path, token.value, body);
+    if (sentRequest.isErr()) {
+      if (trace) {
+        logger.warn(
+          { ...trace, phase: 'no_response', at: this.#now().toISOString() },
+          'MercadoLibre write without response',
+        );
+      }
+      return { result: err(sentRequest.error), optimisticLock: false };
+    }
+    const response = sentRequest.value;
+    const payload: unknown = await response.json().catch(() => undefined);
+    if (trace) {
+      logger.info(
+        {
+          ...trace,
+          phase: 'answered',
+          at: this.#now().toISOString(),
+          status: response.status,
+          requestId: response.headers.get('x-request-id') ?? undefined,
+        },
+        'MercadoLibre write answered',
+      );
+    }
+    if (response.ok) return { result: ok(payload), optimisticLock: false };
 
     const detail = ErrorSchema.safeParse(payload).data;
     const causes = (detail?.cause ?? []).map((c) => c.code).filter(Boolean);
@@ -881,16 +1005,38 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
       },
       'MercadoLibre rejected the request',
     );
-    if (response.status === 401) return err({ type: 'PortalCredentialsMissing' });
-    if (response.status === 429 || response.status >= 500)
-      return err({ type: 'PortalUnavailable' });
-    return err({ type: 'PortalRejected', reason: rejectionReason(detail, response.status) });
+    const optimisticLock =
+      method === 'PUT' &&
+      response.status === 409 &&
+      [detail?.message, detail?.error, ...(detail?.cause ?? []).map((c) => c.message)].some(
+        (text) => text !== undefined && OPTIMISTIC_LOCK.test(text),
+      );
+    return { result: err(callError(detail, response.status)), optimisticLock };
   }
 
   #unexpected<T>(portal: PortalId, path: string): Result<T, PortalSyncError> {
     this.options.logger.error({ portal, path }, 'Unexpected MercadoLibre response');
     return err({ type: 'PortalUnavailable' });
   }
+}
+
+/** El error del puerto para una respuesta de MercadoLibre que no fue 2xx. */
+function callError(
+  detail: z.infer<typeof ErrorSchema> | undefined,
+  status: number,
+): PortalSyncError {
+  if (status === 401) return { type: 'PortalCredentialsMissing' };
+  if (status === 429 || status >= 500) return { type: 'PortalUnavailable' };
+  return { type: 'PortalRejected', reason: rejectionReason(detail, status) };
+}
+
+/** El estado de un aviso recién creado o encontrado que todavía no se muestra; vacío si está activo. */
+function awaitingState(item: {
+  readonly status?: string | null | undefined;
+  readonly sub_status?: readonly string[] | null | undefined;
+}): { readonly state?: CreatedListingState; readonly reason?: string } {
+  const awaiting = awaitingStateOf(item);
+  return awaiting === undefined ? {} : { state: awaiting.state, reason: awaiting.reason };
 }
 
 /** Por qué MercadoLibre no deja activar el aviso ahora; `undefined` si se puede. */

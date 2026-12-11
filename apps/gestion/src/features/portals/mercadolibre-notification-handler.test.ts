@@ -21,23 +21,36 @@ const LEAD = {
   received: '2026-10-18T13:44:32.984Z',
 };
 
-function setup(options: { ratePerMinute?: number; fail?: boolean; unknownAccount?: boolean } = {}) {
+function setup(
+  options: {
+    ratePerMinute?: number;
+    fail?: boolean;
+    unknownAccount?: boolean;
+    /** Cuánto tarda en encolar el aviso (en el reloj de prueba). */
+    delayMs?: number;
+  } = {},
+) {
+  let clock = 0;
   const notified: string[] = [];
   const items: [string, string][] = [];
   const info = vi.fn();
+  const warn = vi.fn();
   const logger = pino({ level: 'silent' });
   logger.info = info;
+  logger.warn = warn;
   const handle = createMercadoLibreNotificationHandler({
     applicationId: APP_ID,
     ratePerMinute: options.ratePerMinute ?? 240,
     logger,
-    now: () => 0,
+    now: () => clock,
     notify: (userId) => {
+      clock += options.delayMs ?? 0;
       notified.push(userId);
       if (options.fail) return Promise.resolve(err({ type: 'ValidationFailed' }));
       return Promise.resolve(ok({ portal: options.unknownAccount ? undefined : 'mercadolibre' }));
     },
     notifyItem: (userId, itemId) => {
+      clock += options.delayMs ?? 0;
       items.push([userId, itemId]);
       return Promise.resolve(ok({ portal: options.unknownAccount ? undefined : 'mercadolibre' }));
     },
@@ -50,7 +63,7 @@ function setup(options: { ratePerMinute?: number; fail?: boolean; unknownAccount
         body: typeof body === 'string' ? body : JSON.stringify(body),
       }),
     );
-  return { post, notified, items, info };
+  return { post, notified, items, info, warn };
 }
 
 describe('MercadoLibre notifications', () => {
@@ -83,7 +96,18 @@ describe('MercadoLibre notifications', () => {
     expect(items).toEqual([['3773207548', 'MLA686791111']]);
     expect(notified).toEqual([]);
     expect(info).toHaveBeenCalledWith(
-      { portal: 'mercadolibre', topic: 'items', externalId: 'MLA686791111' },
+      {
+        trace: 'mercadolibre.notification',
+        portal: 'mercadolibre',
+        topic: 'items',
+        externalId: 'MLA686791111',
+        linked: true,
+        applicationId: APP_ID,
+        attempts: 1,
+        sentAt: '2026-10-18T13:44:33.006Z',
+        receivedAt: '1970-01-01T00:00:00.000Z',
+        elapsedMs: 0,
+      },
       'MercadoLibre item notification received',
     );
 
@@ -91,7 +115,11 @@ describe('MercadoLibre notifications', () => {
     const ignored = await notOurs.post({ ...LEAD, topic: 'items', resource: '/items/MLA1' });
     // Igual que uno propio: la respuesta no dice qué avisos son de Norde.
     expect(await ignored.json()).toEqual({ received: true });
-    expect(notOurs.info).not.toHaveBeenCalled();
+    // Un aviso todavía sin vincular (republicado desde el panel de ML) también queda en la traza.
+    expect(notOurs.info).toHaveBeenCalledWith(
+      expect.objectContaining({ externalId: 'MLA1', linked: false }),
+      'MercadoLibre item notification received',
+    );
   });
 
   it('accepts and ignores other topics and accounts Norde has not connected', async () => {
@@ -133,5 +161,22 @@ describe('MercadoLibre notifications', () => {
     expect((await post(LEAD)).status).toBe(200);
     expect((await post(LEAD)).status).toBe(429);
     expect((await post(LEAD, '198.51.100.1')).status).toBe(200);
+  });
+
+  it('measures how long it took to answer and how many times MercadoLibre sent it', async () => {
+    const fast = setup({ delayMs: 100 });
+    await fast.post({ ...LEAD, attempts: 3 });
+    expect(fast.info).toHaveBeenCalledWith(
+      { trace: 'mercadolibre.notification', topic: 'vis_leads', attempts: 3, elapsedMs: 100 },
+      'MercadoLibre lead notification received',
+    );
+    expect(fast.warn).not.toHaveBeenCalled();
+
+    const slow = setup({ delayMs: 600 });
+    await slow.post({ ...LEAD, topic: 'items', resource: '/items/MLA1' });
+    expect(slow.warn).toHaveBeenCalledWith(
+      { topic: 'items', elapsedMs: 600, attempts: 1 },
+      'MercadoLibre notification answered later than MercadoLibre expects',
+    );
   });
 });

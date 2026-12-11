@@ -11,6 +11,8 @@ export const LISTING_STATUS_LABELS: Readonly<
   Record<ListingStatusValue, { readonly label: string; readonly tone: StatusTone }>
 > = {
   pending: { label: 'Publicando…', tone: 'amber' },
+  processing: { label: 'En procesamiento', tone: 'amber' },
+  payment_required: { label: 'Pago requerido', tone: 'red' },
   published: { label: 'Publicada', tone: 'green' },
   paused: { label: 'Pausada', tone: 'amber' },
   error: { label: 'Con error', tone: 'red' },

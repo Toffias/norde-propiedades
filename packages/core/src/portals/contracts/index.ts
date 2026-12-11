@@ -206,6 +206,8 @@ export interface PortalListingsDiagnosisView {
 
 export const LISTING_STATUS_VALUES = [
   'pending',
+  'processing',
+  'payment_required',
   'published',
   'paused',
   'error',

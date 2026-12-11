@@ -11,6 +11,12 @@ import type {
 import { err, ok, type PageSlice, type Result } from '@norde/core/shared';
 import { z } from 'zod';
 
+import {
+  BulkItemsSchema,
+  ML_BULK_ITEM_LIMIT,
+  ML_BULK_ITEMS_PATH,
+  bulkItemsPath,
+} from './mercadolibre-bulk-items';
 import { listingTypeOf, operationOfCategory, sellerReference } from './mercadolibre-listing';
 import {
   MercadoLibreReads,
@@ -22,8 +28,6 @@ export type MercadoLibreListingCatalogOptions = MercadoLibreReadsOptions;
 
 type CatalogError = PortalNotConfiguredError | PortalUnavailableError;
 
-/** Lo que acepta el multiget de items (`/items?ids=`) por pedido. */
-const MULTIGET_SIZE = 20;
 /** Los estados de un aviso que todavía se puede tomar: Tokko pausa los de las reservadas. */
 const LINKABLE_STATUSES: ReadonlySet<string> = new Set(['active', 'paused']);
 const NO_DEVELOPMENTS =
@@ -57,8 +61,6 @@ const ItemSchema = z
   })
   .loose();
 type Item = z.infer<typeof ItemSchema>;
-
-const MultigetSchema = z.array(z.object({ code: z.number(), body: z.unknown() }));
 
 /** El tipo de aviso de MercadoLibre en Norde: plata es simple, oro de cualquier tipo es destacado. */
 /** La operación por el atributo `OPERATION` ("Venta", "Alquiler", "Alquiler temporario"). */
@@ -193,19 +195,21 @@ export class MercadoLibreListingCatalog implements PortalListingCatalog {
   /** Los avisos con esos IDs, en el orden pedido. Los que ML no encuentra no están. */
   async #items(portal: PortalId, ids: readonly string[]): Promise<Result<Item[], CatalogError>> {
     const items: Item[] = [];
-    for (let i = 0; i < ids.length; i += MULTIGET_SIZE) {
-      const query = new URLSearchParams({ ids: ids.slice(i, i + MULTIGET_SIZE).join(',') });
-      const read = await this.#api.get(portal, `/items?${query.toString()}`);
+    for (let i = 0; i < ids.length; i += ML_BULK_ITEM_LIMIT) {
+      const batch = ids.slice(i, i + ML_BULK_ITEM_LIMIT);
+      const read = await this.#api.get(portal, bulkItemsPath(batch));
       if (read.isErr()) return err(catalogError(read.error));
-      const parsed = MultigetSchema.safeParse(read.value);
+      const parsed = BulkItemsSchema.safeParse(read.value);
       if (!parsed.success) {
-        this.#api.unexpected(portal, '/items');
+        this.#api.unexpected(portal, ML_BULK_ITEMS_PATH);
         return err({ type: 'PortalUnavailable' });
       }
-      for (const entry of parsed.data) {
-        if (entry.code !== 200) continue;
+      const byId = new Map(parsed.data.map((entry) => [entry.id, entry]));
+      for (const id of batch) {
+        const entry = byId.get(id);
+        if (entry?.status_code !== 200) continue;
         const item = ItemSchema.safeParse(entry.body);
-        if (item.success) items.push(item.data);
+        if (item.success && item.data.id === id) items.push(item.data);
       }
     }
     return ok(items);

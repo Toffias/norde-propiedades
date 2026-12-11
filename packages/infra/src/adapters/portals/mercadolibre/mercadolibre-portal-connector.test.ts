@@ -71,6 +71,7 @@ function setup(
     auth: string | undefined;
   }[] = [];
   const logs: string[] = [];
+  const waits: number[] = [];
   const logger: InfraLogger = {
     info: (details) => logs.push(JSON.stringify(details)),
     warn: (details) => logs.push(JSON.stringify(details)),
@@ -108,8 +109,14 @@ function setup(
     locations,
     logger,
     fetch: fakeFetch,
+    now: () => new Date('2026-12-11T02:51:07.517Z'),
+    attemptId: () => 'attempt-1',
+    sleep: (ms) => {
+      waits.push(ms);
+      return Promise.resolve();
+    },
   });
-  return { connector, requests, logs };
+  return { connector, requests, logs, waits };
 }
 
 describe('MercadoLibrePortalConnector.validatePropertyCreate', () => {
@@ -291,11 +298,24 @@ describe('MercadoLibrePortalConnector.create', () => {
       },
       seller_contact: { country_code2: '54', phone2: '91166000000' },
     });
-    // Toda escritura queda en el log, con los campos que llevó y sin su contenido.
+    // Toda escritura queda en la traza antes de mandarla y con su respuesta, con los campos que
+    // llevó y sin su contenido.
     const writes = logs
-      .map((line) => JSON.parse(line) as { method?: string; path?: string; fields?: string[] })
-      .filter((line) => line.method === 'POST' && line.fields !== undefined);
-    expect(writes[0]).toMatchObject({ path: '/items', status: 201 });
+      .map(
+        (line) =>
+          JSON.parse(line) as {
+            trace?: string;
+            method?: string;
+            path?: string;
+            phase?: string;
+            attemptId?: string;
+            fields?: string[];
+          },
+      )
+      .filter((line) => line.trace === 'mercadolibre.write' && line.method === 'POST');
+    expect(writes.map((w) => w.phase)).toEqual(['sending', 'answered']);
+    expect(writes[1]).toMatchObject({ path: '/items', status: 201 });
+    expect(writes[0]?.attemptId).toBe(writes[1]?.attemptId);
     expect(writes[0]?.fields).toContain('seller_contact');
     // Ni el token ni los datos de contacto en los logs.
     expect(logs.join()).not.toContain('APP_USR');
@@ -422,9 +442,11 @@ describe('MercadoLibrePortalConnector.create', () => {
       () =>
         Response.json([
           {
-            code: 200,
+            id: 'MLA3879350706',
+            status_code: 200,
             body: {
               id: 'MLA3879350706',
+              status: 'active',
               seller_custom_field: CONTENT.listingId,
               permalink: CREATED.permalink,
             },
@@ -436,9 +458,11 @@ describe('MercadoLibrePortalConnector.create', () => {
       permalink: CREATED.permalink,
     });
     expect(requests.map((r) => r.method)).toEqual(['GET', 'GET', 'GET', 'GET']);
-    expect(requests[3]?.path).toBe('/items');
+    expect(requests[3]?.path).toBe('/items/bulk');
     expect(requests[3]?.query).toContain('ids=MLA3879350706');
-    expect(requests[3]?.query).toContain('status');
+    expect(new URLSearchParams(requests[3]?.query).get('attributes')).toBe(
+      'body.id,body.status,body.sub_status,body.seller_custom_field,body.permalink',
+    );
   });
 
   it('posts a new listing when the previous one with the same listing ID is already closed', async () => {
@@ -449,7 +473,8 @@ describe('MercadoLibrePortalConnector.create', () => {
       () =>
         Response.json([
           {
-            code: 200,
+            id: 'MLA2354398509',
+            status_code: 200,
             body: {
               id: 'MLA2354398509',
               status: 'closed',
@@ -468,11 +493,73 @@ describe('MercadoLibrePortalConnector.create', () => {
       'GET /users/me',
       'GET /users/534776711/items/search',
       'GET /users/534776711/items/search',
-      'GET /items',
+      'GET /items/bulk',
       'GET /users/534776711/brands',
       'POST /items',
       ...CHECKED,
     ]);
+  });
+
+  it('can recover an item still awaiting payment without confirming remote activation', async () => {
+    const { connector, requests } = setup([
+      () => Response.json(ME),
+      () => Response.json({ results: [CREATED.id] }),
+      () => Response.json({ results: [] }),
+      () =>
+        Response.json([
+          {
+            id: CREATED.id,
+            status_code: 200,
+            body: {
+              id: CREATED.id,
+              status: 'payment_required',
+              seller_custom_field: CONTENT.listingId,
+            },
+          },
+        ]),
+    ]);
+
+    expect(unwrap(await connector.create('mercadolibre', CONTENT))).toEqual({
+      externalId: CREATED.id,
+      permalink: undefined,
+      state: 'payment_required',
+      reason: 'MercadoLibre espera un pago para mostrar el aviso.',
+    });
+    expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+      'GET /users/me',
+      'GET /users/534776711/items/search',
+      'GET /users/534776711/items/search',
+      'GET /items/bulk',
+    ]);
+  });
+
+  it('keeps the ID of a listing MercadoLibre created but has not activated yet', async () => {
+    const { connector } = setup([
+      () => Response.json(ME),
+      () => Response.json({ results: [], paging: { total: 0 } }),
+      () => Response.json({ results: [], paging: { total: 0 } }),
+      () => Response.json(BRANDS),
+      () => Response.json({ ...CREATED, status: 'not_yet_active' }, { status: 201 }),
+      ...STORED,
+    ]);
+    expect(unwrap(await connector.create('mercadolibre', CONTENT))).toMatchObject({
+      externalId: CREATED.id,
+      state: 'processing',
+    });
+  });
+
+  it('does not create a duplicate when bulk cannot verify a search candidate', async () => {
+    const { connector, requests } = setup([
+      () => Response.json(ME),
+      () => Response.json({ results: [CREATED.id] }),
+      () => Response.json({ results: [] }),
+      () => Response.json([{ id: CREATED.id, status_code: 403, body: { error: 'forbidden' } }]),
+    ]);
+
+    expect(unwrapErr(await connector.create('mercadolibre', CONTENT))).toEqual({
+      type: 'PortalUnavailable',
+    });
+    expect(requests.every((r) => r.method === 'GET')).toBe(true);
   });
 
   it('never takes a listing of the account that this publication did not create', async () => {
@@ -483,8 +570,16 @@ describe('MercadoLibrePortalConnector.create', () => {
       () => Response.json({ results: ['MLA1111111111', 'MLA2222222222'], paging: { total: 2 } }),
       () =>
         Response.json([
-          { code: 200, body: { id: 'MLA1111111111', seller_custom_field: 'NPH456198' } },
-          { code: 200, body: { id: 'MLA2222222222', seller_custom_field: null } },
+          {
+            id: 'MLA1111111111',
+            status_code: 200,
+            body: { id: 'MLA1111111111', seller_custom_field: 'NPH456198' },
+          },
+          {
+            id: 'MLA2222222222',
+            status_code: 200,
+            body: { id: 'MLA2222222222', seller_custom_field: null },
+          },
         ]),
       () => Response.json(BRANDS),
       () => Response.json(CREATED, { status: 201 }),
@@ -496,7 +591,7 @@ describe('MercadoLibrePortalConnector.create', () => {
       'GET /users/me',
       'GET /users/534776711/items/search',
       'GET /users/534776711/items/search',
-      'GET /items',
+      'GET /items/bulk',
       'GET /users/534776711/brands',
       'POST /items',
       ...CHECKED,
@@ -781,7 +876,6 @@ describe('MercadoLibrePortalConnector.update', () => {
   it.each([
     [{ status: 'under_review' }, 'está revisando'],
     [{ status: 'inactive' }, 'inactivó'],
-    [{ status: 'payment_required' }, 'espera un pago'],
     [{ status: 'paused', tags: ['moderation_penalty'] }, 'por moderación'],
   ])('does not try to activate an item MercadoLibre holds (%o)', async (remote, reason) => {
     const { connector, requests } = setup([() => Response.json({ ...ACTIVE_ITEM, ...remote })]);
@@ -794,6 +888,25 @@ describe('MercadoLibrePortalConnector.update', () => {
     );
     expect(update).toMatchObject({ state: 'paused' });
     expect(update.reason).toContain(reason);
+    expect(requests).toHaveLength(1);
+  });
+
+  it('reports an unpaid item as awaiting payment instead of paused', async () => {
+    const { connector, requests } = setup([
+      () => Response.json({ ...ACTIVE_ITEM, status: 'payment_required' }),
+    ]);
+    const update = unwrap(
+      await connector.update('mercadolibre', 'MLA3879350706', {
+        content: CONTENT,
+        contentChanged: false,
+        state: 'active',
+      }),
+    );
+    expect(update).toEqual({
+      state: 'payment_required',
+      permalink: undefined,
+      reason: 'MercadoLibre espera un pago para mostrar el aviso.',
+    });
     expect(requests).toHaveLength(1);
   });
 
@@ -863,8 +976,8 @@ describe('MercadoLibrePortalConnector.update', () => {
         state: 'active',
       }),
     );
-    expect(updated.state).toBe('paused');
-    expect(updated.reason).toContain('todavía no activó el aviso');
+    expect(updated.state).toBe('processing');
+    expect(updated.reason).toContain('todavía está procesando el aviso');
     expect(requests.map((r) => r.method)).toEqual(['GET']);
   });
 
@@ -886,7 +999,7 @@ describe('MercadoLibrePortalConnector.update', () => {
         state: 'active',
       }),
     );
-    expect(updated).toEqual({ state: 'active', permalink: undefined });
+    expect(updated).toMatchObject({ state: 'processing', permalink: undefined });
     expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
       'GET /items/MLA3879350706',
       'PUT /items/MLA3879350706',
@@ -1066,5 +1179,108 @@ describe('MercadoLibrePortalConnector with developments', () => {
 
     expect(requests.map((r) => r.method)).toEqual(['GET', 'PUT']);
     expect(requests[1]?.body).toEqual({ status: 'paused' });
+  });
+});
+
+describe('MercadoLibrePortalConnector write trace (D-43)', () => {
+  const traceOf = (logs: string[]) =>
+    logs
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .filter((line) => line.trace === 'mercadolibre.write');
+
+  it('records the write before sending it and its answer with the request id', async () => {
+    const { connector, logs } = setup([
+      () => Response.json(ACTIVE_ITEM),
+      () => Response.json({}, { headers: { 'x-request-id': 'req-123' } }),
+    ]);
+    unwrap(await connector.close('mercadolibre', 'MLA3879350706'));
+    expect(traceOf(logs)).toEqual([
+      expect.objectContaining({
+        attemptId: 'attempt-1',
+        phase: 'sending',
+        method: 'PUT',
+        path: '/items/MLA3879350706',
+        externalId: 'MLA3879350706',
+        state: 'closed',
+        at: '2026-12-11T02:51:07.517Z',
+      }),
+      expect.objectContaining({
+        attemptId: 'attempt-1',
+        phase: 'answered',
+        status: 200,
+        requestId: 'req-123',
+      }),
+    ]);
+    expect(logs.join()).not.toContain('APP_USR');
+  });
+
+  it('tells a write without response from an HTTP answer', async () => {
+    const { connector, logs } = setup([
+      () => Response.json(ACTIVE_ITEM),
+      () => Promise.reject(new TypeError('fetch failed')),
+    ]);
+    expect(unwrapErr(await connector.close('mercadolibre', 'MLA3879350706'))).toEqual({
+      type: 'PortalUnavailable',
+    });
+    const trace = traceOf(logs);
+    expect(trace.map((line) => line.phase)).toEqual(['sending', 'no_response']);
+    expect(trace[1]).not.toHaveProperty('status');
+  });
+});
+
+describe('MercadoLibrePortalConnector edit conflicts (D-37)', () => {
+  const LOCKED = () =>
+    Response.json(
+      { message: 'item optimistic locking error', error: 'conflict', status: 409, cause: [] },
+      { status: 409 },
+    );
+  const resume = { content: CONTENT, contentChanged: false, state: 'active' } as const;
+
+  it('reads the item again and retries an edit MercadoLibre rejects for optimistic locking', async () => {
+    const { connector, requests, waits } = setup([
+      () => Response.json({ ...ACTIVE_ITEM, status: 'paused' }),
+      LOCKED,
+      () => Response.json({ ...ACTIVE_ITEM, status: 'paused' }),
+      () => Response.json(ACTIVE_ITEM),
+    ]);
+    expect(unwrap(await connector.update('mercadolibre', 'MLA3879350706', resume))).toMatchObject({
+      state: 'active',
+    });
+    expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+      'GET /items/MLA3879350706',
+      'PUT /items/MLA3879350706',
+      'GET /items/MLA3879350706',
+      'PUT /items/MLA3879350706',
+    ]);
+    expect(waits).toEqual([500]);
+  });
+
+  it('gives up after the limit and leaves it for a later retry', async () => {
+    const { connector, requests, waits } = setup([
+      () => Response.json({ ...ACTIVE_ITEM, status: 'paused' }),
+      LOCKED,
+      () => Response.json(ACTIVE_ITEM),
+      LOCKED,
+      () => Response.json(ACTIVE_ITEM),
+      LOCKED,
+    ]);
+    expect(unwrapErr(await connector.update('mercadolibre', 'MLA3879350706', resume))).toEqual({
+      type: 'PortalUnavailable',
+    });
+    expect(requests.filter((r) => r.method === 'PUT')).toHaveLength(3);
+    expect(waits).toEqual([500, 1000]);
+  });
+
+  it('does not retry any other conflict', async () => {
+    const { connector, requests } = setup([
+      () => Response.json({ ...ACTIVE_ITEM, status: 'paused' }),
+      () => Response.json({ message: 'other conflict' }, { status: 409 }),
+    ]);
+    expect(
+      unwrapErr(await connector.update('mercadolibre', 'MLA3879350706', resume)),
+    ).toMatchObject({
+      type: 'PortalRejected',
+    });
+    expect(requests).toHaveLength(2);
   });
 });

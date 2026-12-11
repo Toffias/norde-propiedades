@@ -59,6 +59,8 @@ const OTHER_ACTION_LABELS: Readonly<Record<string, string>> = {
   'property.imported': 'importó propiedades',
   'property.owners_imported': 'importó propietarios',
   'property.portal_publish_requested': 'pidió publicar en un portal',
+  'property.portal_processing': 'registró un aviso en procesamiento en un portal',
+  'property.portal_payment_required': 'registró un aviso con pago requerido en un portal',
   'property.portal_published': 'publicó en un portal',
   'property.portal_pause_requested': 'pidió pausar en un portal',
   'property.portal_paused': 'pausó en un portal',

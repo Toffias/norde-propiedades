@@ -8,14 +8,15 @@ import { PortalListingCatalogsByProvider } from '../portal-listing-catalogs';
 
 import { MercadoLibreListingCatalog } from './mercadolibre-listing-catalog';
 
-// Respuestas de `/users/{id}/items/search` y del multiget de `/items`, recortadas. Los avisos son
+// Respuestas de `/users/{id}/items/search` y de `/items/bulk`, recortadas. Los avisos son
 // inventados, con la forma de los que publica Tokko.
 const TOKEN = 'APP_USR-test-access-token'; // gitleaks:allow
 const ACCOUNT = { portal: 'mercadolibre', externalAccountId: '3773207548' } as const;
 
 function item(id: string, extra: object = {}) {
   return {
-    code: 200,
+    id,
+    status_code: 200,
     body: {
       id,
       title: 'PH 3 ambientes con patio',
@@ -120,20 +121,20 @@ describe('MercadoLibreListingCatalog.online', () => {
     expect(requests[0]?.path).toBe('/users/3773207548/items/search');
     expect(requests[0]?.query.get('status')).toBe('active');
     expect(requests[0]?.query.get('offset')).toBe('20');
+    expect(requests[1]?.path).toBe('/items/bulk');
     expect(requests[1]?.query.get('ids')).toBe('MLA1,MLA2');
   });
 
   it('takes the operation from the category when the item has no OPERATION attribute', async () => {
     const { catalog } = setup([
+      () => Response.json({ results: ['MLA3', 'MLA4'], paging: { total: 2 } }),
       () =>
         Response.json([
-          item('MLA3', { attributes: [], category_id: 'MLA1473' }),
           item('MLA4', { attributes: [], category_id: 'MLA9999' }),
+          item('MLA3', { attributes: [], category_id: 'MLA1473' }),
         ]),
     ]);
-    const page = unwrap(
-      await catalog.online({ ...ACCOUNT, offset: 0, limit: 1, remoteId: 'MLA3' }),
-    );
+    const page = unwrap(await catalog.online({ ...ACCOUNT, offset: 0, limit: 2 }));
     expect(page.items.map((r) => r.operation)).toEqual(['rent', undefined]);
   });
 
@@ -155,7 +156,9 @@ describe('MercadoLibreListingCatalog.online', () => {
         .items,
     ).toEqual([]);
 
-    const missing = setup([() => Response.json([{ code: 404, body: { message: 'not found' } }])]);
+    const missing = setup([
+      () => Response.json([{ id: 'MLA9', status_code: 404, body: { message: 'not found' } }]),
+    ]);
     expect(
       unwrap(await missing.catalog.online({ ...ACCOUNT, offset: 0, limit: 1, remoteId: 'MLA9' }))
         .items,

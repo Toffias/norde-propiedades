@@ -7,7 +7,7 @@ import type { InfraLogger } from '../../../shared/logger';
 import { MercadoLibreLeads } from './mercadolibre-leads';
 
 // Respuestas de `/vis/users/{id}/leads/buyers` y `/questions/{id}`, recortadas de la doc de "Leads"
-// de la guía de inmuebles. El multiget `/items?ids=` lo contesta `items` (por defecto, sin avisos).
+// de la guía de inmuebles. `/items/bulk` lo contesta `items` (por defecto, sin avisos).
 const TOKEN = 'APP_USR-test-access-token'; // gitleaks:allow
 const SINCE = new Date('2026-10-16T12:00:00Z');
 const ACCOUNT = { portal: 'mercadolibre', externalAccountId: '3773207548', since: SINCE } as const;
@@ -55,7 +55,7 @@ function setup(
   const fakeFetch: typeof fetch = (input) => {
     const url = new URL(input instanceof Request ? input.url : input.toString());
     requests.push({ path: url.pathname, query: url.searchParams });
-    if (url.pathname === '/items') {
+    if (url.pathname === '/items/bulk') {
       const ids = (url.searchParams.get('ids') ?? '').split(',');
       return Promise.resolve(options.items ? options.items(ids) : Response.json([]));
     }
@@ -110,7 +110,7 @@ describe('MercadoLibreLeads.recent', () => {
     ]);
     expect(requests.map((r) => r.path)).toEqual([
       '/vis/users/3773207548/leads/buyers',
-      '/items',
+      '/items/bulk',
       '/questions/12776297658',
     ]);
     expect(requests[0]?.query.get('date_from')).toBe('2026-10-16');
@@ -146,7 +146,10 @@ describe('MercadoLibreLeads.recent', () => {
       [QUESTION_LEAD.id, undefined],
       [WHATSAPP_LEAD.id, undefined],
     ]);
-    expect(requests.map((r) => r.path)).toEqual(['/vis/users/3773207548/leads/buyers', '/items']);
+    expect(requests.map((r) => r.path)).toEqual([
+      '/vis/users/3773207548/leads/buyers',
+      '/items/bulk',
+    ]);
     expect(requests[1]?.query.get('ids')).toBe(WHATSAPP_LEAD.item_id);
   });
 
@@ -239,19 +242,33 @@ describe('MercadoLibreLeads.recent', () => {
       {
         items: () =>
           Response.json([
-            { code: 200, body: { id: 'MLA1430828018', seller_custom_field: ' NPH456198 ' } },
             {
-              code: 200,
+              id: 'MLA1430828018',
+              status_code: 200,
+              body: { id: 'MLA1430828018', seller_custom_field: ' NPH456198 ' },
+            },
+            {
+              id: 'MLA2',
+              status_code: 200,
               body: {
                 id: 'MLA2',
                 seller_custom_field: null,
                 attributes: [{ id: 'SELLER_SKU', value_name: 'NAP7794303' }],
               },
             },
-            { code: 200, body: { id: 'MLA3', seller_custom_field: 'NBU70377 AP7794303' } },
-            { code: 200, body: { id: 'MLA4', seller_custom_field: '', attributes: [] } },
             {
-              code: 200,
+              id: 'MLA3',
+              status_code: 200,
+              body: { id: 'MLA3', seller_custom_field: 'NBU70377 AP7794303' },
+            },
+            {
+              id: 'MLA4',
+              status_code: 200,
+              body: { id: 'MLA4', seller_custom_field: '', attributes: [] },
+            },
+            {
+              id: 'MLA6',
+              status_code: 200,
               body: {
                 id: 'MLA6',
                 seller_custom_field: null,
@@ -261,7 +278,7 @@ describe('MercadoLibreLeads.recent', () => {
                 ],
               },
             },
-            { code: 404, body: { message: 'not found' } },
+            { id: 'MLA5', status_code: 404, body: { message: 'not found' } },
           ]),
       },
     );
@@ -277,10 +294,12 @@ describe('MercadoLibreLeads.recent', () => {
       ['again', 'MLA2', 'NAP7794303'],
       ['tokko', 'MLA6', 'NLA7741733'],
     ]);
-    const items = requests.filter((r) => r.path === '/items');
+    const items = requests.filter((r) => r.path === '/items/bulk');
     expect(items).toHaveLength(1);
     expect(items[0]?.query.get('ids')).toBe('MLA1430828018,MLA2,MLA3,MLA4,MLA5,MLA6');
-    expect(items[0]?.query.get('attributes')).toBe('id,seller_custom_field,attributes');
+    expect(items[0]?.query.get('attributes')).toBe(
+      'body.id,body.seller_custom_field,body.attributes',
+    );
   });
 
   it('asks for the listings 20 at a time and not for leads the inbox already has', async () => {
@@ -300,7 +319,7 @@ describe('MercadoLibreLeads.recent', () => {
       }),
     );
 
-    const items = requests.filter((r) => r.path === '/items').map((r) => r.query.get('ids'));
+    const items = requests.filter((r) => r.path === '/items/bulk').map((r) => r.query.get('ids'));
     expect(items.map((ids) => ids?.split(',').length)).toEqual([20, 4]);
     expect(items.join(',').split(',')).not.toContain('MLA0');
   });
@@ -337,10 +356,9 @@ describe('MercadoLibreLeads.recent', () => {
     const page = unwrap(await leads.recent({ ...ACCOUNT, offset: 0, limit: 100 }));
 
     expect(page.items.map((l) => l.externalId)).toEqual([WHATSAPP_LEAD.id, 'w2', 'w3']);
-    expect(requests.filter((r) => r.path !== '/items').map((r) => r.query.get('offset'))).toEqual([
-      '0',
-      '1',
-    ]);
+    expect(
+      requests.filter((r) => r.path !== '/items/bulk').map((r) => r.query.get('offset')),
+    ).toEqual(['0', '1']);
   });
 
   it('counts buyers, not contacts, and the buyers that came without contacts', async () => {

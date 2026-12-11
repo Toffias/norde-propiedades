@@ -10,6 +10,12 @@ import type {
 import { err, ok, type Result } from '@norde/core/shared';
 import { z } from 'zod';
 
+import {
+  BulkItemsSchema,
+  ML_BULK_ITEM_LIMIT,
+  ML_BULK_ITEMS_PATH,
+  bulkItemsPath,
+} from './mercadolibre-bulk-items';
 import { sellerReference } from './mercadolibre-listing';
 import {
   MercadoLibreReads,
@@ -23,8 +29,6 @@ type LeadsError = PortalNotConfiguredError | PortalUnavailableError;
 
 /** Interesados por pedido: el máximo que se le pide a `/vis/users/{id}/leads/buyers`. */
 const ML_PAGE_SIZE = 50;
-/** Lo que acepta el multiget de items (`/items?ids=`) por pedido. */
-const MULTIGET_SIZE = 20;
 
 const LeadSchema = z
   .object({
@@ -70,7 +74,6 @@ const ItemSchema = z
       .nullish(),
   })
   .loose();
-const MultigetSchema = z.array(z.object({ code: z.number(), body: z.unknown() }));
 
 const QuestionSchema = z
   .object({ text: z.string().nullish(), status: z.string().nullish() })
@@ -92,7 +95,7 @@ const KINDS: Readonly<Record<string, PortalLeadKind>> = {
  * SDK. Lee `/vis/users/{id}/leads/buyers` desde la fecha pedida: ML agrupa los contactos por
  * interesado y aviso, con su nombre, email y teléfono, y acá se aplanan (un contacto por lead). El
  * texto de una pregunta se lee de `/questions/{id}`, y la unidad de una cotización de un
- * emprendimiento, de `/quotations/{id}`. De los avisos se lee la clave interna (`/items?ids=`): en
+ * emprendimiento, de `/quotations/{id}`. De los avisos se lee la clave interna (`/items/bulk`): en
  * los que publicó otro sistema (Tokko) es el código de la propiedad. Los anónimos (`guest`) no se piden: no traen
  * cómo contactarlos. Nunca loguea datos del interesado.
  */
@@ -201,23 +204,25 @@ export class MercadoLibreLeads implements PortalLeadSource {
   ): Promise<Result<ReadonlyMap<string, string>, MercadoLibreReadError>> {
     const ids = [...new Set(itemIds)];
     const references = new Map<string, string>();
-    for (let i = 0; i < ids.length; i += MULTIGET_SIZE) {
-      const query = new URLSearchParams({
-        ids: ids.slice(i, i + MULTIGET_SIZE).join(','),
-        attributes: 'id,seller_custom_field,attributes',
-      });
-      const read = await this.#api.get(portal, `/items?${query.toString()}`);
+    for (let i = 0; i < ids.length; i += ML_BULK_ITEM_LIMIT) {
+      const batch = ids.slice(i, i + ML_BULK_ITEM_LIMIT);
+      const read = await this.#api.get(
+        portal,
+        bulkItemsPath(batch, ['id', 'seller_custom_field', 'attributes']),
+      );
       if (read.isErr()) return err(read.error);
-      const parsed = MultigetSchema.safeParse(read.value);
+      const parsed = BulkItemsSchema.safeParse(read.value);
       if (!parsed.success) {
-        this.#api.unexpected(portal, '/items');
+        this.#api.unexpected(portal, ML_BULK_ITEMS_PATH);
         return err({ type: 'PortalUnavailable' });
       }
       for (const entry of parsed.data) {
-        if (entry.code !== 200) continue;
+        if (entry.status_code !== 200 || !batch.includes(entry.id)) continue;
         const item = ItemSchema.safeParse(entry.body);
         const reference = item.success ? sellerReference(item.data) : undefined;
-        if (item.success && reference !== undefined) references.set(item.data.id, reference);
+        if (item.success && item.data.id === entry.id && reference !== undefined) {
+          references.set(entry.id, reference);
+        }
       }
     }
     return ok(references);

@@ -12,6 +12,8 @@ const BODY_LIMIT_BYTES = 16 * 1024;
 
 /** Los tópicos que traen contactos: `vis_leads` (todos los tipos) y `questions`. */
 const LEAD_TOPICS: ReadonlySet<string> = new Set(['vis_leads', 'questions']);
+/** Lo que MercadoLibre espera para la respuesta: si tarda más, reintenta (D-41). */
+const RESPONSE_TARGET_MS = 500;
 /** El tópico de los cambios de un aviso (`/items/MLA…`): se concilia ese aviso. */
 const ITEMS_TOPIC = 'items';
 const ITEM_RESOURCE = /^\/items\/([A-Z]{3}\d{1,20})$/;
@@ -32,6 +34,9 @@ const NotificationSchema = z.object({
   resource: z.string().trim().max(200).optional(),
   user_id: NumericId,
   application_id: NumericId,
+  /** Cuántas veces la mandó MercadoLibre y cuándo: solo para la traza, nunca como dato. */
+  attempts: z.number().int().nonnegative().max(1000).optional().catch(undefined),
+  sent: z.string().trim().max(40).optional().catch(undefined),
 });
 
 type Notice = Result<{ readonly portal: string | undefined }, { readonly type: string }>;
@@ -67,6 +72,7 @@ export function createMercadoLibreNotificationHandler(
   const allow = createRateLimiter(options.ratePerMinute, options.now);
 
   return async (request) => {
+    const started = options.now();
     const ip = clientIp(request);
     if (!allow(ip)) return Response.json({ error: 'too many requests' }, { status: 429 });
 
@@ -84,6 +90,7 @@ export function createMercadoLibreNotificationHandler(
     if (!body.success) return Response.json({ error: 'invalid body' }, { status: 400 });
 
     const { topic, resource, user_id: userId, application_id: applicationId } = body.data;
+    const receivedAt = new Date(started).toISOString();
     if (applicationId !== options.applicationId) {
       options.logger.warn({ ip, topic }, 'MercadoLibre notification for another application');
       return Response.json({ error: 'forbidden' }, { status: 403 });
@@ -102,16 +109,41 @@ export function createMercadoLibreNotificationHandler(
       );
       return Response.json({ error: 'internal error' }, { status: 500 });
     }
-    if (notified.value.portal === undefined) {
-      // Un aviso que no es de Norde (todavía de Tokko) es normal: solo se loguea el de contactos.
-      if (itemId === undefined) {
-        options.logger.warn({ topic }, 'MercadoLibre notification for an account not connected');
-      }
-    } else if (itemId !== undefined) {
+    // Cuánto tardó en contestar y cuántas veces la mandó ML, para medirlo contra los 500 ms (D-41).
+    const elapsedMs = options.now() - started;
+    if (elapsedMs > RESPONSE_TARGET_MS) {
+      options.logger.warn(
+        { topic, elapsedMs, attempts: body.data.attempts },
+        'MercadoLibre notification answered later than MercadoLibre expects',
+      );
+    }
+    if (itemId === undefined) {
       options.logger.info(
-        { portal: notified.value.portal, topic, externalId: itemId },
+        { trace: 'mercadolibre.notification', topic, attempts: body.data.attempts, elapsedMs },
+        'MercadoLibre lead notification received',
+      );
+    }
+    if (itemId !== undefined) {
+      // Todo cambio de un aviso queda en la traza (D-43), también el de un aviso que Norde todavía
+      // no vinculó (uno de Tokko, o uno republicado desde el panel de ML): así se lo puede seguir
+      // desde antes de tomarlo. El `application_id` es el de la app que recibe el aviso.
+      options.logger.info(
+        {
+          trace: 'mercadolibre.notification',
+          topic,
+          externalId: itemId,
+          linked: notified.value.portal !== undefined,
+          ...(notified.value.portal === undefined ? {} : { portal: notified.value.portal }),
+          applicationId,
+          attempts: body.data.attempts,
+          sentAt: body.data.sent,
+          receivedAt,
+          elapsedMs,
+        },
         'MercadoLibre item notification received',
       );
+    } else if (notified.value.portal === undefined) {
+      options.logger.warn({ topic }, 'MercadoLibre notification for an account not connected');
     }
     return accepted();
   };

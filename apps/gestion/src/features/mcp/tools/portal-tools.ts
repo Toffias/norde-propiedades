@@ -270,7 +270,7 @@ export const PORTAL_TOOLS: readonly McpTool[] = [
     name: 'validate_mercadolibre_listing',
     title: 'Validar el alta de un aviso de MercadoLibre',
     description:
-      'Valida el cuerpo de alta actual de una publicación de propiedad, con su ID local (get_property_listings) y el ID del vendedor conectado (list_portal_accounts). Usa solo /items/validate y no publica ni consume cupo. Devuelve HTTP, códigos de error y advertencias sin exponer el contenido de la ficha. Necesita permiso para administrar portales.',
+      'Valida el cuerpo de alta actual de una publicación de propiedad, con su ID local (get_property_listings) y el ID del vendedor conectado (list_portal_accounts). compareWithoutAttribute compara ambos resultados manteniendo todo el cuerpo idéntico salvo ese atributo. Usa /items/validate, sin publicar ni consumir cupo. Devuelve HTTP y códigos sin exponer el contenido de la ficha. Necesita permiso para administrar portales.',
     input: ValidateMercadoLibreListingInputSchema,
     readOnly: true,
     run: (input, context) =>

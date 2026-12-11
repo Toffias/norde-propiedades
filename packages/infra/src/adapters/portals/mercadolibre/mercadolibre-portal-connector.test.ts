@@ -175,6 +175,64 @@ describe('MercadoLibrePortalConnector.validatePropertyCreate', () => {
     expect(JSON.stringify(result)).not.toContain('private');
   });
 
+  it('compares requests that differ only by the omitted attribute', async () => {
+    const { connector, requests } = setup([
+      () => Response.json(ME),
+      () => Response.json(BRANDS),
+      () =>
+        Response.json(
+          {
+            error: 'validation_error',
+            cause: [
+              {
+                code: 'item.attributes.invalid',
+                type: 'warning',
+                message: 'Invalid attribute [WITH_GATED_COMMUNITY], other data DO_NOT_ECHO',
+              },
+            ],
+          },
+          { status: 400 },
+        ),
+      () => new Response(null, { status: 204 }),
+    ]);
+
+    const result = unwrap(
+      await connector.validatePropertyCreate(CONTENT, String(ME.id), 'WITH_GATED_COMMUNITY'),
+    );
+
+    expect(requests.slice(2).map((request) => request.path)).toEqual([
+      '/items/validate',
+      '/items/validate',
+    ]);
+    const original = requests[2]?.body as { attributes: { id: string }[] };
+    const kept = original.attributes.filter((attribute) => attribute.id !== 'WITH_GATED_COMMUNITY');
+    expect(kept).toHaveLength(original.attributes.length - 1);
+    expect(requests[3]?.body).toEqual({ ...original, attributes: kept });
+    expect(result).toMatchObject({
+      httpStatus: 400,
+      causes: [
+        {
+          code: 'item.attributes.invalid',
+          attributeIds: ['WITH_GATED_COMMUNITY'],
+        },
+      ],
+      comparison: { httpStatus: 204, omittedAttribute: 'WITH_GATED_COMMUNITY' },
+    });
+    expect(JSON.stringify(result)).not.toContain('DO_NOT_ECHO');
+  });
+
+  it('rejects a comparison for an attribute that is absent from the payload', async () => {
+    const { connector, requests } = setup([() => Response.json(ME), () => Response.json(BRANDS)]);
+
+    expect(
+      unwrapErr(await connector.validatePropertyCreate(CONTENT, String(ME.id), 'UNKNOWN')),
+    ).toMatchObject({ type: 'PortalRejected' });
+    expect(requests.map((request) => request.path)).toEqual([
+      '/users/me',
+      '/users/534776711/brands',
+    ]);
+  });
+
   it('stops when the authenticated seller differs from the intended seller', async () => {
     const { connector, requests } = setup([() => Response.json(ME)]);
 

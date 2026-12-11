@@ -48,7 +48,7 @@ export class ValidateMercadoLibreListing {
     if (!actor.can('portals:manage')) return err({ type: 'Forbidden' });
     const parsed = parseInput(ValidateMercadoLibreListingInputSchema, input);
     if (parsed.isErr()) return err(parsed.error);
-    const { expectedSellerId } = parsed.value;
+    const { expectedSellerId, compareWithoutAttribute } = parsed.value;
     const id = listingIdOf(parsed.value.listingId);
     if (id === undefined) return err({ type: 'ListingNotFound' });
 
@@ -75,6 +75,7 @@ export class ValidateMercadoLibreListing {
         plan: listing.plan,
       },
       expectedSellerId,
+      compareWithoutAttribute,
     );
     if (result.isErr()) return err(result.error);
     return ok({

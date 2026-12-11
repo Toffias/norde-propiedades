@@ -3,6 +3,7 @@ import type {
   ListingSource,
   ListingSourceContact,
   MercadoLibrePropertyValidator,
+  MercadoLibreValidationOutcome,
   PortalConnector,
   PortalId,
   PortalListingContent,
@@ -33,6 +34,7 @@ import {
   listingProblems,
   listingTitle,
   listingTypeOf,
+  type MlAttribute,
   sellerContact,
 } from './mercadolibre-listing';
 import type { MercadoLibreLocations } from './mercadolibre-locations';
@@ -179,6 +181,7 @@ const ValidationResponseSchema = z.object({
         code: ValidationCodeSchema.optional().catch(undefined),
         type: ValidationCodeSchema.optional().catch(undefined),
         references: z.array(ValidationCodeSchema).optional().catch(undefined),
+        message: z.string().max(8_000).optional().catch(undefined),
       }),
     )
     .optional()
@@ -257,6 +260,7 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
   async validatePropertyCreate(
     content: PropertyListingContent,
     expectedSellerId: string,
+    compareWithoutAttribute?: string,
   ): ReturnType<MercadoLibrePropertyValidator['validatePropertyCreate']> {
     const portal = 'mercadolibre';
     const token = await this.options.tokens.accessToken(portal);
@@ -270,11 +274,53 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     const store = await this.#officialStore(portal, user.value, token.value);
     if (store.isErr()) return err(store.error);
     const payload = { ...draft.value, official_store_id: store.value };
+    if (
+      compareWithoutAttribute !== undefined &&
+      !payload.attributes.some((attribute) => attribute.id === compareWithoutAttribute)
+    ) {
+      return err({
+        type: 'PortalRejected',
+        reason: 'El atributo no forma parte del cuerpo de alta.',
+      });
+    }
+
+    const baseline = await this.#validatePayload(token.value, payload);
+    if (baseline.isErr()) return err(baseline.error);
+    const result = {
+      ...baseline.value,
+      payload: {
+        categoryId: payload.category_id,
+        officialStoreId: payload.official_store_id,
+        listingTypeId: payload.listing_type_id,
+        pictureCount: payload.pictures.length,
+        attributeCount: payload.attributes.length,
+        descriptionLength: payload.description.plain_text.length,
+      },
+    };
+    if (compareWithoutAttribute === undefined) return ok(result);
+
+    const variant = await this.#validatePayload(token.value, {
+      ...payload,
+      attributes: payload.attributes.filter(
+        (attribute) => attribute.id !== compareWithoutAttribute,
+      ),
+    });
+    if (variant.isErr()) return err(variant.error);
+    return ok({
+      ...result,
+      comparison: { ...variant.value, omittedAttribute: compareWithoutAttribute },
+    });
+  }
+
+  async #validatePayload(
+    token: string,
+    payload: { readonly attributes: readonly MlAttribute[] },
+  ): Promise<Result<MercadoLibreValidationOutcome, PortalSyncError>> {
     const response = await this.#request(
-      portal,
+      'mercadolibre',
       'POST',
       '/items/validate',
-      token.value,
+      token,
       payload,
       'error',
     );
@@ -282,6 +328,7 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     const { value } = response;
     const body: unknown = await value.json().catch(() => undefined);
     const parsed = ValidationResponseSchema.safeParse(body).data;
+    const sentAttributeIds = new Set(payload.attributes.map((attribute) => attribute.id));
     return ok({
       httpStatus: value.status,
       requestId: ValidationCodeSchema.safeParse(value.headers.get('x-request-id')).data,
@@ -291,16 +338,15 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
         code: cause.code,
         type: cause.type,
         references: cause.references ?? [],
+        attributeIds: [
+          ...new Set(
+            (cause.message?.match(/\b[A-Z][A-Z0-9_]+\b/g) ?? []).filter((id) =>
+              sentAttributeIds.has(id),
+            ),
+          ),
+        ],
       })),
       warnings: (parsed?.warnings ?? []).map((warning) => warning.code),
-      payload: {
-        categoryId: payload.category_id,
-        officialStoreId: payload.official_store_id,
-        listingTypeId: payload.listing_type_id,
-        pictureCount: payload.pictures.length,
-        attributeCount: payload.attributes.length,
-        descriptionLength: payload.description.plain_text.length,
-      },
     });
   }
 

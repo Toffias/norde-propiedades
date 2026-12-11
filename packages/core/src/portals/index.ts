@@ -148,6 +148,7 @@ export type {
   PortalConnector,
   MercadoLibrePropertyValidator,
   MercadoLibrePropertyValidation,
+  MercadoLibreValidationOutcome,
   PortalCredentialsMissingError,
   PortalListingContent,
   PortalListingState,

@@ -239,6 +239,10 @@ export type ListingIdInput = z.input<typeof ListingIdInputSchema>;
 
 export const ValidateMercadoLibreListingInputSchema = ListingIdInputSchema.extend({
   expectedSellerId: z.string().regex(/^\d+$/),
+  compareWithoutAttribute: z
+    .string()
+    .regex(/^[A-Z][A-Z0-9_]{0,99}$/)
+    .optional(),
 });
 export type ValidateMercadoLibreListingInput = z.input<
   typeof ValidateMercadoLibreListingInputSchema

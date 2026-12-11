@@ -44,8 +44,8 @@ export interface DevelopmentListingContent {
 
 export type PortalListingContent = PropertyListingContent | DevelopmentListingContent;
 
-/** Respuesta de la validación previa de ML. Los valores del cuerpo enviado quedan en el servidor. */
-export interface MercadoLibrePropertyValidation {
+/** HTTP y códigos del validador. Los valores enviados no forman parte del resultado. */
+export interface MercadoLibreValidationOutcome {
   readonly httpStatus: number;
   readonly requestId: string | undefined;
   readonly errorCode: string | undefined;
@@ -54,8 +54,12 @@ export interface MercadoLibrePropertyValidation {
     readonly code: string | undefined;
     readonly type: string | undefined;
     readonly references: readonly string[];
+    readonly attributeIds: readonly string[];
   }[];
   readonly warnings: readonly string[];
+}
+
+export interface MercadoLibrePropertyValidation extends MercadoLibreValidationOutcome {
   readonly payload: {
     readonly categoryId: string;
     readonly officialStoreId: number | null;
@@ -64,6 +68,7 @@ export interface MercadoLibrePropertyValidation {
     readonly attributeCount: number;
     readonly descriptionLength: number;
   };
+  readonly comparison?: MercadoLibreValidationOutcome & { readonly omittedAttribute: string };
 }
 
 /** Valida el alta de una propiedad sin crear ni actualizar ítems en MercadoLibre. */
@@ -71,6 +76,7 @@ export interface MercadoLibrePropertyValidator {
   validatePropertyCreate(
     content: PropertyListingContent,
     expectedSellerId: string,
+    compareWithoutAttribute?: string,
   ): Promise<Result<MercadoLibrePropertyValidation, PortalSyncError | PortalAccountChangedError>>;
 }
 

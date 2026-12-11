@@ -516,3 +516,23 @@ Con `includeSecondaryPictures`, la portada se evaluó como `thumbnail` y las otr
 |        8 | `816570-MLA121762787428_122026` | 1200x900                | `other`     | `1e80d5e19e8b279f06e338d1753002c6` |
 
 Con `includeReferenceMatches`, la búsqueda `sku` sin filtro de estado devolvió HTTP 200 y un único resultado, `MLA4304268826`, para la referencia local de P0007. La búsqueda `seller_sku` con ese mismo código devolvió 200 y cero resultados. El control P0006 recuperó los 4 IDs cerrados conocidos con su referencia local por `sku`. La comprobación cubre los reemplazos indexados bajo la misma referencia, y queda abierta la duplicación por otras referencias o en otra cuenta. El original siguió `closed` con `last_updated: 2026-12-11T02:51:09.927Z`, cero infracciones y sin moderación visible. [Ítems y búsquedas](https://developers.mercadolibre.com.ar/es_ar/api-docs-es/items-y-busquedas)
+
+## 23. Traza para el próximo cambio de estado (D‑43)
+
+Para reconstruir en orden el envío, la respuesta, la primera observación activa y el estado posterior de un aviso, Norde deja tres registros en los logs de `gestion` (sin tokens, datos de contacto ni URLs firmadas):
+
+| Registro                                      | Mensaje                                                               | Qué tiene                                                                                                                                                                                                                                      |
+| --------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `trace: mercadolibre.write`, `phase: sending` | `MercadoLibre write sending`                                          | Se registra **antes** de mandar cada `POST` o `PUT`: `attemptId`, método, ruta sin query, MLA si la ruta lo nombra, ID de la publicación (`listingId`) si el cuerpo lo lleva, nombres de los campos enviados, estado pedido y hora UTC (`at`). |
+| `phase: answered` o `phase: no_response`      | `MercadoLibre write answered` / `MercadoLibre write without response` | El mismo `attemptId`, con el HTTP y el `x-request-id` cuando Mercado Libre respondió; `no_response` si el pedido no tuvo respuesta (red o timeout).                                                                                            |
+| `trace: mercadolibre.notification`            | `MercadoLibre item notification received`                             | Toda notificación `items`, también la de un aviso que Norde todavía no vinculó (`linked: false`): MLA, `applicationId` (la app que recibe el aviso), `attempts`, `sentAt` de ML y `receivedAt` de Norde.                                       |
+
+Las actualizaciones y bajas se correlacionan con la publicación por el MLA de la ruta; el alta, por `listingId` (`seller_custom_field`).
+
+**Lecturas directas durante la activación.** La conciliación agrupa lecturas en ventanas de 60 segundos. Para observar la republicación manual de P0007 se lee el aviso directo con el script de diagnóstico, que solo hace `GET`:
+
+```powershell
+node scripts/ops/mercadolibre-diagnostico.mjs observar <vendedor> <MLA nuevo> 20 30
+```
+
+Emite una línea JSON con la primera lectura, cada cambio de `status`, `sub_status`, `tags`, `last_updated` o `stop_time` (y `parent_item_id`, `x-request-id` y hora UTC) y la última. Un pedido sin respuesta queda como `networkError`, distinto de una respuesta HTTP de Mercado Libre. Usa `MERCADOLIBRE_ACCESS_TOKEN` del entorno y verifica que el OAuth y el aviso sean del vendedor indicado.

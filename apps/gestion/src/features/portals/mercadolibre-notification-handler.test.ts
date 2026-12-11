@@ -83,7 +83,17 @@ describe('MercadoLibre notifications', () => {
     expect(items).toEqual([['3773207548', 'MLA686791111']]);
     expect(notified).toEqual([]);
     expect(info).toHaveBeenCalledWith(
-      { portal: 'mercadolibre', topic: 'items', externalId: 'MLA686791111' },
+      {
+        trace: 'mercadolibre.notification',
+        portal: 'mercadolibre',
+        topic: 'items',
+        externalId: 'MLA686791111',
+        linked: true,
+        applicationId: APP_ID,
+        attempts: 1,
+        sentAt: '2026-10-18T13:44:33.006Z',
+        receivedAt: '1970-01-01T00:00:00.000Z',
+      },
       'MercadoLibre item notification received',
     );
 
@@ -91,7 +101,11 @@ describe('MercadoLibre notifications', () => {
     const ignored = await notOurs.post({ ...LEAD, topic: 'items', resource: '/items/MLA1' });
     // Igual que uno propio: la respuesta no dice qué avisos son de Norde.
     expect(await ignored.json()).toEqual({ received: true });
-    expect(notOurs.info).not.toHaveBeenCalled();
+    // Un aviso todavía sin vincular (republicado desde el panel de ML) también queda en la traza.
+    expect(notOurs.info).toHaveBeenCalledWith(
+      expect.objectContaining({ externalId: 'MLA1', linked: false }),
+      'MercadoLibre item notification received',
+    );
   });
 
   it('accepts and ignores other topics and accounts Norde has not connected', async () => {

@@ -6,7 +6,8 @@ const API = 'https://api.mercadolibre.com';
 const USAGE = `Usá MERCADOLIBRE_ACCESS_TOKEN en el entorno y un ID de vendedor explícito.
   node scripts/ops/mercadolibre-diagnostico.mjs item <vendedor> <MLA...>
   node scripts/ops/mercadolibre-diagnostico.mjs validar <vendedor> <cuerpo-del-alta.json>
-  node scripts/ops/mercadolibre-diagnostico.mjs fotos <vendedor> <comparacion.json>`;
+  node scripts/ops/mercadolibre-diagnostico.mjs fotos <vendedor> <comparacion.json>
+  node scripts/ops/mercadolibre-diagnostico.mjs observar <vendedor> <MLA...> [minutos=20] [segundos=30]`;
 
 function codes(body) {
   return {
@@ -102,6 +103,56 @@ async function readItem(request, sellerId, itemId) {
   };
 }
 
+/** Lo que se guarda de cada lectura directa del aviso: estado, motivos y fechas. */
+function observation(at, read) {
+  if (read.networkError) return { at, networkError: true };
+  const { response, body } = read;
+  return {
+    at,
+    http: response.status,
+    requestId: response.headers.get('x-request-id') ?? undefined,
+    status: body?.status,
+    subStatus: body?.sub_status,
+    tags: body?.tags,
+    lastUpdated: body?.last_updated,
+    stopTime: body?.stop_time,
+    parentItemId: body?.parent_item_id,
+  };
+}
+
+/** La parte de una lectura que cambia el estado: sin la hora ni el identificador del pedido. */
+function stateKey({ http, networkError, status, subStatus, tags, lastUpdated, stopTime }) {
+  return JSON.stringify({ http, networkError, status, subStatus, tags, lastUpdated, stopTime });
+}
+
+/**
+ * Lee el aviso directo cada `intervalSeconds` durante `minutes` (D-43) y emite la primera lectura,
+ * cada cambio y la última, con la hora UTC. Un pedido sin respuesta queda como `networkError`, para
+ * distinguirlo de una respuesta HTTP de Mercado Libre. Solo lee: no modifica el aviso.
+ */
+export async function observe(request, itemId, options) {
+  const { minutes, intervalSeconds, now, sleep, emit } = options;
+  const until = now().getTime() + minutes * 60_000;
+  let previous;
+  let last;
+  let reads = 0;
+  for (;;) {
+    const read = await request(`/items/${itemId}`).then(
+      (value) => value,
+      () => ({ networkError: true }),
+    );
+    reads += 1;
+    last = observation(now().toISOString(), read);
+    const key = stateKey(last);
+    if (key !== previous) emit({ ...last, change: previous === undefined ? 'first' : 'changed' });
+    previous = key;
+    if (now().getTime() + intervalSeconds * 1000 > until) break;
+    await sleep(intervalSeconds * 1000);
+  }
+  emit({ ...last, change: 'last', reads });
+  return { itemId, reads, last };
+}
+
 async function diagnosePhotos(request, input) {
   const { category_id, title, picture_type = 'thumbnail', withWatermark, withoutWatermark } = input;
   if (!/^MLA\d+$/.test(category_id) || !['thumbnail', 'other'].includes(picture_type)) {
@@ -129,12 +180,18 @@ async function diagnosePhotos(request, input) {
   return { withWatermark: marked, withoutWatermark: clean };
 }
 
-export async function diagnose([command, sellerId, argument, ...extra], { fetch, token }) {
+export async function diagnose(
+  [command, sellerId, argument, ...extra],
+  { fetch, token, now = () => new Date(), sleep = defaultSleep, emit = ignoreLine },
+) {
+  const [minutes = 20, intervalSeconds = 30] = extra.map(Number);
   if (
-    !['item', 'validar', 'fotos'].includes(command) ||
+    !['item', 'validar', 'fotos', 'observar'].includes(command) ||
     !/^\d+$/.test(sellerId) ||
     argument === undefined ||
-    extra.length > 0 ||
+    (command === 'observar' ? extra.length > 2 : extra.length > 0) ||
+    !(minutes > 0 && minutes <= 240) ||
+    !(intervalSeconds >= 5 && intervalSeconds <= 600) ||
     !token?.trim()
   ) {
     throw new Error(USAGE);
@@ -148,6 +205,15 @@ export async function diagnose([command, sellerId, argument, ...extra], { fetch,
     );
   }
   if (command === 'item') return readItem(request, sellerId, argument);
+  if (command === 'observar') {
+    if (!/^MLA\d+$/.test(argument))
+      throw new Error('El ID del aviso debe ser MLA seguido de dígitos.');
+    const first = await request(`/items/${argument}`);
+    if (first.response.ok && String(first.body?.seller_id) !== sellerId) {
+      throw new Error('El aviso pertenece a otro vendedor.');
+    }
+    return observe(request, argument, { minutes, intervalSeconds, now, sleep, emit });
+  }
 
   const input = JSON.parse(await readFile(argument, 'utf8'));
   if (command === 'fotos') return diagnosePhotos(request, input);
@@ -155,11 +221,22 @@ export async function diagnose([command, sellerId, argument, ...extra], { fetch,
   return responseInfo(response, body);
 }
 
+/** Sin `emit`, las lecturas intermedias no se muestran: queda el resultado final. */
+function ignoreLine() {
+  return undefined;
+}
+
+function defaultSleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const result = await diagnose(process.argv.slice(2), {
       fetch: globalThis.fetch,
       token: process.env.MERCADOLIBRE_ACCESS_TOKEN,
+      // Una línea JSON por lectura relevante, para seguirla mientras corre.
+      emit: (line) => console.log(JSON.stringify(line)),
     });
     console.log(JSON.stringify(result, null, 2));
   } catch (error) {

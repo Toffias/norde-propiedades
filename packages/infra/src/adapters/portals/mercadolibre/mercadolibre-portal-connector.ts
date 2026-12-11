@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import type {
   CreatedListingState,
   DevelopmentListingContent,
@@ -73,6 +75,39 @@ export interface MercadoLibrePortalConnectorOptions {
   readonly logger: InfraLogger;
   readonly apiBaseUrl?: string;
   readonly fetch?: typeof fetch;
+  /** La hora de la traza de escrituras (D-43); por defecto, la del sistema. */
+  readonly now?: () => Date;
+  /** El identificador de cada intento de escritura; por defecto, un UUID al azar. */
+  readonly attemptId?: () => string;
+}
+
+const ITEM_IN_PATH = /^\/items\/([A-Z]{3}\d{1,20})(?:[/?]|$)/;
+
+/**
+ * Lo que identifica una escritura en la traza (D-43): el intento, la ruta sin query, el aviso de
+ * MercadoLibre si la ruta lo nombra y la publicación de Norde si el cuerpo la lleva. Del cuerpo
+ * solo van los nombres de los campos: nunca valores (contactos, URLs firmadas de fotos).
+ */
+function writeTrace(
+  attemptId: string,
+  portal: PortalId,
+  method: 'POST' | 'PUT',
+  path: string,
+  body: object | undefined,
+) {
+  const sent: Readonly<Record<string, unknown>> = { ...body };
+  const route = path.split('?')[0] ?? path;
+  return {
+    trace: 'mercadolibre.write',
+    attemptId,
+    portal,
+    method,
+    path: route,
+    externalId: ITEM_IN_PATH.exec(route)?.[1],
+    listingId: typeof sent.seller_custom_field === 'string' ? sent.seller_custom_field : undefined,
+    fields: Object.keys(sent),
+    ...(typeof sent.status === 'string' ? { state: sent.status } : {}),
+  };
 }
 
 /**
@@ -213,10 +248,14 @@ type Call = Result<unknown, PortalSyncError>;
 export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibrePropertyValidator {
   readonly #fetch: typeof fetch;
   readonly #baseUrl: string;
+  readonly #now: () => Date;
+  readonly #attemptId: () => string;
 
   constructor(private readonly options: MercadoLibrePortalConnectorOptions) {
     this.#fetch = options.fetch ?? fetch;
     this.#baseUrl = options.apiBaseUrl ?? 'https://api.mercadolibre.com';
+    this.#now = options.now ?? (() => new Date());
+    this.#attemptId = options.attemptId ?? randomUUID;
   }
 
   problems(_portal: PortalId, content: PortalListingContent): readonly string[] {
@@ -869,23 +908,38 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     const { logger, tokens } = this.options;
     const token = accessToken === undefined ? await tokens.accessToken(portal) : ok(accessToken);
     if (token.isErr()) return err(token.error);
+    // Toda escritura queda en la traza antes de mandarla y otra vez con su resultado (D-43), así
+    // se distingue un pedido que no tuvo respuesta de una respuesta HTTP de MercadoLibre.
+    const trace =
+      method === 'GET' ? undefined : writeTrace(this.#attemptId(), portal, method, path, body);
+    if (trace) {
+      logger.info(
+        { ...trace, phase: 'sending', at: this.#now().toISOString() },
+        'MercadoLibre write sending',
+      );
+    }
     const sentRequest = await this.#request(portal, method, path, token.value, body);
-    if (sentRequest.isErr()) return err(sentRequest.error);
+    if (sentRequest.isErr()) {
+      if (trace) {
+        logger.warn(
+          { ...trace, phase: 'no_response', at: this.#now().toISOString() },
+          'MercadoLibre write without response',
+        );
+      }
+      return err(sentRequest.error);
+    }
     const response = sentRequest.value;
     const payload: unknown = await response.json().catch(() => undefined);
-    if (method !== 'GET') {
-      // Toda escritura queda en el log (sin el contenido): qué se le pidió a MercadoLibre y cuándo.
-      const sent: Readonly<Record<string, unknown>> = { ...body };
+    if (trace) {
       logger.info(
         {
-          portal,
-          method,
-          path,
+          ...trace,
+          phase: 'answered',
+          at: this.#now().toISOString(),
           status: response.status,
-          fields: Object.keys(sent),
-          ...(typeof sent.status === 'string' ? { state: sent.status } : {}),
+          requestId: response.headers.get('x-request-id') ?? undefined,
         },
-        'MercadoLibre write sent',
+        'MercadoLibre write answered',
       );
     }
     if (response.ok) return ok(payload);

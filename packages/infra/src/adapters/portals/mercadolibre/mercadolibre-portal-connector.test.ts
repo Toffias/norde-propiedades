@@ -108,6 +108,8 @@ function setup(
     locations,
     logger,
     fetch: fakeFetch,
+    now: () => new Date('2026-12-11T02:51:07.517Z'),
+    attemptId: () => 'attempt-1',
   });
   return { connector, requests, logs };
 }
@@ -291,11 +293,24 @@ describe('MercadoLibrePortalConnector.create', () => {
       },
       seller_contact: { country_code2: '54', phone2: '91166000000' },
     });
-    // Toda escritura queda en el log, con los campos que llevó y sin su contenido.
+    // Toda escritura queda en la traza antes de mandarla y con su respuesta, con los campos que
+    // llevó y sin su contenido.
     const writes = logs
-      .map((line) => JSON.parse(line) as { method?: string; path?: string; fields?: string[] })
-      .filter((line) => line.method === 'POST' && line.fields !== undefined);
-    expect(writes[0]).toMatchObject({ path: '/items', status: 201 });
+      .map(
+        (line) =>
+          JSON.parse(line) as {
+            trace?: string;
+            method?: string;
+            path?: string;
+            phase?: string;
+            attemptId?: string;
+            fields?: string[];
+          },
+      )
+      .filter((line) => line.trace === 'mercadolibre.write' && line.method === 'POST');
+    expect(writes.map((w) => w.phase)).toEqual(['sending', 'answered']);
+    expect(writes[1]).toMatchObject({ path: '/items', status: 201 });
+    expect(writes[0]?.attemptId).toBe(writes[1]?.attemptId);
     expect(writes[0]?.fields).toContain('seller_contact');
     // Ni el token ni los datos de contacto en los logs.
     expect(logs.join()).not.toContain('APP_USR');
@@ -1159,5 +1174,51 @@ describe('MercadoLibrePortalConnector with developments', () => {
 
     expect(requests.map((r) => r.method)).toEqual(['GET', 'PUT']);
     expect(requests[1]?.body).toEqual({ status: 'paused' });
+  });
+});
+
+describe('MercadoLibrePortalConnector write trace (D-43)', () => {
+  const traceOf = (logs: string[]) =>
+    logs
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .filter((line) => line.trace === 'mercadolibre.write');
+
+  it('records the write before sending it and its answer with the request id', async () => {
+    const { connector, logs } = setup([
+      () => Response.json(ACTIVE_ITEM),
+      () => Response.json({}, { headers: { 'x-request-id': 'req-123' } }),
+    ]);
+    unwrap(await connector.close('mercadolibre', 'MLA3879350706'));
+    expect(traceOf(logs)).toEqual([
+      expect.objectContaining({
+        attemptId: 'attempt-1',
+        phase: 'sending',
+        method: 'PUT',
+        path: '/items/MLA3879350706',
+        externalId: 'MLA3879350706',
+        state: 'closed',
+        at: '2026-12-11T02:51:07.517Z',
+      }),
+      expect.objectContaining({
+        attemptId: 'attempt-1',
+        phase: 'answered',
+        status: 200,
+        requestId: 'req-123',
+      }),
+    ]);
+    expect(logs.join()).not.toContain('APP_USR');
+  });
+
+  it('tells a write without response from an HTTP answer', async () => {
+    const { connector, logs } = setup([
+      () => Response.json(ACTIVE_ITEM),
+      () => Promise.reject(new TypeError('fetch failed')),
+    ]);
+    expect(unwrapErr(await connector.close('mercadolibre', 'MLA3879350706'))).toEqual({
+      type: 'PortalUnavailable',
+    });
+    const trace = traceOf(logs);
+    expect(trace.map((line) => line.phase)).toEqual(['sending', 'no_response']);
+    expect(trace[1]).not.toHaveProperty('status');
   });
 });

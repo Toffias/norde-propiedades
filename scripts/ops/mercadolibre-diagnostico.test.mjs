@@ -105,3 +105,57 @@ test('diagnostica el mismo rol de imagen y conserva los códigos de ambas versio
   assert.deepEqual(result.withoutWatermark.diagnostics[0].detections, []);
   assert.equal(api.requests.length, 3);
 });
+
+test('observa el aviso con lecturas directas y emite solo el primero, los cambios y el último', async () => {
+  let clock = Date.parse('2026-12-11T02:50:00.000Z');
+  const states = ['not_yet_active', 'active', 'active', 'closed'];
+  let read = 0;
+  const api = mockApi({
+    [`GET /items/${ITEM}`]: () => {
+      const status = read === 0 ? 'not_yet_active' : states[Math.min(read - 1, states.length - 1)];
+      read += 1;
+      if (read === 3) throw new TypeError('fetch failed');
+      return Response.json(
+        { id: ITEM, seller_id: Number(SELLER), status, sub_status: [], tags: [] },
+        { headers: { 'x-request-id': `req-${read}` } },
+      );
+    },
+  });
+  const lines = [];
+  const result = await diagnose(['observar', SELLER, ITEM, '2', '30'], {
+    ...api,
+    now: () => new Date(clock),
+    sleep: async (ms) => {
+      clock += ms;
+    },
+    emit: (line) => lines.push(line),
+  });
+
+  assert.equal(result.reads, 5);
+  assert.deepEqual(
+    lines.map(({ change, status, networkError }) => [
+      change,
+      status ?? null,
+      networkError ?? false,
+    ]),
+    [
+      ['first', 'not_yet_active', false],
+      ['changed', null, true],
+      ['changed', 'active', false],
+      ['changed', 'closed', false],
+      ['last', 'closed', false],
+    ],
+  );
+  assert.equal(lines[0].at, '2026-12-11T02:50:00.000Z');
+  assert.equal(lines[0].requestId, 'req-2');
+  assert(api.requests.every(({ methodPath }) => methodPath.startsWith('GET ')));
+});
+
+test('rechaza observar un aviso de otro vendedor o con parámetros fuera de rango', async () => {
+  const api = mockApi({
+    [`GET /items/${ITEM}`]: () => Response.json({ id: ITEM, seller_id: 1, status: 'active' }),
+  });
+  await assert.rejects(diagnose(['observar', SELLER, ITEM], api), /otro vendedor/);
+  await assert.rejects(diagnose(['observar', SELLER, ITEM, '0'], api), /Usá/);
+  await assert.rejects(diagnose(['observar', SELLER, ITEM, '20', '1'], api), /Usá/);
+});

@@ -32,6 +32,9 @@ const NotificationSchema = z.object({
   resource: z.string().trim().max(200).optional(),
   user_id: NumericId,
   application_id: NumericId,
+  /** Cuántas veces la mandó MercadoLibre y cuándo: solo para la traza, nunca como dato. */
+  attempts: z.number().int().nonnegative().max(1000).optional().catch(undefined),
+  sent: z.string().trim().max(40).optional().catch(undefined),
 });
 
 type Notice = Result<{ readonly portal: string | undefined }, { readonly type: string }>;
@@ -84,6 +87,7 @@ export function createMercadoLibreNotificationHandler(
     if (!body.success) return Response.json({ error: 'invalid body' }, { status: 400 });
 
     const { topic, resource, user_id: userId, application_id: applicationId } = body.data;
+    const receivedAt = new Date(options.now()).toISOString();
     if (applicationId !== options.applicationId) {
       options.logger.warn({ ip, topic }, 'MercadoLibre notification for another application');
       return Response.json({ error: 'forbidden' }, { status: 403 });
@@ -102,16 +106,26 @@ export function createMercadoLibreNotificationHandler(
       );
       return Response.json({ error: 'internal error' }, { status: 500 });
     }
-    if (notified.value.portal === undefined) {
-      // Un aviso que no es de Norde (todavía de Tokko) es normal: solo se loguea el de contactos.
-      if (itemId === undefined) {
-        options.logger.warn({ topic }, 'MercadoLibre notification for an account not connected');
-      }
-    } else if (itemId !== undefined) {
+    if (itemId !== undefined) {
+      // Todo cambio de un aviso queda en la traza (D-43), también el de un aviso que Norde todavía
+      // no vinculó (uno de Tokko, o uno republicado desde el panel de ML): así se lo puede seguir
+      // desde antes de tomarlo. El `application_id` es el de la app que recibe el aviso.
       options.logger.info(
-        { portal: notified.value.portal, topic, externalId: itemId },
+        {
+          trace: 'mercadolibre.notification',
+          topic,
+          externalId: itemId,
+          linked: notified.value.portal !== undefined,
+          ...(notified.value.portal === undefined ? {} : { portal: notified.value.portal }),
+          applicationId,
+          attempts: body.data.attempts,
+          sentAt: body.data.sent,
+          receivedAt,
+        },
         'MercadoLibre item notification received',
       );
+    } else if (notified.value.portal === undefined) {
+      options.logger.warn({ topic }, 'MercadoLibre notification for an account not connected');
     }
     return accepted();
   };

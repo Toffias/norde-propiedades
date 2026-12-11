@@ -1,0 +1,1 @@
+ALTER TABLE "core"."branches" ADD COLUMN "contact_schedule" text;

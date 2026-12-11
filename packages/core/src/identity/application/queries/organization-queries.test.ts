@@ -23,6 +23,7 @@ const DETAIL: BranchDetail = {
   name: 'Casa central',
   logoUrl: undefined,
   pdfContactText: undefined,
+  contactSchedule: undefined,
   address: undefined,
   email: undefined,
   phone: undefined,

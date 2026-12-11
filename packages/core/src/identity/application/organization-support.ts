@@ -18,12 +18,22 @@ import type { Team } from '../domain/team';
 // conversión de los datos de contacto a value objects.
 
 export function branchAuditState(branch: Branch): AuditState {
-  const { name, logoUrl, address, email, phone, whatsapp, pdfContactText, isMain } =
-    branch.toSnapshot();
+  const {
+    name,
+    logoUrl,
+    address,
+    email,
+    phone,
+    whatsapp,
+    pdfContactText,
+    contactSchedule,
+    isMain,
+  } = branch.toSnapshot();
   return {
     name,
     logoUrl,
     pdfContactText,
+    contactSchedule,
     address,
     email: email?.value,
     phone: phone?.e164,
@@ -71,6 +81,7 @@ export function branchContact(data: {
   readonly address?: string | undefined;
   readonly email?: string | undefined;
   readonly phone?: string | undefined;
+  readonly contactSchedule?: string | undefined;
   readonly whatsapp: string;
 }): Result<BranchContact, InvalidEmailError | InvalidPhoneError> {
   const email = optional(data.email, (value) => Email.create(value));
@@ -87,6 +98,7 @@ export function branchContact(data: {
     address: data.address,
     email: email.value,
     phone: phone.value,
+    contactSchedule: data.contactSchedule,
     whatsapp: whatsapp.value,
   });
 }

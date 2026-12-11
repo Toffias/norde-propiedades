@@ -251,6 +251,8 @@ export function listingAttributes(content: PropertyListingContent): MlAttribute[
     add('SUITABLE_FOR_MORTGAGE_LOAN', yesNo(source.creditEligible));
   }
   if (!(source.kind === 'ph' && operation === 'sale')) add('PROPERTY_CODE', source.code);
+  // El horario de atención de la sucursal: existe en todas las categorías. Sin dato no se manda.
+  add('CONTACT_SCHEDULE', source.contact.schedule?.slice(0, 255));
   const category = categoryOf(source.kind, operation);
   if (category !== undefined) attributes.push(...featureAttributes(category, source));
   return attributes;

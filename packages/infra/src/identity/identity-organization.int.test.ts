@@ -116,6 +116,7 @@ describe('branches against Postgres', () => {
         name: 'Casa central',
         whatsapp: '+5491140001000',
         pdfContactText: 'Lunes a viernes de 9 a 18',
+        contactSchedule: 'Lun a Vie de 10 a 18',
       },
       ADMIN,
     );
@@ -123,6 +124,7 @@ describe('branches against Postgres', () => {
     const { branchId } = result.value;
 
     expect((await query.findBranch(branchId))?.pdfContactText).toBe('Lunes a viernes de 9 a 18');
+    expect((await query.findBranch(branchId))?.contactSchedule).toBe('Lun a Vie de 10 a 18');
     expect(await new DrizzleDocumentContacts(db).branch(branchId)).toMatchObject({
       name: 'Casa central',
       whatsapp: '+5491140001000',

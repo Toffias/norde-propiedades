@@ -21,6 +21,7 @@ function newBranch(isFirst: boolean) {
     name: '  Sucursal Belgrano ',
     logoUrl: undefined,
     pdfContactText: undefined,
+    contactSchedule: undefined,
     address: '  ',
     email: unwrap(Email.create('belgrano@norde.com.ar')),
     phone: undefined,
@@ -92,6 +93,10 @@ describe('Branch', () => {
     branch.update(contact, LATER);
     branch.update(contact, LATER);
     expect(branch.toSnapshot().pdfContactText).toBe('Lunes a viernes de 9 a 18');
+    expect(branch.pullEvents().map((e) => e.type)).toEqual(['identity.branch_updated']);
+
+    branch.update({ ...contact, contactSchedule: '  Lun a Vie de 10 a 18  ' }, LATER);
+    expect(branch.toSnapshot().contactSchedule).toBe('Lun a Vie de 10 a 18');
     expect(branch.pullEvents().map((e) => e.type)).toEqual(['identity.branch_updated']);
 
     branch.update({ ...contact, pdfContactText: '   ' }, LATER);

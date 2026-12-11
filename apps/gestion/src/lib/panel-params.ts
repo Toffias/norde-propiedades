@@ -56,3 +56,15 @@ export function parsePanelPage(params: SearchParams): number {
 export type PanelData<T> =
   | { readonly id: string; readonly ok: true; readonly value: T }
   | { readonly id: string; readonly ok: false; readonly message: string };
+
+/**
+ * `key` del formulario de un panel de edición: cambia si cambian los datos que carga.
+ *
+ * El formulario toma sus valores iniciales al montarse. Al volver a abrir el panel, primero se
+ * muestran los últimos datos que se tenían (`useLastDefined`, los de antes de guardar) y después
+ * llegan los del servidor: con la `key` solo por ID, el formulario no se volvía a montar y seguía
+ * mostrando los viejos, y otro "Guardar" los volvía a escribir.
+ */
+export function panelFormKey(id: string, data: unknown): string {
+  return `${id}:${JSON.stringify(data)}`;
+}

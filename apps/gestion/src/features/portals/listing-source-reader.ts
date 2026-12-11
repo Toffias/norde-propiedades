@@ -102,6 +102,7 @@ export function contactOf(branch: BranchDetail | undefined): ListingSource['cont
     email: branch?.email,
     phone: branch?.phone,
     whatsapp: branch?.whatsapp,
+    schedule: branch?.contactSchedule,
   };
 }
 
@@ -182,6 +183,7 @@ export function listingSourceReader(deps: ListingSourceDeps): ListingSourceReade
           depthM: c.depthM,
         },
         floor: designationOf(property.address).floor,
+        unit: designationOf(property.address).unit,
         featureKeys: property.features.map((f) => f.key),
         expensesCents: property.deal.expensesCents,
         creditEligible: property.deal.creditEligible,

@@ -39,6 +39,8 @@ export interface ListingSourceContact {
   readonly phone: string | undefined;
   /** E.164. MercadoLibre lo exige en todo aviso de inmuebles. */
   readonly whatsapp: string | undefined;
+  /** Horario de atención de la sucursal, en texto libre. */
+  readonly schedule: string | undefined;
 }
 
 /**
@@ -95,6 +97,11 @@ export interface ListingSource {
    * aparte ("piso de la unidad"); nunca va en la dirección.
    */
   readonly floor: string | undefined;
+  /**
+   * La unidad de la propiedad, tal como se cargó ("B", "12"). Nunca va en la dirección: solo la
+   * toma el portal que la guarda como dato privado (MercadoLibre no la muestra en el aviso).
+   */
+  readonly unit: string | undefined;
   /**
    * Las claves estables del catálogo de servicios, ambientes y adicionales que tiene marcadas
    * (`service-gas-natural`, `room-balcon`, `amenity-pileta`). Cada portal traduce las que conoce.

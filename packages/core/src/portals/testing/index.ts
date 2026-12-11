@@ -383,6 +383,7 @@ export function listingSource(overrides: Partial<ListingSource> = {}): ListingSo
       depthM: undefined,
     },
     floor: undefined,
+    unit: undefined,
     featureKeys: [],
     expensesCents: 8_000_000n,
     creditEligible: true,
@@ -393,6 +394,7 @@ export function listingSource(overrides: Partial<ListingSource> = {}): ListingSo
       email: 'ventas@norde.test',
       phone: '+541148000000',
       whatsapp: '+5491166000000',
+      schedule: undefined,
     },
     ...overrides,
   };
@@ -433,6 +435,7 @@ export function developmentListingSource(
       email: 'ventas@norde.test',
       phone: '+541148000000',
       whatsapp: '+5491166000000',
+      schedule: undefined,
     },
     units: [
       listingSource({

@@ -70,6 +70,7 @@ export function branchSnapshot(
     name: 'Casa central',
     logoUrl: undefined,
     pdfContactText: undefined,
+    contactSchedule: undefined,
     address: 'Av. Cabildo 1234, CABA',
     email: undefined,
     phone: undefined,

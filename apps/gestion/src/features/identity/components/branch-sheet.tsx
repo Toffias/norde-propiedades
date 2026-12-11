@@ -26,7 +26,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { runAction } from '../../../lib/action-result';
-import type { PanelData } from '../../../lib/panel-params';
+import { panelFormKey, type PanelData } from '../../../lib/panel-params';
 import {
   EntitySheet,
   SheetError,
@@ -55,6 +55,11 @@ const TEXT_FIELDS: readonly {
   { name: 'phone', label: 'Teléfono', type: 'tel' },
   { name: 'whatsapp', label: 'WhatsApp', type: 'tel', required: true },
   {
+    name: 'contactSchedule',
+    label: 'Horario de atención',
+    description: 'Se muestra en los avisos de los portales. Ej.: Lun a Vie de 10 a 18 hs.',
+  },
+  {
     name: 'logoUrl',
     label: 'Logo (URL)',
     type: 'url',
@@ -69,6 +74,7 @@ function initialValues(branch: BranchDetail | undefined): BranchValues {
     email: branch?.email ?? '',
     phone: branch?.phone ?? '',
     whatsapp: branch?.whatsapp ?? '',
+    contactSchedule: branch?.contactSchedule ?? '',
     logoUrl: branch?.logoUrl ?? '',
     pdfContactText: branch?.pdfContactText ?? '',
   };
@@ -135,7 +141,7 @@ export function BranchSheet({
           </div>
           <TabsContent value="details" className="flex min-h-0 flex-1 flex-col">
             <BranchForm
-              key={ready.id}
+              key={panelFormKey(ready.id, ready.value.branch)}
               branch={ready.value.branch}
               readOnly={!canEdit}
               onDone={close}

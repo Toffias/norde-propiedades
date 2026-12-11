@@ -83,6 +83,7 @@ export class DrizzleOrganizationQuery implements OrganizationQuery {
       name: row.name,
       logoUrl: row.logoUrl ?? undefined,
       pdfContactText: row.pdfContactText ?? undefined,
+      contactSchedule: row.contactSchedule ?? undefined,
       address: row.address ?? undefined,
       email: row.email ?? undefined,
       phone: row.phoneE164 ?? undefined,

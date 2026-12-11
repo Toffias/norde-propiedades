@@ -240,6 +240,9 @@ const OptionalText = (max: number) => z.string().trim().min(1).max(max).optional
 /** Renglones del contacto en texto libre de los PDF: más no entran en la cabecera ni en la tarjeta. */
 export const MAX_PDF_CONTACT_LINES = 6;
 
+/** Lo que admite MercadoLibre en el horario de contacto de un aviso. */
+export const MAX_CONTACT_SCHEDULE_LENGTH = 255;
+
 const BranchFields = {
   name: z.string().trim().min(1).max(80),
   /** Logo para portales y PDF. Por ahora una URL (todavía no hay subida de archivos). */
@@ -250,6 +253,8 @@ const BranchFields = {
   address: OptionalText(200),
   email: z.string().trim().toLowerCase().max(254).pipe(z.email()).optional(),
   phone: OptionalText(40),
+  /** Horario de atención, en texto libre: los portales lo muestran junto al contacto. */
+  contactSchedule: OptionalText(MAX_CONTACT_SCHEDULE_LENGTH),
   /** Obligatorio: es el contacto que se publica en los portales y en las fichas. */
   whatsapp: z.string().trim().min(1).max(40),
   /**
@@ -333,6 +338,7 @@ export interface BranchDetail {
   readonly address: string | undefined;
   readonly email: string | undefined;
   readonly phone: string | undefined;
+  readonly contactSchedule: string | undefined;
   readonly whatsapp: string;
   readonly isMain: boolean;
   readonly deletedAt: Date | undefined;

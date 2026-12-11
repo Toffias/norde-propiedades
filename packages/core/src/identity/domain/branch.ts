@@ -15,6 +15,8 @@ export interface BranchContact {
   readonly address: string | undefined;
   readonly email: Email | undefined;
   readonly phone: Phone | undefined;
+  /** Horario de atención, en texto libre: los portales lo muestran junto al contacto. */
+  readonly contactSchedule: string | undefined;
   /** Obligatorio: es el contacto que se publica en los portales y en las fichas. */
   readonly whatsapp: Phone;
   /** Contacto en texto libre para los PDF: reemplaza al de Mi empresa y a los datos de arriba. */
@@ -53,11 +55,13 @@ const MAX_NAME_LENGTH = 80;
 function clean(contact: BranchContact): BranchContact {
   const address = contact.address?.trim();
   const pdfContactText = contact.pdfContactText?.trim();
+  const contactSchedule = contact.contactSchedule?.trim();
   return {
     ...contact,
     name: contact.name.trim().slice(0, MAX_NAME_LENGTH),
     address: address === '' ? undefined : address,
     pdfContactText: pdfContactText === '' ? undefined : pdfContactText,
+    contactSchedule: contactSchedule === '' ? undefined : contactSchedule,
   };
 }
 
@@ -71,6 +75,7 @@ function contactKey(contact: BranchContact): string {
     contact.phone?.e164,
     contact.whatsapp.e164,
     contact.pdfContactText,
+    contact.contactSchedule,
   ]);
 }
 

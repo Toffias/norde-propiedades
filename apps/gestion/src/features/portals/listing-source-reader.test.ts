@@ -89,6 +89,7 @@ const BRANCH: BranchDetail = {
   name: 'Casa central',
   logoUrl: undefined,
   pdfContactText: undefined,
+  contactSchedule: undefined,
   address: undefined,
   email: 'ventas@norde.test',
   phone: '+541148000000',
@@ -173,10 +174,11 @@ describe('listingSourceReader', () => {
     ]);
   });
 
-  it('passes the floor apart, the lot sizes and the catalog keys, not the names', async () => {
+  it('passes the floor and unit apart, the lot sizes and the catalog keys, not the names', async () => {
     const { reader } = setup();
     const source = await reader.read(PROPERTY_ID);
     expect(source?.floor).toBe('4');
+    expect(source?.unit).toBe('B');
     expect(source?.characteristics).toMatchObject({ frontM: 8.66, depthM: undefined });
     expect(source?.featureKeys).toEqual(['service-gas-natural', 'room-balcon']);
   });

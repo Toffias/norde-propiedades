@@ -547,6 +547,13 @@
       "when": 1796943361031,
       "tag": "0077_system_health_permission",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1796948005719,
+      "tag": "0078_branch_contact_schedule",
+      "breakpoints": true
     }
   ]
 }

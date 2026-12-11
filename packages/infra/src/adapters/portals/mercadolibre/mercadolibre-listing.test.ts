@@ -96,6 +96,7 @@ describe('listingProblems', () => {
         email: undefined,
         phone: undefined,
         whatsapp: undefined,
+        schedule: undefined,
       },
     });
     const problems = listingProblems({ ...SALE, source });
@@ -260,6 +261,18 @@ describe('seller contact', () => {
       phone2: '66000000',
       email: 'ventas@norde.test',
       webpage: '',
+    });
+  });
+
+  it('sends the contact schedule of the branch, and nothing when it has none', () => {
+    const source = listingSource();
+    const ids = (s: typeof source) => listingAttributes({ ...SALE, source: s }).map((a) => a.id);
+    expect(ids(source)).not.toContain('CONTACT_SCHEDULE');
+
+    const contact = { ...source.contact, schedule: 'Lun a Vie de 10 a 18 hs' };
+    expect(listingAttributes({ ...SALE, source: { ...source, contact } })).toContainEqual({
+      id: 'CONTACT_SCHEDULE',
+      value_name: 'Lun a Vie de 10 a 18 hs',
     });
   });
 

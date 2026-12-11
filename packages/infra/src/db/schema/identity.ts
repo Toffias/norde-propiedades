@@ -240,6 +240,8 @@ export const branches = coreSchema.table(
     whatsappE164: text('whatsapp_e164').notNull(),
     /** Contacto en texto libre para los PDF: reemplaza al de Mi empresa. */
     pdfContactText: text('pdf_contact_text'),
+    /** Horario de atención en texto libre, para los portales. */
+    contactSchedule: text('contact_schedule'),
     isMain: boolean('is_main').notNull().default(false),
     ...timestamps(),
     ...authorship(),

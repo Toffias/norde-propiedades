@@ -155,6 +155,12 @@ describe('MercadoLibrePortalConnector.create', () => {
       },
       seller_contact: { country_code2: '549', area_code2: '11', phone2: '66000000' },
     });
+    // Toda escritura queda en el log, con los campos que llevó y sin su contenido.
+    const writes = logs
+      .map((line) => JSON.parse(line) as { method?: string; path?: string; fields?: string[] })
+      .filter((line) => line.method === 'POST' && line.fields !== undefined);
+    expect(writes[0]).toMatchObject({ path: '/items', status: 201 });
+    expect(writes[0]?.fields).toContain('seller_contact');
     // Ni el token ni los datos de contacto en los logs.
     expect(logs.join()).not.toContain('APP_USR');
     expect(logs.join()).not.toContain('91166000000');

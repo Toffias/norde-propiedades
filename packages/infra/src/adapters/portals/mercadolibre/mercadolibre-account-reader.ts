@@ -143,7 +143,13 @@ export class MercadoLibreAccountReader
         ids: ids.join(','),
         attributes: ITEM_STATE_ATTRIBUTES.join(','),
       });
-      const read = await this.#api.get(portal, `/items?${query.toString()}`);
+      const batch = await this.#api.get(portal, `/items?${query.toString()}`);
+      // MercadoLibre a veces rechaza el multiget (403) justo después de avisar un cambio: un aviso
+      // solo se vuelve a pedir directo, para no perder su estado en ese momento.
+      const read =
+        batch.isErr() && batch.error.type === 'PortalUnavailable' && externalIds.length === 1
+          ? await this.#single(portal, externalIds[0] ?? '')
+          : batch;
       if (read.isErr()) return err(read.error);
       const parsed = MultigetSchema.safeParse(read.value);
       if (!parsed.success) return this.#api.unexpected(portal, '/items');
@@ -182,6 +188,17 @@ export class MercadoLibreAccountReader
       }
     }
     return ok(states);
+  }
+
+  /** Un aviso leído directo (`/items/{id}`), con la forma de una respuesta del multiget. */
+  async #single(portal: PortalId, externalId: string): Promise<Result<unknown, ReadError>> {
+    const read = await this.#api.get(portal, `/items/${encodeURIComponent(externalId)}`, {
+      notFound: true,
+    });
+    if (read.isErr()) return err(read.error);
+    return ok([
+      read.value === undefined ? { code: 404, body: {} } : { code: 200, body: read.value },
+    ]);
   }
 
   async packages(input: {

@@ -252,6 +252,23 @@ describe('MercadoLibreAccountReader.states', () => {
     ]);
   });
 
+  it('reads a single listing directly when MercadoLibre rejects the multiget', async () => {
+    const { reader, requests } = setup([
+      () => Response.json({ message: 'forbidden' }, { status: 403 }),
+      () => Response.json(item('MLA1', 'active').body),
+    ]);
+    const states = unwrap(await reader.states('mercadolibre', ['MLA1']));
+    expect(states.get('MLA1')).toEqual({ state: 'active', reason: undefined });
+    expect(requests.map((r) => r.path)).toEqual(['/items', '/items/MLA1']);
+
+    // Con varios avisos no hay segundo intento: la conciliación diaria vuelve a pasar.
+    const batch = setup([() => Response.json({ message: 'forbidden' }, { status: 403 })]);
+    expect(unwrapErr(await batch.reader.states('mercadolibre', ['MLA1', 'MLA2']))).toEqual({
+      type: 'PortalUnavailable',
+    });
+    expect(batch.requests).toHaveLength(1);
+  });
+
   it('asks for at most 20 listings per request', async () => {
     const ids = Array.from({ length: 21 }, (_, i) => `MLA${(i + 1).toString()}`);
     const { reader, requests } = setup([

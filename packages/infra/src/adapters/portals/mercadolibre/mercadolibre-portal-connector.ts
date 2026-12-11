@@ -683,6 +683,21 @@ export class MercadoLibrePortalConnector implements PortalConnector {
     }
 
     const payload: unknown = await response.json().catch(() => undefined);
+    if (method !== 'GET') {
+      // Toda escritura queda en el log (sin el contenido): qué se le pidió a MercadoLibre y cuándo.
+      const sent: Readonly<Record<string, unknown>> = { ...body };
+      logger.info(
+        {
+          portal,
+          method,
+          path,
+          status: response.status,
+          fields: Object.keys(sent),
+          ...(typeof sent.status === 'string' ? { state: sent.status } : {}),
+        },
+        'MercadoLibre write sent',
+      );
+    }
     if (response.ok) return ok(payload);
 
     const detail = ErrorSchema.safeParse(payload).data;

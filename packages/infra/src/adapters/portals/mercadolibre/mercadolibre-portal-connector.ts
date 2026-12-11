@@ -79,7 +79,15 @@ export interface MercadoLibrePortalConnectorOptions {
   readonly now?: () => Date;
   /** El identificador de cada intento de escritura; por defecto, un UUID al azar. */
   readonly attemptId?: () => string;
+  /** La espera entre reintentos de una edición en conflicto (D-37); por defecto, un `setTimeout`. */
+  readonly sleep?: (ms: number) => Promise<void>;
 }
+
+/** Intentos de una edición que MercadoLibre rechaza por `item optimistic locking error` (409). */
+const OPTIMISTIC_LOCK_ATTEMPTS = 3;
+/** La espera antes del reintento `n` es `n` veces esto. */
+const OPTIMISTIC_LOCK_BACKOFF_MS = 500;
+const OPTIMISTIC_LOCK = /optimistic locking/i;
 
 const ITEM_IN_PATH = /^\/items\/([A-Z]{3}\d{1,20})(?:[/?]|$)/;
 
@@ -250,12 +258,14 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
   readonly #baseUrl: string;
   readonly #now: () => Date;
   readonly #attemptId: () => string;
+  readonly #sleep: (ms: number) => Promise<void>;
 
   constructor(private readonly options: MercadoLibrePortalConnectorOptions) {
     this.#fetch = options.fetch ?? fetch;
     this.#baseUrl = options.apiBaseUrl ?? 'https://api.mercadolibre.com';
     this.#now = options.now ?? (() => new Date());
     this.#attemptId = options.attemptId ?? randomUUID;
+    this.#sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   }
 
   problems(_portal: PortalId, content: PortalListingContent): readonly string[] {
@@ -898,6 +908,12 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     }
   }
 
+  /**
+   * Un pedido a MercadoLibre. Una edición (`PUT`) que ML rechaza por `item optimistic locking error`
+   * (otro cambio del mismo ítem en curso) se reintenta después de volver a leer el ítem, con espera
+   * creciente y hasta `OPTIMISTIC_LOCK_ATTEMPTS` veces; si sigue en conflicto queda como no
+   * disponible, para que el job lo reintente más tarde (D-37).
+   */
   async #call(
     portal: PortalId,
     method: 'GET' | 'POST' | 'PUT',
@@ -905,9 +921,40 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     body?: object,
     accessToken?: string,
   ): Promise<Call> {
+    for (let attempt = 1; ; attempt += 1) {
+      const sent = await this.#send(portal, method, path, body, accessToken);
+      if (!sent.optimisticLock) return sent.result;
+      if (attempt >= OPTIMISTIC_LOCK_ATTEMPTS) {
+        this.options.logger.warn(
+          { portal, method, path, attempts: attempt },
+          'MercadoLibre optimistic locking conflict persists: leaving it for a later retry',
+        );
+        return err({ type: 'PortalUnavailable' });
+      }
+      this.options.logger.warn(
+        { portal, method, path, attempt },
+        'MercadoLibre optimistic locking conflict: reading the item again before retrying',
+      );
+      await this.#sleep(OPTIMISTIC_LOCK_BACKOFF_MS * attempt);
+      const item = ITEM_IN_PATH.exec(path)?.[1];
+      if (item !== undefined) {
+        const reread = await this.#send(portal, 'GET', `/items/${item}`, undefined, accessToken);
+        if (reread.result.isErr()) return reread.result;
+      }
+    }
+  }
+
+  /** Un pedido, y si ML lo rechazó por un conflicto de edición (`optimistic locking`). */
+  async #send(
+    portal: PortalId,
+    method: 'GET' | 'POST' | 'PUT',
+    path: string,
+    body: object | undefined,
+    accessToken: string | undefined,
+  ): Promise<{ readonly result: Call; readonly optimisticLock: boolean }> {
     const { logger, tokens } = this.options;
     const token = accessToken === undefined ? await tokens.accessToken(portal) : ok(accessToken);
-    if (token.isErr()) return err(token.error);
+    if (token.isErr()) return { result: err(token.error), optimisticLock: false };
     // Toda escritura queda en la traza antes de mandarla y otra vez con su resultado (D-43), así
     // se distingue un pedido que no tuvo respuesta de una respuesta HTTP de MercadoLibre.
     const trace =
@@ -926,7 +973,7 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
           'MercadoLibre write without response',
         );
       }
-      return err(sentRequest.error);
+      return { result: err(sentRequest.error), optimisticLock: false };
     }
     const response = sentRequest.value;
     const payload: unknown = await response.json().catch(() => undefined);
@@ -942,7 +989,7 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
         'MercadoLibre write answered',
       );
     }
-    if (response.ok) return ok(payload);
+    if (response.ok) return { result: ok(payload), optimisticLock: false };
 
     const detail = ErrorSchema.safeParse(payload).data;
     const causes = (detail?.cause ?? []).map((c) => c.code).filter(Boolean);
@@ -958,16 +1005,29 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
       },
       'MercadoLibre rejected the request',
     );
-    if (response.status === 401) return err({ type: 'PortalCredentialsMissing' });
-    if (response.status === 429 || response.status >= 500)
-      return err({ type: 'PortalUnavailable' });
-    return err({ type: 'PortalRejected', reason: rejectionReason(detail, response.status) });
+    const optimisticLock =
+      method === 'PUT' &&
+      response.status === 409 &&
+      [detail?.message, detail?.error, ...(detail?.cause ?? []).map((c) => c.message)].some(
+        (text) => text !== undefined && OPTIMISTIC_LOCK.test(text),
+      );
+    return { result: err(callError(detail, response.status)), optimisticLock };
   }
 
   #unexpected<T>(portal: PortalId, path: string): Result<T, PortalSyncError> {
     this.options.logger.error({ portal, path }, 'Unexpected MercadoLibre response');
     return err({ type: 'PortalUnavailable' });
   }
+}
+
+/** El error del puerto para una respuesta de MercadoLibre que no fue 2xx. */
+function callError(
+  detail: z.infer<typeof ErrorSchema> | undefined,
+  status: number,
+): PortalSyncError {
+  if (status === 401) return { type: 'PortalCredentialsMissing' };
+  if (status === 429 || status >= 500) return { type: 'PortalUnavailable' };
+  return { type: 'PortalRejected', reason: rejectionReason(detail, status) };
 }
 
 /** El estado de un aviso recién creado o encontrado que todavía no se muestra; vacío si está activo. */

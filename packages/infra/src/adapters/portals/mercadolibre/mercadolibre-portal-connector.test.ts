@@ -71,6 +71,7 @@ function setup(
     auth: string | undefined;
   }[] = [];
   const logs: string[] = [];
+  const waits: number[] = [];
   const logger: InfraLogger = {
     info: (details) => logs.push(JSON.stringify(details)),
     warn: (details) => logs.push(JSON.stringify(details)),
@@ -110,8 +111,12 @@ function setup(
     fetch: fakeFetch,
     now: () => new Date('2026-12-11T02:51:07.517Z'),
     attemptId: () => 'attempt-1',
+    sleep: (ms) => {
+      waits.push(ms);
+      return Promise.resolve();
+    },
   });
-  return { connector, requests, logs };
+  return { connector, requests, logs, waits };
 }
 
 describe('MercadoLibrePortalConnector.validatePropertyCreate', () => {
@@ -1220,5 +1225,62 @@ describe('MercadoLibrePortalConnector write trace (D-43)', () => {
     const trace = traceOf(logs);
     expect(trace.map((line) => line.phase)).toEqual(['sending', 'no_response']);
     expect(trace[1]).not.toHaveProperty('status');
+  });
+});
+
+describe('MercadoLibrePortalConnector edit conflicts (D-37)', () => {
+  const LOCKED = () =>
+    Response.json(
+      { message: 'item optimistic locking error', error: 'conflict', status: 409, cause: [] },
+      { status: 409 },
+    );
+  const resume = { content: CONTENT, contentChanged: false, state: 'active' } as const;
+
+  it('reads the item again and retries an edit MercadoLibre rejects for optimistic locking', async () => {
+    const { connector, requests, waits } = setup([
+      () => Response.json({ ...ACTIVE_ITEM, status: 'paused' }),
+      LOCKED,
+      () => Response.json({ ...ACTIVE_ITEM, status: 'paused' }),
+      () => Response.json(ACTIVE_ITEM),
+    ]);
+    expect(unwrap(await connector.update('mercadolibre', 'MLA3879350706', resume))).toMatchObject({
+      state: 'active',
+    });
+    expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+      'GET /items/MLA3879350706',
+      'PUT /items/MLA3879350706',
+      'GET /items/MLA3879350706',
+      'PUT /items/MLA3879350706',
+    ]);
+    expect(waits).toEqual([500]);
+  });
+
+  it('gives up after the limit and leaves it for a later retry', async () => {
+    const { connector, requests, waits } = setup([
+      () => Response.json({ ...ACTIVE_ITEM, status: 'paused' }),
+      LOCKED,
+      () => Response.json(ACTIVE_ITEM),
+      LOCKED,
+      () => Response.json(ACTIVE_ITEM),
+      LOCKED,
+    ]);
+    expect(unwrapErr(await connector.update('mercadolibre', 'MLA3879350706', resume))).toEqual({
+      type: 'PortalUnavailable',
+    });
+    expect(requests.filter((r) => r.method === 'PUT')).toHaveLength(3);
+    expect(waits).toEqual([500, 1000]);
+  });
+
+  it('does not retry any other conflict', async () => {
+    const { connector, requests } = setup([
+      () => Response.json({ ...ACTIVE_ITEM, status: 'paused' }),
+      () => Response.json({ message: 'other conflict' }, { status: 409 }),
+    ]);
+    expect(
+      unwrapErr(await connector.update('mercadolibre', 'MLA3879350706', resume)),
+    ).toMatchObject({
+      type: 'PortalRejected',
+    });
+    expect(requests).toHaveLength(2);
   });
 });

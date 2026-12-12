@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { pino, type Logger } from 'pino';
+import { destination, multistream, pino, type Logger } from 'pino';
 
 import { getLogLevel } from './env';
 
@@ -12,14 +12,38 @@ function redactPaths(keys: readonly string[]): string[] {
 /** Datos personales que nunca se loguean en claro (Ley 25.326). */
 const REDACT_PATHS = redactPaths(['phone', 'email', 'name', 'message', 'ip']);
 
+declare global {
+  /**
+   * Dónde se guardan los errores (ADR 0061). Lo conecta el container, que tiene la base. Vive en el
+   * proceso y no en el módulo: `instrumentation.ts` (que loguea los errores de los requests) y las
+   * rutas pueden cargar copias distintas de este archivo.
+   */
+  var nordeErrorLogSink: { write(line: string): void } | undefined;
+}
+
 let logger: Logger | undefined;
 
-/** JSON a stdout. Se crea al primer uso. */
+/** Conecta el log de errores: desde acá, cada `error` y `fatal` también se guarda en la base. */
+export function setErrorLogSink(sink: { write(line: string): void }): void {
+  globalThis.nordeErrorLogSink = sink;
+}
+
+/** JSON a stdout y, los errores, también al log de errores del panel. Se crea al primer uso. */
 export function getLogger(): Logger {
-  logger ??= pino({
-    level: getLogLevel(),
-    base: { service: 'norde-web' },
-    redact: { paths: REDACT_PATHS, censor: '[redacted]' },
-  });
+  const level = getLogLevel();
+  logger ??= pino(
+    {
+      level,
+      base: { service: 'norde-web' },
+      redact: { paths: REDACT_PATHS, censor: '[redacted]' },
+    },
+    multistream([
+      { level, stream: destination(1) },
+      {
+        level: 'error',
+        stream: { write: (line: string) => globalThis.nordeErrorLogSink?.write(line) },
+      },
+    ]),
+  );
   return logger;
 }

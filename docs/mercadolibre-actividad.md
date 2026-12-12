@@ -9,7 +9,7 @@ Abrí **Mi empresa → Publicación → Actividad de Mercado Libre** en Gestión
 3. Distinguí una solicitud de Norde de una notificación entrante. Una notificación de ítem indica que se debe consultar el estado. Por sí sola no identifica quién lo cambió.
 4. Para investigar un cierre, buscá un envío de Norde que haya solicitado el cierre y su respuesta. Una lectura que devuelve `closed` solo acredita el estado observado. El filtro de errores muestra respuestas HTTP de 400 en adelante y fallas de red. Un HTTP 200 puede contener errores dentro de un lote o una respuesta que el adaptador no pudo interpretar.
 
-La pantalla registra la actividad del adaptador de Gestión a partir del despliegue de la migración `0080_mercadolibre_traffic` y el código. No importa los logs históricos ni observa el tráfico entre otros sistemas y Mercado Libre. La consulta de la pantalla solo lee la base local.
+La pantalla registra la actividad del adaptador de Gestión a partir del despliegue de la migración `0081_mercadolibre_traffic` y el código. No importa los logs históricos ni observa el tráfico entre otros sistemas y Mercado Libre. La consulta de la pantalla solo lee la base local.
 
 ## Datos y límites
 

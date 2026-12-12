@@ -45,6 +45,13 @@ import type {
   SystemHealthQuery,
 } from '../application/ports/system-health-query';
 import type {
+  ErrorLogCriteria,
+  ErrorLogPageRequest,
+  ErrorLogQuery,
+  ErrorLogRecord,
+  ErrorLogRepository,
+} from '../application/ports/error-log';
+import type {
   PropertyStatisticsQuery,
   StatisticsRange,
 } from '../application/ports/property-statistics-query';
@@ -347,4 +354,31 @@ function slice<T>(
     page.direction === 'desc' ? time(b) - time(a) : time(a) - time(b),
   );
   return { items: sorted.slice(page.offset, page.offset + page.limit), total: rows.length };
+}
+
+/** Log de errores en memoria (ADR 0061): guarda lo que recibe y lo filtra como la base. */
+export class InMemoryErrorLog implements ErrorLogRepository, ErrorLogQuery {
+  readonly records: ErrorLogRecord[] = [];
+  lastCriteria: ErrorLogCriteria | undefined;
+
+  append(record: ErrorLogRecord): Promise<void> {
+    this.records.push(record);
+    return Promise.resolve();
+  }
+
+  list(criteria: ErrorLogCriteria, page: ErrorLogPageRequest): Promise<PageSlice<ErrorLogRecord>> {
+    this.lastCriteria = criteria;
+    const matching = this.records.filter(
+      (record) =>
+        (criteria.apps === undefined || criteria.apps.includes(record.app)) &&
+        (criteria.levels === undefined || criteria.levels.includes(record.level)) &&
+        (criteria.from === undefined || record.occurredAt >= criteria.from) &&
+        (criteria.to === undefined || record.occurredAt < criteria.to),
+    );
+    return Promise.resolve(slice(matching, page, (record) => record.occurredAt.getTime()));
+  }
+
+  find(id: string): Promise<ErrorLogRecord | undefined> {
+    return Promise.resolve(this.records.find((record) => record.id === id));
+  }
 }

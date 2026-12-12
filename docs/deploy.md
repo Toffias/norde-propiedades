@@ -460,6 +460,8 @@ No se ven desde el repo; revisalos al hacer el setup y después de cambios en el
 
 ## Diagnóstico
 
+Primero, **Mi empresa → Sistema → Logs de errores** en el panel (ADR 0061): los errores de las tres apps de los últimos 30 días, con stack y contexto. Los logs completos (también `info` y `warn`) siguen en pm2:
+
 ```bash
 pm2 logs norde-gestion --lines 100
 pm2 logs norde-agent --lines 100

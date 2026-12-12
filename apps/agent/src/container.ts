@@ -27,12 +27,15 @@ import {
   SearchLocations,
   SearchProperties,
 } from '@norde/core/properties';
+import { RecordErrorLog } from '@norde/core/reporting';
 import { Actor } from '@norde/core/shared';
 import {
   createClientsUnitOfWork,
   createConversationsUnitOfWork,
   createDatabase,
+  createPinoErrorLogSink,
   DrizzleDirectory,
+  DrizzleErrorLogRepository,
   DrizzlePanelPropertyListQuery,
   DrizzlePortalAdLookup,
   DrizzlePropertyCatalogQuery,
@@ -45,6 +48,7 @@ import {
   WebChatMessenger,
   WhatsAppAudioTranscriber,
   type Database,
+  type PinoErrorLogSink,
 } from '@norde/infra';
 import type { Logger } from 'pino';
 
@@ -95,8 +99,13 @@ export interface Container {
   readonly webChat: WebChatRouteOptions | undefined;
   /** Informa al panel con qué valores de sus topes arrancó el agente (ADR 0058). */
   reportLimits(): Promise<void>;
+  /** Guarda los `error` y `fatal` del logger en el log de errores (ADR 0061). */
+  readonly errorLogSink: PinoErrorLogSink;
   close(): Promise<void>;
 }
+
+/** Quien guarda los errores que loguea el agente (ADR 0061). */
+const ERROR_LOG_ACTOR = Actor.system('agent-ia', ['system-health:record']);
 
 export function createContainer(
   env: Env,
@@ -348,6 +357,7 @@ export function createContainer(
         logger.error({ error: result.error }, 'Could not report the agent limits');
       }
     },
+    errorLogSink: createErrorLogSink(db, ids, clock, logger),
     close: async () => {
       // Primero se termina lo que está en curso; después se liberan las conexiones.
       await batcher?.drain();
@@ -402,4 +412,24 @@ function catalogLocations(searchLocations: SearchLocations): SavedSearchLocation
       );
     },
   };
+}
+
+/** Si guardar un error falla, se avisa con `warn`, que no vuelve a entrar al log de errores. */
+function createErrorLogSink(
+  db: Database,
+  ids: UuidV7IdGenerator,
+  clock: SystemClock,
+  logger: Logger,
+): PinoErrorLogSink {
+  const record = new RecordErrorLog({ errors: new DrizzleErrorLogRepository(db), ids, clock });
+  return createPinoErrorLogSink({
+    app: 'agent',
+    record: (input) => record.execute(input, ERROR_LOG_ACTOR),
+    onFailure: (failure) => {
+      logger.warn({ err: failure }, 'Could not store an error in the error log');
+    },
+    onThrottled: (dropped) => {
+      logger.warn({ dropped }, 'Error log throttled: errors not stored');
+    },
+  });
 }

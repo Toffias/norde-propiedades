@@ -373,6 +373,7 @@ import {
   GetPortfolioSummary,
   GetPropertyStatistics,
   GetPublicationOverview,
+  GetErrorLog,
   GetSystemHealth,
   GetUnassignedInquiries,
   GetUpcomingSignings,
@@ -380,9 +381,11 @@ import {
   ListAvailableDevelopments,
   ListAvailableProperties,
   ListBackgroundTasks,
+  ListErrorLogs,
   ListFailedJobs,
   ListOutboxFailures,
   ListPortalPublications,
+  RecordErrorLog,
   type ReportingPropertyProfiles,
 } from '@norde/core/reporting';
 import {
@@ -519,6 +522,9 @@ import {
   DrizzlePublicationOverviewQuery,
   DrizzleBackgroundTaskQuery,
   DrizzleSystemHealthQuery,
+  DrizzleErrorLogQuery,
+  DrizzleErrorLogRepository,
+  createPinoErrorLogSink,
   DrizzleNotifications,
   DrizzleReferenceCodeSequenceQuery,
   DrizzleRoleListQuery,
@@ -605,7 +611,7 @@ import {
   zonapropCallbackTarget,
   type Env,
 } from './config/env';
-import { getLogger } from './config/logger';
+import { getLogger, setErrorLogSink } from './config/logger';
 import { developmentCodeLookup } from './features/portals/development-code-lookup';
 import { developmentListingSourceReader } from './features/portals/development-listing-source-reader';
 import { listingSourceReader } from './features/portals/listing-source-reader';
@@ -723,6 +729,9 @@ export interface Container {
     readonly summary: GetSystemHealth;
     readonly listFailedJobs: ListFailedJobs;
     readonly listOutboxFailures: ListOutboxFailures;
+    /** Logs de errores: lo que las apps loguearon como `error` o `fatal` (ADR 0061). */
+    readonly listErrorLogs: ListErrorLogs;
+    readonly getErrorLog: GetErrorLog;
   };
   /** Difusión en portales (#14): cuentas de MercadoLibre. Sin `PORTALS_ENABLED`, no existe. */
   readonly portals: PortalsUseCases | undefined;
@@ -1913,6 +1922,7 @@ function createContainer(): Container {
   const database = createDatabase({ url: env.DATABASE_URL, applicationName: 'norde-gestion' });
   const ids = new UuidV7IdGenerator();
   const clock = new SystemClock();
+  connectErrorLog(database.db, ids, clock);
 
   const auth = createAuth({
     db: database.db,
@@ -2381,11 +2391,40 @@ function siteRevalidation(env: Env, logger: Logger) {
 
 function createSystemHealth(db: Database, clock: Clock): Container['systemHealth'] {
   const health = new DrizzleSystemHealthQuery(db);
+  const errors = new DrizzleErrorLogQuery(db);
   return {
     summary: new GetSystemHealth({ health, clock }),
     listFailedJobs: new ListFailedJobs({ health, clock }),
     listOutboxFailures: new ListOutboxFailures({ health }),
+    listErrorLogs: new ListErrorLogs({ errors }),
+    getErrorLog: new GetErrorLog({ errors }),
   };
+}
+
+/** Quien guarda los errores que loguea el panel (ADR 0061). */
+const ERROR_LOG_ACTOR = Actor.system('scheduler', ['system-health:record']);
+let errorLogConnected = false;
+
+/**
+ * Desde acá, cada `error` y `fatal` del logger también se guarda en la base (ADR 0061). Una vez
+ * por proceso; si guardar falla, se avisa con `warn`, que no vuelve a entrar al log de errores.
+ */
+function connectErrorLog(db: Database, ids: IdGenerator, clock: Clock): void {
+  if (errorLogConnected) return;
+  errorLogConnected = true;
+  const record = new RecordErrorLog({ errors: new DrizzleErrorLogRepository(db), ids, clock });
+  setErrorLogSink(
+    createPinoErrorLogSink({
+      app: 'gestion',
+      record: (input) => record.execute(input, ERROR_LOG_ACTOR),
+      onFailure: (failure) => {
+        getLogger().warn({ err: failure }, 'Could not store an error in the error log');
+      },
+      onThrottled: (dropped) => {
+        getLogger().warn({ dropped }, 'Error log throttled: errors not stored');
+      },
+    }),
+  );
 }
 
 function createJobsRuntime(env: Env, logger: Logger): JobsRuntime {
@@ -2393,6 +2432,8 @@ function createJobsRuntime(env: Env, logger: Logger): JobsRuntime {
   const { db } = database;
   const ids = new UuidV7IdGenerator();
   const clock = new SystemClock();
+  // Los jobs arrancan antes del primer request: sus errores también se guardan.
+  connectErrorLog(db, ids, clock);
   const deps = { ids, clock };
   const storage = createStorage(env);
   const settings = createSettingsUseCases(db, env, deps);

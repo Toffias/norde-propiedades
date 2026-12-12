@@ -64,6 +64,8 @@ describe('MCP_TOOLS', () => {
       'get_system_health',
       'list_failed_jobs',
       'list_outbox_failures',
+      'list_error_logs',
+      'get_error_log',
       'list_background_tasks',
       'get_ai_monitoring_summary',
       'list_ai_limit_hits',

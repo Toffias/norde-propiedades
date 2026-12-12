@@ -1,6 +1,8 @@
 import { ListAiLimitHitsQuerySchema } from '@norde/core/conversations/contracts';
 import {
+  GetErrorLogQuerySchema,
   ListBackgroundTasksQuerySchema,
+  ListErrorLogsQuerySchema,
   ListFailedJobsQuerySchema,
   ListOutboxFailuresQuerySchema,
 } from '@norde/core/reporting/contracts';
@@ -8,9 +10,8 @@ import { z } from 'zod';
 
 import { defineTool, type McpTool } from '../tool';
 
-// Diagnóstico (ADR 0060): lo que queda en la base cuando algo falla. Los logs de la app salen por
-// stdout en el servidor y no se leen desde acá. Todo es de solo lectura y enmascara los datos
-// personales.
+// Diagnóstico (ADR 0060): lo que queda en la base cuando algo falla, incluidos los errores que
+// loguean las apps (ADR 0061). Todo es de solo lectura y enmascara los datos personales.
 
 const NoInputSchema = z.object({});
 
@@ -42,6 +43,24 @@ export const DIAGNOSTIC_TOOLS: readonly McpTool[] = [
     readOnly: true,
     run: (input, { useCases, actor }) =>
       useCases.systemHealth.listOutboxFailures.execute(input, actor),
+  }),
+  defineTool({
+    name: 'list_error_logs',
+    title: 'Logs de errores',
+    description:
+      'Los errores que loguearon el panel (gestion), el agente (agent) y el sitio (web) en los últimos 30 días, los más recientes primero: app, nivel (error o fatal), mensaje y error, enmascarados. Filtrá por app, level y fechas from/to (AAAA-MM-DD, Buenos Aires). Para el stack y el contexto, seguí con get_error_log. Paginado.',
+    input: ListErrorLogsQuerySchema,
+    readOnly: true,
+    run: (input, { useCases, actor }) => useCases.systemHealth.listErrorLogs.execute(input, actor),
+  }),
+  defineTool({
+    name: 'get_error_log',
+    title: 'Detalle de un error',
+    description:
+      'Un error de list_error_logs con su stack y su contexto (ruta, cola, componente), enmascarados.',
+    input: GetErrorLogQuerySchema,
+    readOnly: true,
+    run: (input, { useCases, actor }) => useCases.systemHealth.getErrorLog.execute(input, actor),
   }),
   defineTool({
     name: 'list_background_tasks',

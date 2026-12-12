@@ -117,3 +117,14 @@ export {
   ListOutboxFailures,
   type ListOutboxFailuresError,
 } from './application/queries/list-outbox-failures';
+export type {
+  ErrorLogCriteria,
+  ErrorLogPageRequest,
+  ErrorLogQuery,
+  ErrorLogRecord,
+  ErrorLogRepository,
+} from './application/ports/error-log';
+export { RecordErrorLog, type RecordErrorLogError } from './application/commands/record-error-log';
+export { ListErrorLogs, type ListErrorLogsError } from './application/queries/list-error-logs';
+export { GetErrorLog, type GetErrorLogError } from './application/queries/get-error-log';
+export type { ErrorLogContext } from './domain/error-log';

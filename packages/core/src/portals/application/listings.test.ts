@@ -411,12 +411,23 @@ describe('SyncListing', () => {
     });
   });
 
-  it('asks the job to retry when the portal does not answer', async () => {
+  it('blocks edits and queued work after a failed ML create until an explicit retry', async () => {
     const s = setup();
     const { listingId } = unwrap(await s.request.execute(SALE, AGENT));
     s.connector.failWith = { type: 'PortalUnavailable' };
-    expect(unwrap(await s.sync.execute({ listingId }, PORTAL_SYNC))).toBe('retry');
+    expect(unwrap(await s.sync.execute({ listingId }, PORTAL_SYNC))).toBe('failed');
     expect(s.uow.listings.rows.get(listingId)?.status).toBe('error');
+    s.connector.failWith = undefined;
+    s.connector.calls.length = 0;
+    expect(
+      unwrap(await s.syncProperty.execute({ propertyId: LISTED_PROPERTY_ID }, PORTAL_SYNC)),
+    ).toEqual({ requested: 0 });
+    expect(unwrap(await s.sync.execute({ listingId }, PORTAL_SYNC))).toBe('unchanged');
+    expect(s.connector.calls).toHaveLength(0);
+    unwrap(await s.resync.execute({ listingId }, AGENT));
+    expect(s.uow.listings.rows.get(listingId)?.status).toBe('pending');
+    expect(unwrap(await s.sync.execute({ listingId }, PORTAL_SYNC))).toBe('synced');
+    expect(s.connector.calls).toHaveLength(1);
   });
 
   it('asks to reconnect the account when the portal revoked it', async () => {

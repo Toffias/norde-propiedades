@@ -254,9 +254,30 @@ export class Listing extends AggregateRoot<ListingId, ListingEvent> {
     return this.#state.intent === 'closed' && this.#state.status === 'unpublished';
   }
 
+  /** Un alta fallida de ML sin ID podría consumir otro cupo si una edición vuelve a enviarla. */
+  get requiresCreationRetry(): boolean {
+    return this.#state.status === 'error' && this.isUnconfirmedCreation;
+  }
+
+  get isUnconfirmedCreation(): boolean {
+    const { intent, portal, externalId } = this.#state;
+    return (
+      (portal === 'mercadolibre' || portal === 'mercadolibre_developments') &&
+      intent !== 'closed' &&
+      externalId === undefined
+    );
+  }
+
+  /** Solo desde la acción explícita, bajo el bloqueo de la publicación. */
+  retryCreation(): boolean {
+    if (!this.requiresCreationRetry || this.#state.intent !== 'active') return false;
+    this.#state = { ...this.#state, status: 'pending', lastError: undefined };
+    return true;
+  }
+
   /** Pide sincronizar con el portal (lo hace un job). Un aviso terminado no se sincroniza. */
   requestSync(now: Date): void {
-    if (this.isFinished) return;
+    if (this.isFinished || this.requiresCreationRetry) return;
     this.record({
       type: 'portals.listing_sync_requested',
       aggregateId: this.id,

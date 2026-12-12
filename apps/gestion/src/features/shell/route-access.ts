@@ -59,6 +59,8 @@ const COMPANY_ROUTES: Readonly<Record<string, AccessRule>> = {
   '/mi-empresa/marca-de-agua': SETTINGS_READ,
   '/mi-empresa/codigos': SETTINGS_READ,
   '/mi-empresa/portales': (context) => SETTINGS_READ(context) || PORTALS(context),
+  '/mi-empresa/actividad-mercadolibre': ({ portalsEnabled, can }) =>
+    portalsEnabled && can('system-health:read') && can('portals:manage'),
   '/mi-empresa/ficha-pdf': SETTINGS_READ,
   '/mi-empresa/propiedades': anyOf('properties:read', 'settings:read'),
   '/mi-empresa/ubicaciones': PROPERTIES_READ,

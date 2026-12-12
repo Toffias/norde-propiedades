@@ -91,7 +91,8 @@ export class SyncListing {
     return this.deps.uow.run(async (tx): Promise<Result<SyncListingOutcome, SyncListingError>> => {
       const listing = await tx.listings.lockById(id);
       if (!listing) return err({ type: 'ListingNotFound' });
-      if (listing.isFinished) return ok('unchanged');
+      // Un trabajo encolado antes del error tampoco puede volver a dar de alta el aviso.
+      if (listing.isFinished || listing.requiresCreationRetry) return ok('unchanged');
 
       const before = listing.toSnapshot().status;
       const account = await tx.accounts.get(listing.portal);
@@ -278,6 +279,10 @@ export class SyncListing {
   }
 
   #fail(listing: Listing, reason: string, error?: PortalSyncError): SyncListingOutcome {
+    if (listing.isUnconfirmedCreation && error?.type === 'PortalUnavailable') {
+      listing.recordFailure('Mercado Libre no confirmó el alta.', this.deps.clock.now());
+      return 'failed';
+    }
     listing.recordFailure(reason, this.deps.clock.now());
     return error?.type === 'PortalUnavailable' ? 'retry' : 'failed';
   }

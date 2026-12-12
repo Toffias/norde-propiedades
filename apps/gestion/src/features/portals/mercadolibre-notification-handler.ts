@@ -42,6 +42,7 @@ const NotificationSchema = z.object({
 type Notice = Result<{ readonly portal: string | undefined }, { readonly type: string }>;
 
 export interface MercadoLibreNotificationHandlerOptions {
+  readonly capture?: (started: number, body: unknown, response?: Response) => void;
   /** El ID de la app de Norde en MercadoLibre (`MERCADOLIBRE_CLIENT_ID`). */
   readonly applicationId: string;
   readonly ratePerMinute: number;
@@ -71,8 +72,7 @@ export function createMercadoLibreNotificationHandler(
 ): (request: Request) => Promise<Response> {
   const allow = createRateLimiter(options.ratePerMinute, options.now);
 
-  return async (request) => {
-    const started = options.now();
+  async function handle(request: Request, started: number, parsed: (body: unknown) => void) {
     const ip = clientIp(request);
     if (!allow(ip)) return Response.json({ error: 'too many requests' }, { status: 429 });
 
@@ -96,6 +96,7 @@ export function createMercadoLibreNotificationHandler(
       return Response.json({ error: 'forbidden' }, { status: 403 });
     }
     const itemId = topic === ITEMS_TOPIC ? ITEM_RESOURCE.exec(resource ?? '')?.[1] : undefined;
+    parsed(body.data);
     if (!LEAD_TOPICS.has(topic) && itemId === undefined) return accepted();
 
     const notified =
@@ -146,6 +147,19 @@ export function createMercadoLibreNotificationHandler(
       options.logger.warn({ topic }, 'MercadoLibre notification for an account not connected');
     }
     return accepted();
+  }
+  return async (request) => {
+    const started = options.now();
+    let body: unknown;
+    let response: Response | undefined;
+    try {
+      response = await handle(request, started, (value) => {
+        body = value;
+      });
+      return response;
+    } finally {
+      if (response?.status !== 429) options.capture?.(started, body, response);
+    }
   };
 }
 

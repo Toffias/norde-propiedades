@@ -32,6 +32,7 @@ function setup(
 ) {
   let clock = 0;
   const notified: string[] = [];
+  const capture = vi.fn();
   const items: [string, string][] = [];
   const info = vi.fn();
   const warn = vi.fn();
@@ -40,6 +41,7 @@ function setup(
   logger.warn = warn;
   const handle = createMercadoLibreNotificationHandler({
     applicationId: APP_ID,
+    capture,
     ratePerMinute: options.ratePerMinute ?? 240,
     logger,
     now: () => clock,
@@ -63,10 +65,20 @@ function setup(
         body: typeof body === 'string' ? body : JSON.stringify(body),
       }),
     );
-  return { post, notified, items, info, warn };
+  return { post, notified, items, info, warn, capture };
 }
 
 describe('MercadoLibre notifications', () => {
+  it('captures the validated notification and its response without unknown user input', async () => {
+    const { capture, post } = setup();
+    await post({ ...LEAD, topic: 'items', resource: '/items/MLA12345678', password: 'private' });
+    expect(capture).toHaveBeenCalledWith(
+      0,
+      expect.objectContaining({ resource: '/items/MLA12345678' }),
+      expect.objectContaining({ status: 200 }),
+    );
+    expect(JSON.stringify(capture.mock.calls)).not.toContain('private');
+  });
   it('asks to read the leads of the account when a lead arrives', async () => {
     const { post, notified } = setup();
     const response = await post(LEAD);

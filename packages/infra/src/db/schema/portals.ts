@@ -16,6 +16,25 @@ import {
 import { authorship, bytea, timestamps } from './columns';
 import { coreSchema } from './core-schema';
 
+/** Registro técnico acotado. Los cuerpos ya vienen depurados antes de persistirlos. */
+export const mercadoLibreTraffic = coreSchema.table(
+  'mercadolibre_traffic',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
+    direction: text('direction').notNull(),
+    method: text('method').notNull(),
+    path: text('path').notNull(),
+    status: integer('status'),
+    durationMs: integer('duration_ms').notNull(),
+    requestId: text('request_id'),
+    references: text('refs').notNull(),
+    request: text('request').notNull(),
+    response: text('response').notNull(),
+  },
+  (row) => [index('ml_traffic_time_idx').on(row.occurredAt, row.id)],
+);
+
 /** Cuenta de Norde en cada portal. */
 export const portalAccounts = coreSchema.table('portal_accounts', {
   /** `mercadolibre`, `zonaprop`, `argenprop`, … */

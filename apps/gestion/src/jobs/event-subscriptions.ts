@@ -714,19 +714,19 @@ const LISTED_SETTINGS_SECTIONS: readonly string[] = ['general', 'portals'];
 const LEAD_PORTALS = PORTALS.filter((portal) => PORTAL_CATALOG[portal].leadChannel !== undefined);
 
 /**
- * Trae a la bandeja los contactos de los avisos de cada portal. Devuelve `false` si algún portal
- * no respondió, para que el job lo reintente.
+ * Procesa todos los portales antes de informar fallas parciales al scheduler.
  */
-export async function pullPortalLeads(jobs: PortalJobs, logger: Logger): Promise<boolean> {
-  let allAnswered = true;
+export async function pullPortalLeads(jobs: PortalJobs, logger: Logger): Promise<void> {
+  const failures: string[] = [];
   for (const portal of LEAD_PORTALS) {
     const result = await jobs.pullLeads.execute({ portal }, jobs.actor);
     if (result.isErr()) {
       logger.error({ portal, error: result.error }, 'Portal leads pull failed');
-      if (result.error.type === 'PortalUnavailable') allAnswered = false;
+      failures.push(`${portal} (${result.error.type})`);
       continue;
     }
     const { rejections, ...counts } = result.value;
+    if (counts.rejected > 0) failures.push(`${portal} (${counts.rejected} rechazadas)`);
     if (counts.received > 0 || counts.rejected > 0) {
       logger.info({ portal, ...counts }, 'Portal leads pulled');
     }
@@ -735,7 +735,7 @@ export async function pullPortalLeads(jobs: PortalJobs, logger: Logger): Promise
       logger.warn({ portal, ...rejection }, 'Portal lead rejected by the inbox');
     }
   }
-  return allAnswered;
+  if (failures.length) throw new Error(`Falló la recepción de consultas en ${failures.join(', ')}`);
 }
 
 /**
@@ -800,14 +800,17 @@ const RECONCILED_PORTALS = PORTALS.filter((portal) => PORTAL_CATALOG[portal].rec
  * moderación. Un portal que no responde se loguea y se vuelve a intentar al día siguiente.
  */
 export async function reconcilePortalListings(jobs: PortalJobs, logger: Logger): Promise<void> {
+  const failures: string[] = [];
   for (const portal of RECONCILED_PORTALS) {
     const result = await jobs.reconcile.execute({ portal }, jobs.actor);
     if (result.isErr()) {
       logger.error({ portal, error: result.error }, 'Portal listings reconciliation failed');
+      failures.push(`${portal} (${result.error.type})`);
       continue;
     }
     logger.info({ portal, ...result.value }, 'Portal listings reconciled');
   }
+  if (failures.length) throw new Error(`Falló la conciliación en ${failures.join(', ')}`);
 }
 
 function portalSubscriptions(jobs: PortalJobs, logger: Logger): EventSubscription[] {

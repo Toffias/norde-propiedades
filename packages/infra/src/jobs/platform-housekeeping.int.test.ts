@@ -4,7 +4,7 @@ import { sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
 import { useTestDatabase } from '../../test/database';
-import { idempotencyKeys, outbox } from '../db/schema';
+import { errorLogs, idempotencyKeys, outbox } from '../db/schema';
 
 import { purgePlatformTables } from './platform-housekeeping';
 
@@ -38,11 +38,31 @@ describe('purgePlatformTables', () => {
 
     const result = await purgePlatformTables(db, NOW);
 
-    expect(result).toEqual({ outbox: 1, idempotencyKeys: 1 });
+    expect(result).toEqual({ outbox: 1, idempotencyKeys: 1, errorLogs: 0 });
     const left = await db.select({ id: outbox.id }).from(outbox);
     expect(left.map((row) => row.id).sort()).toEqual([recentPublished, oldPending].sort());
     expect(left.map((row) => row.id)).not.toContain(oldPublished);
     expect(await db.select().from(idempotencyKeys)).toHaveLength(1);
+  });
+});
+
+describe('purgePlatformTables: error logs', () => {
+  it('deletes the logged errors over 30 days old', async () => {
+    const error = (occurredAt: Date) => ({
+      id: randomUUID(),
+      occurredAt,
+      app: 'gestion',
+      level: 'error',
+      message: 'boom',
+    });
+    const recent = error(daysAgo(29));
+    await db.insert(errorLogs).values([error(daysAgo(31)), recent]);
+
+    const result = await purgePlatformTables(db, NOW);
+
+    expect(result.errorLogs).toBe(1);
+    const left = await db.select({ id: errorLogs.id }).from(errorLogs);
+    expect(left).toEqual([{ id: recent.id }]);
   });
 });
 

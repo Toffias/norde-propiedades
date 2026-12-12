@@ -71,6 +71,7 @@ const COMPANY_ROUTES: Readonly<Record<string, AccessRule>> = {
   '/mi-empresa/equipos': anyOf('teams:read'),
   '/mi-empresa/archivos': anyOf('company-files:read'),
   '/mi-empresa/logs-ia': anyOf('ai-monitoring:read'),
+  '/mi-empresa/logs-errores': anyOf('system-health:read'),
 };
 
 /**

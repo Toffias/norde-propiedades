@@ -1,3 +1,4 @@
+import { ERROR_LOG_RETENTION_DAYS } from '@norde/core/reporting/contracts';
 import { sql } from 'drizzle-orm';
 
 import type { Database } from '../db/client';
@@ -14,12 +15,14 @@ const DAY_MS = 86_400_000;
 export interface HousekeepingResult {
   readonly outbox: number;
   readonly idempotencyKeys: number;
+  readonly errorLogs: number;
 }
 
 /**
  * Mantenimiento diario de las tablas de plataforma, que solo crecen: borra los eventos del outbox
  * publicados hace más de `OUTBOX_RETENTION_DAYS` (los pendientes nunca) y las claves de
- * idempotencia de más de `IDEMPOTENCY_RETENTION_DAYS`. No es una regla de negocio: no pasa por el
+ * idempotencia de más de `IDEMPOTENCY_RETENTION_DAYS` y los errores logueados de más de
+ * `ERROR_LOG_RETENTION_DAYS` (ADR 0061). No es una regla de negocio: no pasa por el
  * core ni se audita.
  */
 export async function purgePlatformTables(db: Database, now: Date): Promise<HousekeepingResult> {
@@ -37,7 +40,13 @@ export async function purgePlatformTables(db: Database, now: Date): Promise<Hous
     sql`delete from core.idempotency_keys where ctid in (
       select ctid from core.idempotency_keys where created_at < ${keysBefore} limit ${BATCH_SIZE})`,
   );
-  return { outbox, idempotencyKeys };
+  const errorsBefore = new Date(now.getTime() - ERROR_LOG_RETENTION_DAYS * DAY_MS);
+  const errorLogs = await deleteInBatches(
+    db,
+    sql`delete from core.error_logs where id in (
+      select id from core.error_logs where occurred_at < ${errorsBefore} limit ${BATCH_SIZE})`,
+  );
+  return { outbox, idempotencyKeys, errorLogs };
 }
 
 async function deleteInBatches(db: Database, statement: ReturnType<typeof sql>): Promise<number> {

@@ -31,13 +31,16 @@ import {
   SearchPublishedDevelopments,
   ListPublishedDevelopmentLocations,
 } from '@norde/core/properties';
+import { RecordErrorLog } from '@norde/core/reporting';
 import { GetCompanyLogo } from '@norde/core/settings';
 import { Actor } from '@norde/core/shared';
 import {
   createClientsUnitOfWork,
   createConversationsUnitOfWork,
   createDatabase,
+  createPinoErrorLogSink,
   DrizzleCompanySettingsRepository,
+  DrizzleErrorLogRepository,
   DrizzleDefaultAssignee,
   DrizzleDirectory,
   DrizzlePropertySearchQuery,
@@ -61,12 +64,16 @@ import {
 } from '@norde/infra';
 
 import { getEnv, type Env } from './config/env';
+import { getLogger, setErrorLogSink } from './config/logger';
 
 /**
  * El sitio público lee como `system:web`: solo lo publicado, con las reglas del dominio
  * (ADR 0023). Los formularios suman sus permisos cuando lleguen (contacto, tasación).
  */
 const WEB_ACTOR = Actor.system('web', ['properties:read']);
+
+/** Quien guarda los errores que loguea el sitio en el log de errores del panel (ADR 0061). */
+const ERROR_LOG_ACTOR = Actor.system('web', ['system-health:record']);
 
 /** La página `/suscripcion/<token>`: confirma la suscripción a una búsqueda (#208). */
 const SUBSCRIPTION_ACTOR = Actor.system('web', ['clients:subscribe-searches']);
@@ -203,6 +210,7 @@ function createStorage(env: Env) {
 function createContainer(): Container {
   const env = getEnv();
   const database = createDatabase({ url: env.DATABASE_URL, applicationName: 'norde-web' });
+  connectErrorLog(database);
   const properties = new DrizzlePropertySearchQuery(database.db);
   const settings = new DrizzleCompanySettingsRepository(database.db, new SystemClock());
   // La web muestra también las reservadas, con su portada "Reservado".
@@ -259,6 +267,31 @@ function createContainer(): Container {
         : undefined,
     chatMonitoring: createChatMonitoring(database),
   };
+}
+
+/**
+ * Desde acá, cada `error` y `fatal` del logger también se guarda en la base (ADR 0061). Si guardar
+ * falla, se avisa con `warn`, que no vuelve a entrar al log de errores.
+ */
+function connectErrorLog(database: DatabaseConnection): void {
+  const clock = new SystemClock();
+  const record = new RecordErrorLog({
+    errors: new DrizzleErrorLogRepository(database.db),
+    ids: new UuidV7IdGenerator(),
+    clock,
+  });
+  setErrorLogSink(
+    createPinoErrorLogSink({
+      app: 'web',
+      record: (input) => record.execute(input, ERROR_LOG_ACTOR),
+      onFailure: (failure) => {
+        getLogger().warn({ err: failure }, 'Could not store an error in the error log');
+      },
+      onThrottled: (dropped) => {
+        getLogger().warn({ dropped }, 'Error log throttled: errors not stored');
+      },
+    }),
+  );
 }
 
 function createChatMonitoring(database: DatabaseConnection): ChatMonitoringUseCases {

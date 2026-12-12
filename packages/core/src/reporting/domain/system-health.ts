@@ -16,11 +16,14 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
  * Un error técnico listo para mostrar: sin emails ni números largos (teléfonos, DNI; Ley 25.326) y
  * recortado, para no traer un stack entero.
  */
-export function redactDiagnosticText(text: string): string {
+export function redactDiagnosticText(
+  text: string,
+  maxLength: number = MAX_DIAGNOSTIC_TEXT_LENGTH,
+): string {
   const redacted = text
     .replace(EMAIL, '[email]')
     .replace(LONG_NUMBER, (match) => (ISO_DATE.test(match) ? match : '[número]'))
     .trim();
-  if (redacted.length <= MAX_DIAGNOSTIC_TEXT_LENGTH) return redacted;
-  return `${redacted.slice(0, MAX_DIAGNOSTIC_TEXT_LENGTH)}…`;
+  if (redacted.length <= maxLength) return redacted;
+  return `${redacted.slice(0, maxLength)}…`;
 }

@@ -74,6 +74,11 @@ export const COMPANY_GROUPS: readonly CompanyGroup[] = [
     description: 'Consumo de OpenAI y topes del agente de WhatsApp y del chat del sitio',
     sections: [{ label: 'Logs de IA', href: '/mi-empresa/logs-ia' }],
   },
+  {
+    label: 'Sistema',
+    description: 'Los errores del panel, del agente y del sitio de los últimos 30 días',
+    sections: [{ label: 'Logs de errores', href: '/mi-empresa/logs-errores' }],
+  },
 ];
 
 /**

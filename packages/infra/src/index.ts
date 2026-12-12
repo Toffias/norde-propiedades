@@ -77,6 +77,7 @@ export { DrizzleHomeDashboardQuery } from './reporting/drizzle-home-dashboard-qu
 export { DrizzlePublicationOverviewQuery } from './reporting/drizzle-publication-overview-query';
 export { DrizzleBackgroundTaskQuery } from './reporting/drizzle-background-task-query';
 export { DrizzleSystemHealthQuery } from './reporting/drizzle-system-health-query';
+export { DrizzleErrorLogQuery, DrizzleErrorLogRepository } from './reporting/drizzle-error-log';
 export { DrizzlePropertyStatisticsQuery } from './reporting/drizzle-property-statistics-query';
 export { NominatimGeocoder } from './adapters/geocoding/nominatim-geocoder';
 export { OsmStaticMaps } from './adapters/maps/osm-static-maps';
@@ -249,3 +250,4 @@ export {
   type ScheduledJob,
 } from './jobs/pg-boss-event-bus';
 export type { PublishedEvent } from './jobs/published-event';
+export { createPinoErrorLogSink, type PinoErrorLogSink } from './reporting/pino-error-log-sink';

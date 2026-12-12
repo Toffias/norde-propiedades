@@ -43,6 +43,35 @@ export const outbox = coreSchema.table(
 );
 
 /**
+ * Los errores que loguean las apps (`error` y `fatal` de pino), para verlos en "Logs de errores"
+ * (ADR 0061). Ya enmascarados; la limpieza diaria borra los de más de 30 días.
+ */
+export const errorLogs = coreSchema.table(
+  'error_logs',
+  {
+    id: uuid('id').primaryKey(),
+    occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
+    /** `gestion`, `agent` o `web`. */
+    app: text('app').notNull(),
+    /** `error` o `fatal`. */
+    level: text('level').notNull(),
+    message: text('message').notNull(),
+    errorType: text('error_type'),
+    errorMessage: text('error_message'),
+    stack: text('stack'),
+    /** Dónde pasó (ruta, cola, componente), enmascarado. */
+    context: jsonb('context'),
+  },
+  (t) => [
+    // El listado (más recientes primero) y la purga diaria.
+    index('error_logs_occurred_idx').on(t.occurredAt.desc(), t.id.desc()),
+    // Filtros por app y por nivel, con el mismo orden.
+    index('error_logs_app_occurred_idx').on(t.app, t.occurredAt.desc()),
+    index('error_logs_level_occurred_idx').on(t.level, t.occurredAt.desc()),
+  ],
+);
+
+/**
  * Trazabilidad: quién hizo qué, cuándo y sobre qué entidad, con el diff (módulo audit).
  * Solo de inserción: el puerto `AuditLog` no tiene cómo actualizar ni borrar. La única excepción
  * es la supresión de datos de un cliente (ADR 0015).

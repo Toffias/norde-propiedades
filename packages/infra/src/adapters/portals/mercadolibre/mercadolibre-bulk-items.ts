@@ -7,10 +7,9 @@ export const BulkItemsSchema = z.array(
   z.object({ id: z.string(), status_code: z.number(), body: z.unknown() }),
 );
 
-export function bulkItemsPath(ids: readonly string[], attributes?: readonly string[]): string {
+// En UAT fallaron las lecturas con attributes=body.*. Pedimos el lote completo como el catálogo
+// y cada consumidor valida los campos que necesita, incluido el resultado por ID.
+export function bulkItemsPath(ids: readonly string[]): string {
   const query = new URLSearchParams({ ids: ids.join(',') });
-  if (attributes !== undefined) {
-    query.set('attributes', attributes.map((field) => `body.${field}`).join(','));
-  }
   return `${ML_BULK_ITEMS_PATH}?${query.toString()}`;
 }

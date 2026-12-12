@@ -514,9 +514,7 @@ describe('MercadoLibrePortalConnector.create', () => {
     expect(requests.map((r) => r.method)).toEqual(['GET', 'GET', 'GET', 'GET']);
     expect(requests[3]?.path).toBe('/items/bulk');
     expect(requests[3]?.query).toContain('ids=MLA3879350706');
-    expect(new URLSearchParams(requests[3]?.query).get('attributes')).toBe(
-      'body.id,body.status,body.sub_status,body.seller_custom_field,body.permalink,body.last_updated',
-    );
+    expect(new URLSearchParams(requests[3]?.query).has('attributes')).toBe(false);
   });
 
   it("relists the closed listing of the publication and sends it today's content (D-34)", async () => {
@@ -644,19 +642,44 @@ describe('MercadoLibrePortalConnector.create', () => {
     });
   });
 
-  it('does not create a duplicate when bulk cannot verify a search candidate', async () => {
-    const { connector, requests } = setup([
-      () => Response.json(ME),
-      () => Response.json({ results: [CREATED.id] }),
-      () => Response.json({ results: [] }),
-      () => Response.json([{ id: CREATED.id, status_code: 403, body: { error: 'forbidden' } }]),
-    ]);
+  it.each([
+    {
+      name: 'forbidden',
+      entries: [{ id: CREATED.id, status_code: 403, body: { error: 'forbidden' } }],
+    },
+    { name: 'missing envelope', entries: [{ body: { id: CREATED.id, status: 'closed' } }] },
+    {
+      name: 'missing reference',
+      entries: [{ id: CREATED.id, status_code: 200, body: { id: CREATED.id, status: 'active' } }],
+    },
+    {
+      name: 'own listing without status',
+      entries: [
+        {
+          id: CREATED.id,
+          status_code: 200,
+          body: { id: CREATED.id, seller_custom_field: CONTENT.listingId },
+        },
+      ],
+    },
+    { name: 'missing candidate', entries: [] },
+  ])(
+    'does not create a duplicate when bulk cannot verify a search candidate ($name)',
+    async ({ entries }) => {
+      const { connector, requests } = setup([
+        () => Response.json(ME),
+        () => Response.json({ results: [CREATED.id] }),
+        () => Response.json({ results: [] }),
+        () => Response.json(entries),
+      ]);
 
-    expect(unwrapErr(await connector.create('mercadolibre', CONTENT))).toEqual({
-      type: 'PortalUnavailable',
-    });
-    expect(requests.every((r) => r.method === 'GET')).toBe(true);
-  });
+      expect(unwrapErr(await connector.create('mercadolibre', CONTENT))).toEqual({
+        type: 'PortalUnavailable',
+      });
+      expect(requests).toHaveLength(4);
+      expect(requests.every((r) => r.method === 'GET')).toBe(true);
+    },
+  );
 
   it('never takes a listing of the account that this publication did not create', async () => {
     const { connector, requests } = setup([

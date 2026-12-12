@@ -107,9 +107,7 @@ describe('MercadoLibreAccountReader.states', () => {
     });
     expect(requests[0]?.path).toBe('/items/bulk');
     expect(requests[0]?.query.get('ids')).toBe('MLA1,MLA2,MLA3,MLA4');
-    expect(requests[0]?.query.get('attributes')).toBe(
-      'body.id,body.status,body.sub_status,body.tags,body.listing_type_id,body.date_created,body.last_updated,body.stop_time',
-    );
+    expect(requests[0]?.query.has('attributes')).toBe(false);
     expect(requests[0]?.auth).toBe(`Bearer ${TOKEN}`);
   });
 
@@ -222,22 +220,16 @@ describe('MercadoLibreAccountReader.states', () => {
   it('logs when a single-item check finds the listing active', async () => {
     const { reader, logs } = setup([
       () =>
-        Response.json([
-          {
-            id: 'MLA1',
-            status_code: 200,
-            body: {
-              id: 'MLA1',
-              status: 'active',
-              sub_status: ['pack_quota_assigned'],
-              tags: [],
-              listing_type_id: 'silver',
-              date_created: '2026-12-10T15:00:00.000Z',
-              last_updated: '2026-12-10T15:01:20.000Z',
-              stop_time: '2027-09-06T04:00:00.000Z',
-            },
-          },
-        ]),
+        Response.json({
+          id: 'MLA1',
+          status: 'active',
+          sub_status: ['pack_quota_assigned'],
+          tags: [],
+          listing_type_id: 'silver',
+          date_created: '2026-12-10T15:00:00.000Z',
+          last_updated: '2026-12-10T15:01:20.000Z',
+          stop_time: '2027-09-06T04:00:00.000Z',
+        }),
     ]);
 
     unwrap(await reader.states('mercadolibre', ['MLA1']));
@@ -257,16 +249,38 @@ describe('MercadoLibreAccountReader.states', () => {
     ]);
   });
 
-  it('reads a single listing directly when MercadoLibre rejects the multiget', async () => {
+  it('reads the notified item directly and observes processing followed by a remote closure', async () => {
     const { reader, requests } = setup([
-      () => Response.json({ message: 'forbidden' }, { status: 403 }),
-      () => Response.json(item('MLA1', 'active').body),
+      () =>
+        Response.json(item('MLA1', 'not_yet_active', { sub_status: ['pack_quota_pending'] }).body),
+      () => Response.json(item('MLA1', 'closed', { sub_status: ['pack_quota_assigned'] }).body),
     ]);
-    const states = unwrap(await reader.states('mercadolibre', ['MLA1']));
-    expect(states.get('MLA1')).toEqual({ state: 'active', reason: undefined });
-    expect(requests.map((r) => r.path)).toEqual(['/items/bulk', '/items/MLA1']);
+    expect(unwrap(await reader.states('mercadolibre', ['MLA1'])).get('MLA1')?.state).toBe(
+      'processing',
+    );
+    expect(unwrap(await reader.states('mercadolibre', ['MLA1'])).get('MLA1')?.state).toBe('closed');
+    expect(requests.map((r) => r.path)).toEqual(['/items/MLA1', '/items/MLA1']);
+  });
 
-    // Con varios avisos no hay segundo intento: la conciliación diaria vuelve a pasar.
+  it('treats only an explicit 404 as a missing item, never an unreadable or unrelated response', async () => {
+    const { reader } = setup([
+      () => new Response(null, { status: 200 }),
+      () => Response.json(item('MLA2', 'closed').body),
+      () => Response.json({ error: 'forbidden' }, { status: 403 }),
+      () => Response.json({ error: 'not_found' }, { status: 404 }),
+    ]);
+    for (let n = 0; n < 3; n++) {
+      expect(unwrapErr(await reader.states('mercadolibre', ['MLA1']))).toEqual({
+        type: 'PortalUnavailable',
+      });
+    }
+    expect(unwrap(await reader.states('mercadolibre', ['MLA1'])).get('MLA1')).toEqual({
+      state: 'closed',
+      reason: 'El aviso ya no existe en MercadoLibre.',
+    });
+  });
+
+  it('does not retry a rejected batch with one request per listing', async () => {
     const batch = setup([() => Response.json({ message: 'forbidden' }, { status: 403 })]);
     expect(unwrapErr(await batch.reader.states('mercadolibre', ['MLA1', 'MLA2']))).toEqual({
       type: 'PortalUnavailable',

@@ -9,8 +9,8 @@ export type ResyncListingError = ForbiddenError | ValidationFailedError | Listin
 /**
  * "Sincronizar" desde la ficha: vuelve a llevar la publicación al portal, por ejemplo después de
  * un error, y pide leer cómo quedó el aviso allá (si se cerró o se pausó desde el portal, es la
- * forma de enterarse sin esperar a la conciliación diaria). No cambia datos (no se audita): solo
- * pide los jobs.
+ * forma de enterarse sin esperar a la conciliación diaria). Un alta fallida sin ID vuelve a
+ * pendiente únicamente ante este pedido explícito.
  */
 export class ResyncListing {
   constructor(private readonly deps: { readonly uow: PortalsUnitOfWork; readonly clock: Clock }) {}
@@ -23,9 +23,10 @@ export class ResyncListing {
     if (id === undefined) return err({ type: 'ListingNotFound' });
 
     return this.deps.uow.run(async (tx): Promise<Result<void, ResyncListingError>> => {
-      const listing = await tx.listings.findById(id);
+      const listing = await tx.listings.lockById(id);
       if (!listing) return err({ type: 'ListingNotFound' });
       const now = this.deps.clock.now();
+      if (listing.retryCreation()) await tx.listings.save(listing, actor.id);
       listing.requestSync(now);
       listing.requestPortalCheck(now);
       await tx.events.publish(listing.pullEvents());

@@ -45,7 +45,13 @@ export async function retryFailedListings(
     const retried = await deps.uow.run(async (tx) => {
       const listing = await tx.listings.lockById(id);
       const { status, lastError } = listing?.toSnapshot() ?? {};
-      if (!listing || status !== 'error' || !reasons.includes(lastError ?? '')) return false;
+      if (
+        !listing ||
+        listing.requiresCreationRetry ||
+        status !== 'error' ||
+        !reasons.includes(lastError ?? '')
+      )
+        return false;
       listing.requestSync(deps.clock.now());
       await tx.events.publish(listing.pullEvents());
       return true;

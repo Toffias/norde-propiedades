@@ -40,6 +40,7 @@ export const COMPANY_GROUPS: readonly CompanyGroup[] = [
     description: 'Portales donde se publican las propiedades y la ficha en PDF',
     sections: [
       { label: 'Portales', href: '/mi-empresa/portales' },
+      { label: 'Actividad de Mercado Libre', href: '/mi-empresa/actividad-mercadolibre' },
       { label: 'Ficha y PDF', href: '/mi-empresa/ficha-pdf' },
     ],
   },

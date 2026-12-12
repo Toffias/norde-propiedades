@@ -480,6 +480,11 @@ function ListingRow({
   }
 
   const closed = listing === undefined || listing.intent === 'closed';
+  const retryCreation =
+    (portal === 'mercadolibre' || portal === 'mercadolibre_developments') &&
+    listing?.status === 'error' &&
+    listing.intent === 'active' &&
+    !listing.externalId;
   const status = listing ? LISTING_STATUS_LABELS[listing.status] : undefined;
   const transition = listing ? transitionLabel(listing, isAvailable) : undefined;
   // En pausa sin haberla pedido (la propiedad no está disponible, o le falta algo): no se pausa ni
@@ -524,7 +529,11 @@ function ListingRow({
       {listing?.lastError && (
         <FormAlert
           message={
-            listing.status === 'error' ? `Último error: ${listing.lastError}` : listing.lastError
+            retryCreation
+              ? `${listing.lastError.replace(' Se vuelve a intentar en unos minutos.', '')} El alta se detuvo. Revisá si el aviso ya existe antes de reintentar. La publicación puede usar un cupo.`
+              : listing.status === 'error'
+                ? `Último error: ${listing.lastError}`
+                : listing.lastError
           }
         />
       )}
@@ -756,7 +765,7 @@ function ListingRow({
                 ) : (
                   <RefreshCwIcon className="h-4 w-4" aria-hidden />
                 )}
-                Sincronizar
+                {retryCreation ? 'Reintentar publicación' : 'Sincronizar'}
               </Button>
               <Button
                 size="sm"

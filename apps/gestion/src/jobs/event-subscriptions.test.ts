@@ -17,6 +17,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   eventSubscriptions,
+  pullPortalLeads,
   reconcilePortalListings,
   sendFollowUpDigests,
   type AppraisalJobs,
@@ -1252,31 +1253,62 @@ describe('portal subscriptions', () => {
 });
 
 describe('reconcilePortalListings', () => {
+  it('reports failed lead pulls to the scheduler after checking the remaining portals', async () => {
+    const calls: string[] = [];
+    const unused = () => Promise.reject(new Error('not used'));
+    await expect(
+      pullPortalLeads(
+        {
+          requestSync: { execute: unused },
+          requestAll: { execute: unused },
+          sync: { execute: unused },
+          propertySummaries: { execute: unused },
+          reconcileOne: { execute: unused },
+          reconcile: { execute: unused },
+          pullLeads: {
+            execute: ({ portal }) => {
+              calls.push(portal);
+              return Promise.resolve(
+                portal === 'mercadolibre'
+                  ? err({ type: 'PortalUnavailable' as const })
+                  : ok({ received: 0, duplicates: 0, rejected: 0, skipped: 0, rejections: [] }),
+              );
+            },
+          },
+          actor: Actor.system('portal-sync', ['portals:sync']),
+        },
+        pino({ level: 'silent' }),
+      ),
+    ).rejects.toThrow('mercadolibre (PortalUnavailable)');
+    expect(calls).toEqual(['mercadolibre', 'mercadolibre_developments', 'zonaprop']);
+  });
   it('reconciles each portal account as system:portal-sync, and goes on when one fails', async () => {
     const calls: unknown[] = [];
     const unused = () => Promise.reject(new Error('not used'));
-    await reconcilePortalListings(
-      {
-        requestSync: { execute: unused },
-        requestAll: { execute: unused },
-        sync: { execute: unused },
-        propertySummaries: { execute: unused },
-        pullLeads: { execute: unused },
-        reconcileOne: { execute: unused },
-        reconcile: {
-          execute: (input, by) => {
-            calls.push([input.portal, by.id]);
-            return Promise.resolve(
-              input.portal === 'mercadolibre'
-                ? err({ type: 'PortalUnavailable' as const })
-                : ok({ checked: 0, changed: 0, retried: 0 }),
-            );
+    await expect(
+      reconcilePortalListings(
+        {
+          requestSync: { execute: unused },
+          requestAll: { execute: unused },
+          sync: { execute: unused },
+          propertySummaries: { execute: unused },
+          pullLeads: { execute: unused },
+          reconcileOne: { execute: unused },
+          reconcile: {
+            execute: (input, by) => {
+              calls.push([input.portal, by.id]);
+              return Promise.resolve(
+                input.portal === 'mercadolibre'
+                  ? err({ type: 'PortalUnavailable' as const })
+                  : ok({ checked: 0, changed: 0, retried: 0 }),
+              );
+            },
           },
+          actor: Actor.system('portal-sync', ['portals:sync']),
         },
-        actor: Actor.system('portal-sync', ['portals:sync']),
-      },
-      pino({ level: 'silent' }),
-    );
+        pino({ level: 'silent' }),
+      ),
+    ).rejects.toThrow('mercadolibre (PortalUnavailable)');
     expect(calls).toEqual([
       ['mercadolibre', 'system:portal-sync'],
       ['mercadolibre_developments', 'system:portal-sync'],

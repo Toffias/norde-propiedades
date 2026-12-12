@@ -581,6 +581,7 @@ import {
   MercadoLibreLocations,
   MercadoLibrePortalConnector,
   MercadoLibreTokens,
+  mercadoLibreTrafficStore,
   PortalConnectorsByProvider,
   PortalLeadSourcesByProvider,
   PortalListingCatalogsByProvider,
@@ -847,7 +848,9 @@ function createPortalServices(
   const logger = getLogger();
   const cipher = new AesGcmSecretCipher(env.PORTALS_SECRET_KEY);
   const uow = createPortalsUnitOfWork(db, { ...deps, cipher });
-  const authorizer = new MercadoLibreAuthorizer({ app: mercadoLibreApp(env), clock, logger });
+  const traffic = mercadoLibreTrafficStore(db, logger);
+  const mlHttp = { fetch: traffic.fetch, logger };
+  const authorizer = new MercadoLibreAuthorizer({ app: mercadoLibreApp(env), clock, ...mlHttp });
   const zonaprop = new ZonapropApi({
     config: zonapropApi(env),
     logger,
@@ -862,9 +865,9 @@ function createPortalServices(
     (await accounts.get('zonaprop')).toSnapshot().connection?.externalAccountId;
   const mercadoLibreConnector = new MercadoLibrePortalConnector({
     tokens,
-    locations: new MercadoLibreLocations({ logger, now: () => clock.now().getTime() }),
-    categories: new MercadoLibreCategories({ logger, now: () => clock.now().getTime() }),
-    logger,
+    locations: new MercadoLibreLocations({ ...mlHttp, now: () => clock.now().getTime() }),
+    categories: new MercadoLibreCategories({ ...mlHttp, now: () => clock.now().getTime() }),
+    ...mlHttp,
   });
   const connector = new PortalConnectorsByProvider({
     mercadolibre: mercadoLibreConnector,
@@ -875,7 +878,7 @@ function createPortalServices(
       logger,
     }),
   });
-  const mercadoLibre = new MercadoLibreAccountReader({ tokens, logger });
+  const mercadoLibre = new MercadoLibreAccountReader({ tokens, ...mlHttp });
   const states = new PortalListingStatesByProvider({
     mercadolibre: mercadoLibre,
     zonaprop: new ZonapropListingStates({ api: zonaprop, agencyCode: zonapropAgencyCode, logger }),
@@ -901,7 +904,7 @@ function createPortalServices(
   const zonapropCatalog = new ZonapropListingCatalog({ api: zonaprop, logger });
   const catalog = new PortalListingCatalogsByProvider({
     zonaprop: zonapropCatalog,
-    mercadolibre: new MercadoLibreListingCatalog({ tokens, logger }),
+    mercadolibre: new MercadoLibreListingCatalog({ tokens, ...mlHttp }),
   });
   const leads = new ZonapropLeads({ api: zonaprop, catalog: zonapropCatalog, logger });
   const findReceived = new FindReceivedInquiries({ uow: createClientsUnitOfWork(db, deps) });
@@ -923,7 +926,8 @@ function createPortalServices(
     directory,
     mercadoLibre,
     mercadoLibreConnector,
-    diagnostics: new MercadoLibreListingDiagnostics({ tokens, logger }),
+    traffic,
+    diagnostics: new MercadoLibreListingDiagnostics({ tokens, ...mlHttp }),
     states,
     reader,
     developments,
@@ -933,7 +937,7 @@ function createPortalServices(
     leads,
     leadSource: new PortalLeadSourcesByProvider({
       zonaprop: leads,
-      mercadolibre: new MercadoLibreLeads({ tokens, logger }),
+      mercadolibre: new MercadoLibreLeads({ tokens, ...mlHttp }),
     }),
     sink,
   };
@@ -967,6 +971,8 @@ function createPortalsUseCases(
   const accounts = new DrizzlePortalAccountRepository(db, clock);
 
   return {
+    recordMercadoLibreWebhook: services.traffic.webhook,
+    listMercadoLibreTraffic: services.traffic.list,
     listAccounts: new ListPortalAccounts({
       accounts,
       counter: new DrizzlePortalListingCountsQuery(db),

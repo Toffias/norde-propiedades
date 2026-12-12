@@ -224,7 +224,8 @@ const OwnedItemSchema = z.object({
   last_updated: z.string().nullish(),
   status: z.string().nullish(),
   sub_status: z.array(z.string()).nullish(),
-  seller_custom_field: z.string().nullish(),
+  // Un null explícito indica que no hay referencia. Si falta el campo, no podemos verificarla.
+  seller_custom_field: z.string().nullable(),
   permalink: z.string().nullish(),
 });
 const DevelopmentPacksSchema = z.array(
@@ -805,14 +806,7 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
 
     for (let i = 0; i < candidates.length; i += ML_BULK_ITEM_LIMIT) {
       const batch = candidates.slice(i, i + ML_BULK_ITEM_LIMIT);
-      const path = bulkItemsPath(batch, [
-        'id',
-        'status',
-        'sub_status',
-        'seller_custom_field',
-        'permalink',
-        'last_updated',
-      ]);
+      const path = bulkItemsPath(batch);
       const read = await this.#call(portal, 'GET', path);
       if (read.isErr()) return err(read.error);
       const items = BulkItemsSchema.safeParse(read.value);
@@ -828,6 +822,7 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
           return this.#unexpected(portal, ML_BULK_ITEMS_PATH);
         }
         if (item.data.seller_custom_field !== listingId) continue;
+        if (!item.data.status) return this.#unexpected(portal, ML_BULK_ITEMS_PATH);
         // Un aviso cerrado no se reactiva: al republicar se lo republica (`relist`) o se crea otro.
         if (item.data.status === 'closed') {
           const updated = item.data.last_updated ?? '';

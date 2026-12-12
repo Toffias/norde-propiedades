@@ -55,7 +55,8 @@ export class MercadoLibreReads {
       return err({ type: 'PortalUnavailable' });
     }
     const payload: unknown = await response.json().catch(() => undefined);
-    if (response.ok) return ok(payload);
+    // Reservamos undefined para un 404 explícito. Un 200 sin JSON no implica que el aviso se cerró.
+    if (response.ok) return payload === undefined ? this.unexpected(portal, path) : ok(payload);
     if (response.status === 404 && accept.notFound === true) return ok(undefined);
     logger.warn(
       { portal, path: pathOnly(path), status: response.status },

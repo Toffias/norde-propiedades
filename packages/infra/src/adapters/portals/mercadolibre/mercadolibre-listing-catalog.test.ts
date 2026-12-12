@@ -129,6 +129,7 @@ describe('MercadoLibreListingCatalog.online', () => {
     expect(requests[1]?.query.get('status')).toBe('paused');
     expect(requests[2]?.path).toBe('/items/bulk');
     expect(requests[2]?.query.get('ids')).toBe('MLA1,MLA2');
+    expect(requests[2]?.query.has('attributes')).toBe(false);
   });
 
   it('takes the operation from the category when the item has no OPERATION attribute', async () => {

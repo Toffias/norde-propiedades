@@ -1,21 +1,6 @@
 import type { AwaitingListingStatus } from '@norde/core/portals';
 import { z } from 'zod';
 
-/**
- * Los campos del ítem que explican por qué un aviso no está activo: quién o qué lo pausó o cerró y
- * cuándo. Se piden junto con el estado para dejarlos en el log (sin datos personales).
- */
-export const ITEM_STATE_ATTRIBUTES = [
-  'id',
-  'status',
-  'sub_status',
-  'tags',
-  'listing_type_id',
-  'date_created',
-  'last_updated',
-  'stop_time',
-] as const;
-
 export const ItemStateDetailsSchema = z
   .object({
     id: z.string(),

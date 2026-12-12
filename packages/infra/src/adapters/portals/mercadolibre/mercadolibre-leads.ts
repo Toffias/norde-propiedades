@@ -206,10 +206,7 @@ export class MercadoLibreLeads implements PortalLeadSource {
     const references = new Map<string, string>();
     for (let i = 0; i < ids.length; i += ML_BULK_ITEM_LIMIT) {
       const batch = ids.slice(i, i + ML_BULK_ITEM_LIMIT);
-      const read = await this.#api.get(
-        portal,
-        bulkItemsPath(batch, ['id', 'seller_custom_field', 'attributes']),
-      );
+      const read = await this.#api.get(portal, bulkItemsPath(batch));
       if (read.isErr()) return err(read.error);
       const parsed = BulkItemsSchema.safeParse(read.value);
       if (!parsed.success) {

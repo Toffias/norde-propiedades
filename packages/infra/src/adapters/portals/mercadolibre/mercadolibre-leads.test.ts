@@ -297,9 +297,7 @@ describe('MercadoLibreLeads.recent', () => {
     const items = requests.filter((r) => r.path === '/items/bulk');
     expect(items).toHaveLength(1);
     expect(items[0]?.query.get('ids')).toBe('MLA1430828018,MLA2,MLA3,MLA4,MLA5,MLA6');
-    expect(items[0]?.query.get('attributes')).toBe(
-      'body.id,body.seller_custom_field,body.attributes',
-    );
+    expect(items[0]?.query.has('attributes')).toBe(false);
   });
 
   it('asks for the listings 20 at a time and not for leads the inbox already has', async () => {

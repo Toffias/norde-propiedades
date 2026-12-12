@@ -18,7 +18,6 @@ import {
   bulkItemsPath,
 } from './mercadolibre-bulk-items';
 import {
-  ITEM_STATE_ATTRIBUTES,
   ItemStateDetailsSchema,
   downloadingPictures,
   moderationMessage,
@@ -132,12 +131,11 @@ export class MercadoLibreAccountReader
     const states = new Map<string, RemoteListingState>();
     for (let i = 0; i < externalIds.length; i += ML_BULK_ITEM_LIMIT) {
       const ids = externalIds.slice(i, i + ML_BULK_ITEM_LIMIT);
-      const batch = await this.#api.get(portal, bulkItemsPath(ids, ITEM_STATE_ATTRIBUTES));
-      // Si falla la consulta múltiple de un aviso notificado, se vuelve a pedir directo.
+      // Las notificaciones de un solo aviso se resuelven con la misma lectura que el diagnóstico.
       const read =
-        batch.isErr() && batch.error.type === 'PortalUnavailable' && externalIds.length === 1
+        externalIds.length === 1
           ? await this.#single(portal, externalIds[0] ?? '')
-          : batch;
+          : await this.#api.get(portal, bulkItemsPath(ids));
       if (read.isErr()) return err(read.error);
       const parsed = BulkItemsSchema.safeParse(read.value);
       if (!parsed.success) return this.#api.unexpected(portal, ML_BULK_ITEMS_PATH);
@@ -151,6 +149,9 @@ export class MercadoLibreAccountReader
         }
         const body = ItemSchema.safeParse(entry?.body);
         if (entry?.status_code !== 200 || !body.success || body.data.id !== id) {
+          if (externalIds.length === 1) {
+            return this.#api.unexpected(portal, `/items/${encodeURIComponent(id)}`);
+          }
           this.options.logger.warn(
             { portal, externalId: id, code: entry?.status_code },
             'MercadoLibre did not report a listing',

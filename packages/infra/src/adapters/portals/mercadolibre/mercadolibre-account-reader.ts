@@ -7,6 +7,8 @@ import type {
   PortalPackageContent,
   PortalPackageReader,
   RemoteListingState,
+  RemoteListingStates,
+  UnreadListingCause,
 } from '@norde/core/portals';
 import { err, ok, type Result } from '@norde/core/shared';
 import { z } from 'zod';
@@ -84,6 +86,23 @@ function isoDay(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
+/**
+ * Por qué una entrada de `/items/bulk` no es una respuesta confiable del aviso pedido, o nada si lo
+ * es (un 200 con el mismo ID; el cuerpo se valida aparte). El 404 explícito se resuelve antes.
+ */
+function unreadCause(
+  statusCode: number | undefined,
+  bodyId: string | undefined,
+  requestedId: string,
+): UnreadListingCause | undefined {
+  if (statusCode === undefined) return 'missing';
+  if (statusCode === 403) return 'forbidden';
+  if (statusCode !== 200) return 'unexpected_status';
+  if (bodyId === undefined) return 'invalid_body';
+  if (bodyId !== requestedId) return 'id_mismatch';
+  return undefined;
+}
+
 const NOT_FOUND = 'El aviso ya no existe en MercadoLibre.';
 const CLOSED_REASONS: Readonly<Record<string, string>> = {
   expired: 'MercadoLibre venció el aviso: terminó su vigencia.',
@@ -127,8 +146,9 @@ export class MercadoLibreAccountReader
   async states(
     portal: PortalId,
     externalIds: readonly string[],
-  ): Promise<Result<ReadonlyMap<string, RemoteListingState>, ReadError>> {
+  ): Promise<Result<RemoteListingStates, ReadError>> {
     const states = new Map<string, RemoteListingState>();
+    const unread = new Map<string, UnreadListingCause>();
     for (let i = 0; i < externalIds.length; i += ML_BULK_ITEM_LIMIT) {
       const ids = externalIds.slice(i, i + ML_BULK_ITEM_LIMIT);
       // Las notificaciones de un solo aviso se resuelven con la misma lectura que el diagnóstico.
@@ -148,12 +168,15 @@ export class MercadoLibreAccountReader
           continue;
         }
         const body = ItemSchema.safeParse(entry?.body);
-        if (entry?.status_code !== 200 || !body.success || body.data.id !== id) {
+        const cause = unreadCause(entry?.status_code, body.success ? body.data.id : undefined, id);
+        if (cause !== undefined || !body.success) {
           if (externalIds.length === 1) {
             return this.#api.unexpected(portal, `/items/${encodeURIComponent(id)}`);
           }
+          // Un 200 de la tanda con un aviso mal informado: queda como estaba y se cuenta aparte.
+          unread.set(id, cause ?? 'invalid_body');
           this.options.logger.warn(
-            { portal, externalId: id, code: entry?.status_code },
+            { portal, externalId: id, code: entry?.status_code, cause: cause ?? 'invalid_body' },
             'MercadoLibre did not report a listing',
           );
           continue;
@@ -175,7 +198,7 @@ export class MercadoLibreAccountReader
         if (state.value !== undefined) states.set(id, state.value);
       }
     }
-    return ok(states);
+    return ok({ states, unread });
   }
 
   /** Un aviso leído directo (`/items/{id}`), con la forma de una respuesta de bulk. */

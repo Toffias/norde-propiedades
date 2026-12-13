@@ -39,6 +39,8 @@ import { DrizzlePortalListingCountsQuery } from './drizzle-portal-listing-counts
 import { MercadoLibreTokens } from './mercadolibre-tokens';
 import { createPortalsUnitOfWork } from './portals-unit-of-work';
 
+const NO_UNREAD = { unread: 0, unreadByCause: {}, unreadIds: [] };
+
 const db = useTestDatabase();
 const ids = new UuidV7IdGenerator();
 const clock = new FixedClock('2026-10-06T12:00:00Z');
@@ -259,7 +261,7 @@ describe('portal listings (Postgres)', () => {
       ),
     );
 
-    expect(outcome).toEqual({ checked: 1, changed: 1, retried: 0 });
+    expect(outcome).toEqual({ checked: 1, changed: 1, retried: 0, ...NO_UNREAD });
     const [row] = await db.select().from(portalListings).where(eq(portalListings.id, listingId));
     expect(row).toMatchObject({
       status: 'unpublished',

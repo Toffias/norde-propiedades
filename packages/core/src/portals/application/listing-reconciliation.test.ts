@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { Actor, parseId } from '../../shared';
+import { Actor, err, ok, parseId, type Result } from '../../shared';
 import { FixedClock, unwrap, unwrapErr } from '../../shared/testing';
-import { Listing } from '../domain/listing';
+import { Listing, type RemoteListingState } from '../domain/listing';
+import type { PortalUnavailableError } from './ports/portal-authorizer';
+import { ObserveCreatedListing } from './commands/observe-created-listing';
 import type { PortalId } from '../domain/portal';
 import { PortalAccount } from '../domain/portal-account';
 import {
@@ -80,6 +82,122 @@ function setup() {
   const reconcile = new ReconcileListings({ uow, reader, clock: new FixedClock(NOW) });
   return { uow, reader, reconcile };
 }
+
+describe('ObserveCreatedListing', () => {
+  function observation() {
+    const { uow } = setup();
+    const account = uow.accounts.rows.get('mercadolibre');
+    if (!account) throw new Error('Missing test account');
+    uow.accounts.rows.set('mercadolibre', { ...account, isEnabled: true });
+    const listingId = seedPublished(uow, 1);
+    const listing = uow.listings.rows.get(listingId);
+    if (!listing) throw new Error('Missing test listing');
+    const clock = new FixedClock(NOW);
+    const input = {
+      listingId,
+      externalId: 'MLA1',
+      externalAccountId: '3773207548',
+      createdAt: clock.now(),
+      delaySeconds: 120,
+    };
+    clock.advance(120_000);
+    const createdState = vi
+      .fn<() => Promise<Result<RemoteListingState | undefined, PortalUnavailableError>>>()
+      .mockResolvedValue(ok(EXPIRED));
+    const observe = new ObserveCreatedListing({ uow, reader: { createdState }, clock });
+    return { uow, clock, listing, input, createdState, observe };
+  }
+
+  it('observes activation and closure, keeps evidence and never queues a sync', async () => {
+    const { uow, clock, listing, input, createdState, observe } = observation();
+    uow.listings.rows.set(listing.id, { ...listing, status: 'processing' });
+    createdState.mockResolvedValueOnce(ok({ state: 'active', reason: undefined }));
+    expect(unwrap(await observe.execute(input, PORTAL_SYNC))).toBe('changed');
+    expect(uow.listings.rows.get(listing.id)?.status).toBe('published');
+    clock.advance(180_000);
+    expect(unwrap(await observe.execute({ ...input, delaySeconds: 300 }, PORTAL_SYNC))).toBe(
+      'changed',
+    );
+    expect(uow.listings.rows.get(listing.id)).toMatchObject({
+      status: 'unpublished',
+      intent: 'closed',
+      lastError: EXPIRED.reason,
+    });
+    expect(uow.audit.entries.map((entry) => entry.action)).toEqual([
+      'property.portal_published',
+      'property.portal_unpublished',
+    ]);
+    expect(createdState).toHaveBeenCalledTimes(2);
+    expect(createdState).toHaveBeenCalledWith(input.externalAccountId, input.externalId);
+    expect(uow.events.published).toEqual([]);
+  });
+
+  it('retains the prior state on a failed read, with no retry or sync', async () => {
+    const { uow, listing, input, createdState, observe } = observation();
+    createdState.mockResolvedValueOnce(err({ type: 'PortalUnavailable' }));
+    expect(unwrapErr(await observe.execute(input, PORTAL_SYNC))).toEqual({
+      type: 'PortalUnavailable',
+    });
+    expect(uow.listings.rows.get(listing.id)).toEqual(listing);
+    expect(createdState).toHaveBeenCalledTimes(1);
+    expect(uow.events.published).toEqual([]);
+    expect(uow.audit.entries).toEqual([]);
+  });
+
+  it('skips a newer webhook closure or replacement while acquiring the lock', async () => {
+    for (const next of [
+      { status: 'unpublished', intent: 'closed' },
+      { externalId: 'MLA2' },
+    ] as const) {
+      const { uow, listing, input, createdState, observe } = observation();
+      uow.listings.holdingLock = () => {
+        uow.listings.rows.set(listing.id, { ...listing, ...next });
+        return Promise.resolve();
+      };
+      expect(unwrap(await observe.execute(input, PORTAL_SYNC))).toBe('skipped');
+      expect(createdState).not.toHaveBeenCalled();
+      expect(uow.events.published).toEqual([]);
+    }
+  });
+
+  it('does not disturb a pause, an update error, a newer check or a different generation', async () => {
+    const { uow, clock, listing, input, createdState, observe } = observation();
+    for (const change of [
+      { status: 'error', lastError: 'No se pudo actualizar' },
+      { status: 'paused' },
+      { intent: 'paused' },
+      { intent: 'closed' },
+      { publishedAt: clock.now() },
+      { lastSyncedAt: clock.now() },
+    ] as const) {
+      const current = { ...listing, ...change };
+      uow.listings.rows.set(listing.id, current);
+      expect(unwrap(await observe.execute(input, PORTAL_SYNC))).toBe('skipped');
+      expect(uow.listings.rows.get(listing.id)).toEqual(current);
+    }
+    expect(createdState).not.toHaveBeenCalled();
+    expect(uow.events.published).toEqual([]);
+  });
+
+  it('requires sync permission, a matching connected account and a timely job', async () => {
+    const { uow, clock, input, createdState, observe } = observation();
+    expect(unwrapErr(await observe.execute(input, VIEWER))).toEqual({ type: 'Forbidden' });
+    expect(
+      unwrap(await observe.execute({ ...input, externalAccountId: 'other' }, PORTAL_SYNC)),
+    ).toBe('skipped');
+    expect(unwrap(await observe.execute({ ...input, delaySeconds: 300 }, PORTAL_SYNC))).toBe(
+      'skipped',
+    );
+    clock.advance(61_000);
+    expect(unwrap(await observe.execute(input, PORTAL_SYNC))).toBe('skipped');
+    clock.advance(119_000);
+    uow.accounts.rows.clear();
+    expect(unwrap(await observe.execute({ ...input, delaySeconds: 300 }, PORTAL_SYNC))).toBe(
+      'skipped',
+    );
+    expect(createdState).not.toHaveBeenCalled();
+  });
+});
 
 describe('ReconcileListings', () => {
   it('closes the listings the portal expired and audits it with the reason', async () => {

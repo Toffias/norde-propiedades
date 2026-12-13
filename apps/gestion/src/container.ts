@@ -440,6 +440,7 @@ import {
   NotifyListingChanged,
   NotifyPortalLeads,
   PullPortalLeads,
+  ObserveCreatedListing,
   ReconcileListing,
   ReconcileListings,
   ListPortalAccounts,
@@ -2465,6 +2466,11 @@ function createJobsRuntime(env: Env, logger: Logger): JobsRuntime {
       clock,
     }),
     reconcile: new ReconcileListings({ uow: portals.uow, reader: portals.states, clock }),
+    observeCreated: new ObserveCreatedListing({
+      uow: portals.uow,
+      reader: portals.mercadoLibre,
+      clock,
+    }),
     reconcileOne: new ReconcileListing({ uow: portals.uow, reader: portals.states, clock }),
     actor: PORTAL_SYNC_ACTOR,
   };

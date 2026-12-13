@@ -9,6 +9,7 @@ import {
 } from '../../../shared';
 import { ListingIdInputSchema, type ListingIdInput } from '../../contracts';
 import type { Listing, OwnerAvailability } from '../../domain/listing';
+import type { MercadoLibreListingCreated } from '../../domain/listing.events';
 import type { PortalAccount } from '../../domain/portal-account';
 import type { ListingOwnerKind, PortalId } from '../../domain/portal';
 import { pricedOperations } from '../listing-plan';
@@ -94,7 +95,7 @@ export class SyncListing {
       // Un trabajo encolado antes del error tampoco puede volver a dar de alta el aviso.
       if (listing.isFinished || listing.requiresCreationRetry) return ok('unchanged');
 
-      const before = listing.toSnapshot().status;
+      const before = listing.toSnapshot();
       const account = await tx.accounts.get(listing.portal);
       const outcome = await this.#sync(listing, account.canPublish);
       if (outcome === 'unchanged') {
@@ -107,8 +108,25 @@ export class SyncListing {
 
       await tx.listings.save(listing, actor.id);
       await tx.events.publish(listing.pullEvents());
-      await auditStatusChange(tx, actor, listing, before);
-      const { status, lastError } = listing.toSnapshot();
+      await auditStatusChange(tx, actor, listing, before.status);
+      const { status, lastError, externalId, publishedAt } = listing.toSnapshot();
+      const externalAccountId = account.toSnapshot().connection?.externalAccountId;
+      if (
+        before.portal === 'mercadolibre' &&
+        before.externalId === undefined &&
+        externalId !== undefined &&
+        externalAccountId !== undefined &&
+        publishedAt !== undefined &&
+        (status === 'processing' || status === 'published')
+      ) {
+        const created: MercadoLibreListingCreated = {
+          type: 'portals.mercadolibre_listing_created',
+          aggregateId: listing.id,
+          occurredAt: publishedAt,
+          payload: { listingId: listing.id, externalAccountId, externalId },
+        };
+        await tx.events.publish([created]);
+      }
       if (status === 'error' && lastError === SYNC_RECONNECT) {
         await this.#credentialsRejected(tx, account, actor);
       }

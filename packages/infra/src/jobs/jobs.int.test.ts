@@ -204,6 +204,48 @@ describe('PgBossEventBus', () => {
     expect(received.sort()).toEqual(['audit-trail:agg-1', 'notify-team:agg-1']);
   });
 
+  it('delays each subscription from occurrence even if the outbox publishes it twice', async () => {
+    const event: PublishedEvent = {
+      id: new UuidV7IdGenerator().next(),
+      type: 'tests.delayed',
+      aggregateId: 'agg-1',
+      occurredAt: new Date(Date.now() - 10_000),
+      payload: {},
+    };
+    const bus = new PgBossEventBus({
+      connectionString: inject('databaseUrl'),
+      logger: silent,
+      applicationName: 'norde-infra-tests',
+      schema: 'pgboss_test',
+    });
+    for (const delaySeconds of [120, 300]) {
+      bus.subscribe({
+        eventType: event.type,
+        name: 'after-' + String(delaySeconds),
+        delaySeconds,
+        retryLimit: 0,
+        handle: () => Promise.resolve(),
+      });
+    }
+    await bus.start();
+    try {
+      await bus.publish(event);
+      await bus.publish(event);
+      const jobs = await db.execute<{ start_ms: number; retry_limit: number }>(
+        sql`select (extract(epoch from start_after) * 1000)::float8 as start_ms, retry_limit
+            from pgboss_test.job where id = ${event.id} order by start_after`,
+      );
+      expect(jobs.rows).toEqual(
+        [120, 300].map((seconds) => ({
+          start_ms: event.occurredAt.getTime() + seconds * 1000,
+          retry_limit: 0,
+        })),
+      );
+    } finally {
+      await bus.stop();
+    }
+  });
+
   it('gathers a burst of events of the same aggregate when the handler throttles', async () => {
     const eventType = `tests.throttled_${new UuidV7IdGenerator().next().replaceAll('-', '')}`;
     const bus = new PgBossEventBus({

@@ -26,6 +26,10 @@ export interface EventSubscription {
    * releen todo y pueden recibir ráfagas, como la lectura de contactos de un portal.
    */
   readonly throttleSeconds?: number;
+  /** Diferir la entrega desde la hora del evento, aunque el outbox tarde en despacharlo. */
+  readonly delaySeconds?: number;
+  /** Cero para observaciones que vencen y no deben reintentarse. */
+  readonly retryLimit?: number;
 }
 
 /** Un trabajo que corre solo, cada tanto (cron de pg-boss). */
@@ -109,7 +113,7 @@ export class PgBossEventBus {
         deleteAfterSeconds: DEAD_LETTER_RETENTION_SECONDS,
       });
       await this.#ensureQueue(queue, {
-        retryLimit: this.options.retryLimit ?? 5,
+        retryLimit: subscription.retryLimit ?? this.options.retryLimit ?? 5,
         retryBackoff: true,
         retryDelay: RETRY_DELAY_SECONDS,
         retryDelayMax: RETRY_DELAY_MAX_SECONDS,
@@ -163,9 +167,12 @@ export class PgBossEventBus {
   /** Encola el evento para cada suscriptor. Reenviar el mismo evento no duplica jobs. */
   async publish(event: PublishedEvent): Promise<void> {
     for (const subscription of this.#subscriptions.get(event.type) ?? []) {
-      const { throttleSeconds } = subscription;
+      const { throttleSeconds, delaySeconds } = subscription;
       await this.#boss.send(queueName(subscription), toJobData(event), {
         id: event.id,
+        ...(delaySeconds === undefined
+          ? {}
+          : { startAfter: new Date(event.occurredAt.getTime() + delaySeconds * 1000) }),
         ...(throttleSeconds === undefined
           ? {}
           : {

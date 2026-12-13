@@ -143,6 +143,31 @@ export class MercadoLibreAccountReader
     this.#api = new MercadoLibreReads(options);
   }
 
+  /** Control posalta. No se consultan moderaciones y un 404 temprano no confirma una baja. */
+  async createdState(
+    externalAccountId: string,
+    externalId: string,
+  ): Promise<Result<RemoteListingState | undefined, ReadError>> {
+    const portal = 'mercadolibre';
+    const path = '/items/' + encodeURIComponent(externalId);
+    const read = await this.#api.get(portal, path);
+    if (read.isErr()) return err(read.error);
+    const item = ItemSchema.safeParse(read.value);
+    if (
+      !item.success ||
+      item.data.id !== externalId ||
+      String(item.data.seller_id) !== externalAccountId
+    ) {
+      return this.#api.unexpected(portal, path);
+    }
+    this.options.logger.info(
+      { portal, ...itemStateDetails(item.data) },
+      'MercadoLibre listing checked after creation',
+    );
+    if (item.data.status !== 'active' && item.data.status !== 'closed') return ok(undefined);
+    return this.#stateOf(portal, item.data);
+  }
+
   async states(
     portal: PortalId,
     externalIds: readonly string[],

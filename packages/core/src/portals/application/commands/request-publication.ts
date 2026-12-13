@@ -27,7 +27,7 @@ import {
 import { listingAuditTarget, listingAuditValue, lockExistingListing } from '../listing-support';
 import type { PortalAccountDirectory } from '../ports/portal-account-directory';
 import type { PortalNotConfiguredError, PortalUnavailableError } from '../ports/portal-authorizer';
-import type { PortalListingCatalog } from '../ports/portal-listing-catalog';
+import type { PortalListingCatalog, RemoteListing } from '../ports/portal-listing-catalog';
 import type { ListingSourceReader } from '../ports/listing-source';
 import type { PortalConnector } from '../ports/portal-connector';
 import type { PortalsUnitOfWork } from '../ports/portals-transaction';
@@ -198,16 +198,13 @@ export class RequestPublication {
     }
     const checked = connection !== undefined && PORTAL_CATALOG[portal].linksExisting;
     if (checked && !allowDuplicate) {
-      const foreign = await this.#foreignListings(
+      const check = await checkOnlineListings(this.deps, {
         portal,
-        connection.externalAccountId,
-        source.code,
+        externalAccountId: connection.externalAccountId,
+        reference: source.code,
         operation,
-      );
-      if (foreign.isErr()) return err(foreign.error);
-      if (foreign.value.length > 0) {
-        return err({ type: 'ListingAlreadyOnPortal', listings: foreign.value });
-      }
+      });
+      if (check.isErr()) return err(check.error);
     }
 
     const now = this.deps.clock.now();
@@ -253,52 +250,65 @@ export class RequestPublication {
       },
     );
   }
+}
 
-  /**
-   * Los avisos online con el código de la propiedad que no son de ninguna publicación de Norde, de
-   * la operación pedida (o de todas, si el aviso las lleva todas).
-   */
-  async #foreignListings(
-    portal: PortalId,
-    externalAccountId: string,
-    code: string,
-    operation: ListingOperation | undefined,
-  ): Promise<
-    Result<readonly ForeignListing[], PortalNotConfiguredError | ListingsCheckUnavailableError>
-  > {
-    const online = await this.deps.catalog.onlineByReference({
-      portal,
-      externalAccountId,
-      reference: code,
-    });
-    if (online.isErr()) {
-      return err(
-        online.error.type === 'PortalUnavailable'
-          ? { type: 'ListingsCheckUnavailable' }
-          : online.error,
-      );
-    }
-    const sameOperation = online.value.filter(
-      (r) =>
-        !r.isDevelopment &&
-        (operation === undefined || r.operation === undefined || r.operation === operation),
-    );
-    if (sameOperation.length === 0) return ok([]);
-    const codes = sameOperation.flatMap((r) => (r.code === undefined ? [] : [r.code]));
-    const own = await this.deps.uow.run((tx) => tx.listings.findByExternalIds(portal, codes));
-    const ownCodes = new Set(own.map((l) => l.toSnapshot().externalId));
-    return ok(
-      sameOperation
-        .filter((r) => r.code === undefined || !ownCodes.has(r.code))
-        .map((r) => ({
-          remoteId: r.remoteId,
-          title: r.title,
-          operation: r.operation,
-          listingType: r.listingType,
-          plan: r.plan,
-          permalink: r.permalink,
-          paused: r.paused,
-        })),
+/**
+ * La misma revisión antes de publicar y de reintentar un alta fallida. Solo se puede recuperar un
+ * intento identificado por el portal y que no esté vinculado a otra publicación.
+ */
+export async function checkOnlineListings(
+  deps: {
+    readonly uow: PortalsUnitOfWork;
+    readonly catalog: Pick<PortalListingCatalog, 'onlineByReference'>;
+  },
+  input: Parameters<PortalListingCatalog['onlineByReference']>[0] & {
+    readonly operation: ListingOperation | undefined;
+  },
+): Promise<
+  Result<
+    RemoteListing | undefined,
+    ListingAlreadyOnPortalError | PortalNotConfiguredError | ListingsCheckUnavailableError
+  >
+> {
+  const { operation, ...lookup } = input;
+  const online = await deps.catalog.onlineByReference(lookup);
+  if (online.isErr()) {
+    return err(
+      online.error.type === 'PortalUnavailable'
+        ? { type: 'ListingsCheckUnavailable' }
+        : online.error,
     );
   }
+  const candidates = online.value.filter(
+    (r) =>
+      !r.isDevelopment &&
+      (operation === undefined || r.operation === undefined || r.operation === operation),
+  );
+  if (candidates.length === 0) return ok(undefined);
+  const codes = candidates.flatMap((r) => (r.code === undefined ? [] : [r.code]));
+  const own = await deps.uow.run((tx) => tx.listings.findByExternalIds(input.portal, codes));
+  const ownCodes = new Set(own.map((l) => l.toSnapshot().externalId));
+  const unlinked = candidates.filter((r) => r.code === undefined || !ownCodes.has(r.code));
+  if (input.retryListingId !== undefined) {
+    const matches = candidates.filter((r) => r.matchesAttempt);
+    if (matches.length > 0) {
+      const [match] = matches;
+      if (!match || matches.length !== 1 || !unlinked.includes(match))
+        return err({ type: 'ListingsCheckUnavailable' });
+      return ok(match);
+    }
+  }
+  if (unlinked.length === 0) return ok(undefined);
+  return err({
+    type: 'ListingAlreadyOnPortal',
+    listings: unlinked.map((r) => ({
+      remoteId: r.remoteId,
+      title: r.title,
+      operation: r.operation,
+      listingType: r.listingType,
+      plan: r.plan,
+      permalink: r.permalink,
+      paused: r.paused,
+    })),
+  });
 }

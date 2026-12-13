@@ -15,6 +15,7 @@ import {
   remoteListing,
 } from '../testing';
 import { RequestPublication } from './commands/request-publication';
+import { ResyncListing } from './commands/resync-listing';
 import { SyncListing } from './commands/sync-listing';
 
 // MercadoLibre: no publicar encima de los avisos que Tokko ya tiene online con el código de la
@@ -69,6 +70,8 @@ function setup() {
     uow,
     connector,
     catalog,
+    reader,
+    resync: new ResyncListing({ uow, reader, catalog, clock }),
     request: new RequestPublication({
       uow,
       reader,
@@ -212,5 +215,96 @@ describe('RequestPublication on MercadoLibre with listings Tokko has online', ()
     expect(unwrapErr(await request.execute(SALE, Actor.user('agent-2', [])))).toEqual({
       type: 'Forbidden',
     });
+  });
+});
+
+describe('Retrying an unconfirmed MercadoLibre creation', () => {
+  const worker = Actor.system('portal-sync', ['portals:sync']);
+  async function failed() {
+    const s = setup();
+    s.catalog.listings = [];
+    const { listingId } = unwrap(await s.request.execute(SALE, AGENT));
+    s.connector.failWith = { type: 'PortalUnavailable' };
+    expect(unwrap(await s.sync.execute({ listingId }, worker))).toBe('failed');
+    s.connector.calls.length = 0;
+    s.connector.failWith = undefined;
+    return { ...s, listingId };
+  }
+
+  it('stops before creating over a sale posted by another system since the first attempt', async () => {
+    const { catalog, uow, resync, sync, listingId, connector } = await failed();
+    catalog.listings = [TOKKO_SALE];
+    const blocked = unwrapErr(await resync.execute({ listingId }, AGENT));
+    expect(blocked).toMatchObject({
+      type: 'ListingAlreadyOnPortal',
+      listings: [{ remoteId: TOKKO_SALE.remoteId }],
+    });
+    expect(uow.listings.rows.get(listingId)?.status).toBe('error');
+    expect(unwrap(await sync.execute({ listingId }, worker))).toBe('unchanged');
+    expect(connector.calls).toHaveLength(0);
+  });
+
+  it('does not retry over an incomplete catalog, but ignores an unrelated rent', async () => {
+    const { catalog, resync, listingId, sync, connector } = await failed();
+    catalog.failWith = { type: 'PortalUnavailable' };
+    expect(unwrapErr(await resync.execute({ listingId }, AGENT)).type).toBe(
+      'ListingsCheckUnavailable',
+    );
+    catalog.failWith = undefined;
+    catalog.listings = [{ ...TOKKO_SALE, operation: 'rent' }];
+    unwrap(await resync.execute({ listingId }, AGENT));
+    unwrap(await sync.execute({ listingId }, worker));
+    expect(connector.calls).toMatchObject([{ method: 'create' }]);
+    // Las sincronizaciones de un aviso ya vinculado no dependen del catálogo.
+    catalog.failWith = { type: 'PortalUnavailable' };
+    unwrap(await resync.execute({ listingId }, AGENT));
+  });
+
+  it('updates only the exact earlier attempt, never creating or adopting the other sale', async () => {
+    const { catalog, resync, listingId, sync, connector, uow } = await failed();
+    catalog.listings = [
+      TOKKO_SALE,
+      { ...TOKKO_SALE, remoteId: 'MLA123', code: 'MLA123', matchesAttempt: true },
+    ];
+    unwrap(await resync.execute({ listingId }, AGENT));
+    unwrap(await sync.execute({ listingId }, worker));
+    expect(connector.calls).toMatchObject([{ method: 'update', externalId: 'MLA123' }]);
+    expect(uow.listings.rows.get(listingId)?.publishedAt).toEqual(new Date(NOW));
+  });
+
+  it('does not recover or change a remote listing when the property is no longer available', async () => {
+    const { catalog, resync, listingId, reader, uow } = await failed();
+    catalog.listings = [{ ...TOKKO_SALE, matchesAttempt: true }];
+    reader.sources.set(LISTED_PROPERTY_ID, listingSource({ availability: 'closed' }));
+    expect(unwrapErr(await resync.execute({ listingId }, AGENT)).type).toBe('PropertyNotAvailable');
+    expect(uow.listings.rows.get(listingId)?.externalId).toBeUndefined();
+  });
+
+  it('does not select among multiple matching attempts', async () => {
+    const { catalog, resync, listingId } = await failed();
+    catalog.listings = ['MLA1', 'MLA2'].map((remoteId) => ({
+      ...TOKKO_SALE,
+      remoteId,
+      code: remoteId,
+      matchesAttempt: true,
+    }));
+    expect(unwrapErr(await resync.execute({ listingId }, AGENT)).type).toBe(
+      'ListingsCheckUnavailable',
+    );
+  });
+
+  it('does not reuse the check after an account change', async () => {
+    const { uow, resync, listingId } = await failed();
+    uow.listings.holdingLock = () => {
+      uow.accounts.rows.set(
+        'mercadolibre',
+        PortalAccount.notConnected('mercadolibre').toSnapshot(),
+      );
+      return Promise.resolve();
+    };
+    expect(unwrapErr(await resync.execute({ listingId }, AGENT)).type).toBe(
+      'ListingsCheckUnavailable',
+    );
+    expect(uow.listings.rows.get(listingId)?.status).toBe('error');
   });
 });

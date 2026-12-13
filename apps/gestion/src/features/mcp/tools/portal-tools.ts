@@ -155,7 +155,7 @@ export const PORTAL_TOOLS: readonly McpTool[] = [
   defineTool({
     name: 'resync_listing',
     title: 'Resincronizar un aviso',
-    description: `Vuelve a mandar al portal los datos actuales de la propiedad (precio, descripción, fotos). Usala después de un error o si el aviso quedó desactualizado. ${LISTING_ID} ${ASYNC}`,
+    description: `Vuelve a mandar al portal los datos actuales de la propiedad (precio, descripción, fotos). Usala después de un error o si el aviso quedó desactualizado. En MercadoLibre, si falló un alta sin ID, puede consumir un cupo al reintentar. Confirmalo con el usuario. Si devuelve ListingAlreadyOnPortal o ListingsCheckUnavailable, informá el resultado y no repitas el alta. ${LISTING_ID} ${ASYNC}`,
     input: ListingIdInputSchema,
     run: (input, context) =>
       withPortals(context, (portals) => portals.resyncListing.execute(input, context.actor)),

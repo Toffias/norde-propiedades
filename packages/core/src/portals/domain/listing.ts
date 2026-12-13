@@ -312,9 +312,27 @@ export class Listing extends AggregateRoot<ListingId, ListingEvent> {
   }
 
   /** Solo desde la acción explícita, bajo el bloqueo de la publicación. */
-  retryCreation(): boolean {
+  retryCreation(
+    now: Date,
+    recovered?: {
+      readonly remoteId: string;
+      readonly permalink: string | undefined;
+    },
+  ): boolean {
     if (!this.requiresCreationRetry || this.#state.intent !== 'active') return false;
-    this.#state = { ...this.#state, status: 'pending', lastError: undefined };
+    // Si el catálogo encontró el intento propio, la sincronización debe actualizar ese mismo aviso.
+    this.#state = {
+      ...this.#state,
+      status: 'pending',
+      lastError: undefined,
+      ...(recovered && {
+        externalId: recovered.remoteId,
+        publishedAt: now,
+        permalink: recovered.permalink,
+        contentHash: undefined,
+        picturesHash: undefined,
+      }),
+    };
     return true;
   }
 

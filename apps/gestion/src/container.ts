@@ -1048,7 +1048,7 @@ function createPortalsUseCases(
     unpublishListing: new UnpublishListing({ uow, clock }),
     changeListingType: new ChangeListingType({ uow, clock }),
     changeListingPlan: new ChangeListingPlan({ uow, directory, clock }),
-    resyncListing: new ResyncListing({ uow, clock }),
+    resyncListing: new ResyncListing({ uow, clock, reader, catalog }),
   };
 }
 

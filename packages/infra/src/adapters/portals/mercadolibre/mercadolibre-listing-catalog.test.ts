@@ -308,6 +308,52 @@ describe('MercadoLibreListingCatalog.onlineByReference', () => {
     ]);
   });
 
+  it('recognizes the exact seller field of the previous attempt even without a property code', async () => {
+    const { catalog } = setup([
+      () => Response.json({ results: ['MLA1', 'MLA2', 'MLA3'], paging: { total: 3 } }),
+      NO_PAUSED,
+      () =>
+        Response.json([
+          tokko('MLA1'),
+          item('MLA2', { seller_custom_field: 'attempt-id', attributes: [] }),
+          tokko('MLA3', { seller_custom_field: 'other-attempt' }),
+        ]),
+    ]);
+    const found = unwrap(
+      await catalog.onlineByReference({ ...BY_CODE, retryListingId: 'attempt-id' }),
+    );
+    expect(found.map((r) => [r.remoteId, r.matchesAttempt])).toEqual([
+      ['MLA1', undefined],
+      ['MLA2', true],
+      ['MLA3', undefined],
+    ]);
+  });
+
+  it.each(['empty', 'repeated', 'changed total'])(
+    'rejects an incomplete %s search page',
+    async (mode) => {
+      const first = Array.from({ length: 100 }, (_, i) => 'MLA' + String(i + 10));
+      const { catalog } = setup([
+        () => Response.json({ results: first, paging: { total: 101 } }),
+        () =>
+          Response.json({
+            results: mode === 'empty' ? [] : [mode === 'repeated' ? 'MLA10' : 'MLA200'],
+            paging: { total: mode === 'changed total' ? 100 : 101 },
+          }),
+        NO_PAUSED,
+        ...Array.from(
+          { length: 5 },
+          (_, batch) => () =>
+            Response.json(first.slice(batch * 20, batch * 20 + 20).map((id) => item(id))),
+        ),
+        () => Response.json([item('MLA200')]),
+      ]);
+      expect(unwrapErr(await catalog.onlineByReference(BY_CODE))).toEqual({
+        type: 'PortalUnavailable',
+      });
+    },
+  );
+
   it('walks every page of the account', async () => {
     const first = Array.from({ length: 100 }, (_, i) => `MLA${String(i + 10)}`);
     const { catalog, requests } = setup([

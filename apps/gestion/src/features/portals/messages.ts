@@ -346,3 +346,11 @@ export const LEAD_NOTIFICATIONS_ERROR_MESSAGES = {
     'Falta configurar en el servidor el token de los avisos (ZONAPROP_CALLBACK_TOKEN), o Zonaprop rechazó las credenciales.',
   PortalUnavailable: ZONAPROP_UNAVAILABLE,
 } satisfies ErrorMessages<EnablePortalLeadNotificationsError>;
+
+/** Cuándo se vuelve a intentar una publicación que quedó en error porque el portal no respondió. */
+export const AUTOMATIC_RETRY_NOTICES: Readonly<Record<'soon' | 'daily' | 'manual', string>> = {
+  soon: 'Norde lo vuelve a intentar solo en los próximos minutos.',
+  daily:
+    'Se agotaron los reintentos automáticos. Se vuelve a intentar en la revisión diaria de las 6 o al tocar Sincronizar.',
+  manual: 'Se agotaron los reintentos automáticos. Tocá Sincronizar para volver a intentar.',
+};

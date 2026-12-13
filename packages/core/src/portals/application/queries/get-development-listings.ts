@@ -1,4 +1,4 @@
-import { err, ok, type Actor, type ForbiddenError, type Result } from '../../../shared';
+import { err, ok, type Actor, type Clock, type ForbiddenError, type Result } from '../../../shared';
 import { canSeePortals } from '../portals-access';
 import {
   DevelopmentListingsInputSchema,
@@ -17,7 +17,7 @@ export type GetDevelopmentListingsError = ForbiddenError | ValidationFailedError
  * emprendimientos. La ve quien publica o quien administra las cuentas.
  */
 export class GetDevelopmentListings {
-  constructor(private readonly deps: { readonly uow: PortalsUnitOfWork }) {}
+  constructor(private readonly deps: { readonly uow: PortalsUnitOfWork; readonly clock: Clock }) {}
 
   async execute(
     input: DevelopmentListingsInput,
@@ -33,7 +33,7 @@ export class GetDevelopmentListings {
       accounts: await tx.accounts.all(),
     }));
     return ok({
-      listings: listings.map(toListingView),
+      listings: listings.map((listing) => toListingView(listing, this.deps.clock.now())),
       portals: accounts
         .filter((a) => a.canPublish && portalPublishes(a.portal, 'development'))
         .map((a) => ({

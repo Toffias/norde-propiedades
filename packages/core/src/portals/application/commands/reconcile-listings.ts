@@ -2,7 +2,11 @@ import { err, ok, type Actor, type Clock, type ForbiddenError, type Result } fro
 import { PortalInputSchema, type PortalInput } from '../../contracts';
 import type { ListingId } from '../../domain/listing';
 import { PORTAL_CATALOG } from '../../domain/portal';
-import { applyRemoteState, retryFailedListings, SYNC_UNAVAILABLE } from '../listing-support';
+import {
+  applyRemoteState,
+  retryFailedListings,
+  SYNC_UNAVAILABLE_REASONS,
+} from '../listing-support';
 import type { PortalUnavailableError } from '../ports/portal-authorizer';
 import type { PortalCredentialsMissingError } from '../ports/portal-connector';
 import type { PortalListingStateReader } from '../ports/portal-listing-states';
@@ -69,7 +73,7 @@ export class ReconcileListings {
         tx.listings.findLiveOnPortal(portal, { after, limit: BATCH_SIZE }),
       );
       const failed = listings.filter((l) => l.toSnapshot().status === 'error').map((l) => l.id);
-      retried += await retryFailedListings(this.deps, failed, [SYNC_UNAVAILABLE]);
+      retried += await retryFailedListings(this.deps, failed, SYNC_UNAVAILABLE_REASONS);
       const remote = listings.flatMap((l) => {
         const { externalId } = l.toSnapshot();
         return externalId === undefined ? [] : [{ id: l.id, externalId }];

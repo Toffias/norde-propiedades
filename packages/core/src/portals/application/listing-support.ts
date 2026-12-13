@@ -11,13 +11,15 @@ import {
   type Result,
 } from '../../shared';
 import type { PropertyListingView } from '../contracts';
-import type {
-  Listing,
-  ListingId,
-  ListingOperation,
-  ListingOwner,
-  ListingStatus,
-  RemoteListingState,
+import {
+  LEGACY_PORTAL_UNAVAILABLE_REASON,
+  PORTAL_UNAVAILABLE_REASON,
+  type Listing,
+  type ListingId,
+  type ListingOperation,
+  type ListingOwner,
+  type ListingStatus,
+  type RemoteListingState,
 } from '../domain/listing';
 import type { PortalId } from '../domain/portal';
 import type { ListingSourcePhoto } from './ports/listing-source';
@@ -26,7 +28,12 @@ import type { PortalsTransaction, PortalsUnitOfWork } from './ports/portals-tran
 import type { ValidationFailedError } from './portals-input';
 
 /** El motivo de una sincronización que falló porque el portal no respondió. */
-export const SYNC_UNAVAILABLE = 'El portal no respondió. Se vuelve a intentar en unos minutos.';
+export const SYNC_UNAVAILABLE = PORTAL_UNAVAILABLE_REASON;
+/** Los motivos de "el portal no respondió", el de hoy y el anterior a #308. */
+export const SYNC_UNAVAILABLE_REASONS = [
+  PORTAL_UNAVAILABLE_REASON,
+  LEGACY_PORTAL_UNAVAILABLE_REASON,
+] as const;
 /** El motivo de una sincronización que falló porque el portal pidió volver a conectar la cuenta. */
 export const SYNC_RECONNECT = 'El portal pide volver a conectar la cuenta (Mi empresa → Portales).';
 
@@ -218,7 +225,7 @@ export async function auditStatusChange(
   await tx.audit.record(auditAction(actor, listingAuditTarget(action, listing), changes));
 }
 
-export function toListingView(listing: Listing): PropertyListingView {
+export function toListingView(listing: Listing, now: Date): PropertyListingView {
   const s = listing.toSnapshot();
   return {
     id: s.id,
@@ -231,6 +238,7 @@ export function toListingView(listing: Listing): PropertyListingView {
     externalId: s.externalId,
     permalink: s.permalink,
     lastError: s.lastError,
+    automaticRetry: listing.automaticRetry(now),
     lastSyncedAt: s.lastSyncedAt,
     publishedAt: s.publishedAt,
   };

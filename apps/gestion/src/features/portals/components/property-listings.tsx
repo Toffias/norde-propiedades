@@ -65,7 +65,7 @@ import {
   unpublishListingAction,
 } from '../actions';
 import { LISTING_OPERATION_LABELS, LISTING_STATUS_LABELS, LISTING_TYPE_LABELS } from '../labels';
-import { PORTAL_LABELS, PORTAL_SITE_NAMES, planLabel } from '../messages';
+import { AUTOMATIC_RETRY_NOTICES, PORTAL_LABELS, PORTAL_SITE_NAMES, planLabel } from '../messages';
 import type { ListingStatsResult, PortalCreditsResult } from '../queries';
 
 import { PortalMark } from './portal-account-facts';
@@ -530,9 +530,11 @@ function ListingRow({
         <FormAlert
           message={
             retryCreation
-              ? `${listing.lastError.replace(' Se vuelve a intentar en unos minutos.', '')} El alta se detuvo. Revisá si el aviso ya existe antes de reintentar. La publicación puede usar un cupo.`
+              ? `${listing.lastError} El alta se detuvo. Revisá si el aviso ya existe antes de reintentar. La publicación puede usar un cupo.`
               : listing.status === 'error'
-                ? `Último error: ${listing.lastError}`
+                ? [`Último error: ${listing.lastError}`, retryNotice(listing)]
+                    .filter(Boolean)
+                    .join(' ')
                 : listing.lastError
           }
         />
@@ -876,6 +878,13 @@ function useAutoRefresh(inFlight: boolean): () => void {
   return useCallback(() => {
     setBurst(BURST_REFRESHES);
   }, []);
+}
+
+/** Si el portal no respondió, cuándo se vuelve a intentar (o que ya no se reintenta solo). */
+function retryNotice(listing: PropertyListingView): string {
+  return listing.automaticRetry === undefined
+    ? ''
+    : AUTOMATIC_RETRY_NOTICES[listing.automaticRetry];
 }
 
 /**

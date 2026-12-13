@@ -100,8 +100,6 @@ describe('MercadoLibreListingDiagnostics', () => {
       () => Response.json({ plain_text: 'Luminoso, al frente.' }),
       () => Response.json({ infractions: [] }),
       () => Response.json({ message: 'forbidden' }, { status: 403 }),
-      () => Response.json({ score: 0.9, level: 'good' }),
-      () => Response.json({ actions: [] }),
       () => Response.json({ message: 'not found' }, { status: 404 }),
       () => Response.json(packs),
       () =>
@@ -120,7 +118,6 @@ describe('MercadoLibreListingDiagnostics', () => {
       () => Response.json([{ id: 1, name: 'Otro CRM' }]),
       () => Response.json({ brands: [{ official_store_id: 58922, status: 'active' }] }),
       () => Response.json({ results: [] }),
-      () => Response.json({ has_available_listings: true }),
     ]);
 
     const diagnosis = unwrap(
@@ -137,28 +134,22 @@ describe('MercadoLibreListingDiagnostics', () => {
       '/items/MLA2354398509/description',
       '/moderations/infractions/3773207548?related_item_id=MLA2354398509&language=ES',
       '/items/MLA2354398509/available_listing_types',
-      '/items/MLA2354398509/health',
-      '/items/MLA2354398509/health/actions',
       '/items/MLA1',
       '/users/3773207548/classifieds_promotion_packs?package_content=ALL',
       '/users/me',
       '/users/3773207548/applications',
       '/users/3773207548/brands',
       '/communications/notices?limit=20&offset=0',
-      '/users/3773207548/classifieds_promotion_packs/silver?categoryId=MLA1459',
     ]);
     expect(diagnosis.items[0]?.probes).toEqual({
       infractions: { status: 200, body: { infractions: [] } },
       availableListingTypes: { status: 403, body: { message: 'forbidden' } },
-      health: { status: 200, body: { score: 0.9, level: 'good' } },
-      healthActions: { status: 200, body: { actions: [] } },
     });
     expect(diagnosis.accountProbes).toEqual({
       packages: { status: 200 },
       applications: { status: 200, body: [{ id: 1, name: 'Otro CRM' }] },
       brands: { status: 200, body: { brands: [{ official_store_id: 58922, status: 'active' }] } },
       notices: { status: 200, body: { results: [] } },
-      silverQuota: { status: 200, body: { has_available_listings: true } },
     });
     expect(diagnosis.account).toMatchObject({
       user_type: 'real_estate_agency',
@@ -240,11 +231,11 @@ describe('MercadoLibreListingDiagnostics', () => {
   it.each([403, 404, 503])('reports the item state when packages returns %s', async (status) => {
     const { diagnostics } = setup([
       () => Response.json({ ...CLOSED_ITEM, status: 'payment_required', sub_status: [] }),
-      ...Array.from({ length: 6 }, () => () => Response.json({}, { status: 404 })),
+      ...Array.from({ length: 4 }, () => () => Response.json({}, { status: 404 })),
       ...Array.from({ length: 2 }, () => () => Response.json({}, { status: 403 })),
       () => Response.json({}, { status }),
       () => Response.json({ user_type: 'normal' }),
-      ...Array.from({ length: 4 }, () => () => Response.json({}, { status: 404 })),
+      ...Array.from({ length: 3 }, () => () => Response.json({}, { status: 404 })),
     ]);
 
     const diagnosis = unwrap(
@@ -268,10 +259,10 @@ describe('MercadoLibreListingDiagnostics', () => {
     };
     const { diagnostics, payloads } = setup([
       () => Response.json(CLOSED_ITEM),
-      ...Array.from({ length: 6 }, () => () => Response.json({}, { status: 404 })),
+      ...Array.from({ length: 4 }, () => () => Response.json({}, { status: 404 })),
       () => Response.json({ errors: [] }),
       () => Response.json(body),
-      ...Array.from({ length: 6 }, () => () => Response.json({}, { status: 404 })),
+      ...Array.from({ length: 5 }, () => () => Response.json({}, { status: 404 })),
     ]);
 
     const diagnosis = unwrap(
@@ -311,14 +302,14 @@ describe('MercadoLibreListingDiagnostics', () => {
           attributes: [...CLOSED_ITEM.attributes, { id: 'SELLER_SKU', value_name: 'seller-789' }],
           pictures: [...CLOSED_ITEM.pictures, { id: '789-MLA' }],
         }),
-      ...Array.from({ length: 6 }, () => () => Response.json({}, { status: 404 })),
+      ...Array.from({ length: 4 }, () => () => Response.json({}, { status: 404 })),
       noErrors,
       () => Response.json({ diagnostics: [] }),
       noErrors,
       () => Response.json(photoDiagnostic),
       () => Response.json({ results: [CLOSED_ITEM.id], paging: { total: 1 } }),
       () => Response.json({ results: [], paging: { total: 0 } }),
-      ...Array.from({ length: 6 }, () => () => Response.json({}, { status: 404 })),
+      ...Array.from({ length: 5 }, () => () => Response.json({}, { status: 404 })),
     ]);
 
     const result = unwrap(

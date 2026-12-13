@@ -225,7 +225,7 @@ export async function auditStatusChange(
   await tx.audit.record(auditAction(actor, listingAuditTarget(action, listing), changes));
 }
 
-export function toListingView(listing: Listing, now: Date): PropertyListingView {
+export function toListingView(listing: Listing): PropertyListingView {
   const s = listing.toSnapshot();
   return {
     id: s.id,
@@ -237,8 +237,9 @@ export function toListingView(listing: Listing, now: Date): PropertyListingView 
     intent: s.intent,
     externalId: s.externalId,
     permalink: s.permalink,
-    lastError: s.lastError,
-    automaticRetry: listing.automaticRetry(now),
+    lastError:
+      s.lastError === LEGACY_PORTAL_UNAVAILABLE_REASON ? PORTAL_UNAVAILABLE_REASON : s.lastError,
+    automaticRetry: listing.automaticRetry(),
     lastSyncedAt: s.lastSyncedAt,
     publishedAt: s.publishedAt,
   };

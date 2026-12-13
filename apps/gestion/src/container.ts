@@ -996,7 +996,7 @@ function createPortalsUseCases(
     connectAccountWithCode: new ConnectPortalAccountWithCode({ uow, directory, clock }),
     disconnectAccount: new DisconnectPortalAccount({ uow }),
     setAccountEnabled: new SetPortalAccountEnabled({ uow }),
-    getPropertyListings: new GetPropertyListings({ uow, clock }),
+    getPropertyListings: new GetPropertyListings({ uow }),
     requestPublication: new RequestPublication({
       uow,
       reader,
@@ -1008,7 +1008,7 @@ function createPortalsUseCases(
     }),
     listRemoteListings: new ListRemoteListings({ uow, catalog, properties: codes }),
     linkListing: new LinkPortalListing({ uow, catalog, reader, ids, clock }),
-    getDevelopmentListings: new GetDevelopmentListings({ uow, clock }),
+    getDevelopmentListings: new GetDevelopmentListings({ uow }),
     requestDevelopmentPublication: new RequestDevelopmentPublication({
       uow,
       developments,

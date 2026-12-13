@@ -1,4 +1,4 @@
-import { err, ok, type Actor, type Clock, type ForbiddenError, type Result } from '../../../shared';
+import { err, ok, type Actor, type ForbiddenError, type Result } from '../../../shared';
 import { canSeePortals } from '../portals-access';
 import {
   PropertyListingsInputSchema,
@@ -17,7 +17,7 @@ export type GetPropertyListingsError = ForbiddenError | ValidationFailedError;
  * se puede publicar. La ve quien publica o quien administra las cuentas.
  */
 export class GetPropertyListings {
-  constructor(private readonly deps: { readonly uow: PortalsUnitOfWork; readonly clock: Clock }) {}
+  constructor(private readonly deps: { readonly uow: PortalsUnitOfWork }) {}
 
   async execute(
     input: PropertyListingsInput,
@@ -33,7 +33,7 @@ export class GetPropertyListings {
       accounts: await tx.accounts.all(),
     }));
     return ok({
-      listings: listings.map((listing) => toListingView(listing, this.deps.clock.now())),
+      listings: listings.map(toListingView),
       portals: accounts
         .filter((a) => a.canPublish && portalPublishes(a.portal, 'property'))
         .map((a) => {

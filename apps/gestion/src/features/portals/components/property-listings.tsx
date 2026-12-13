@@ -49,7 +49,11 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState, useTransition } from 'react';
 
 import { runAction, type ActionResult } from '../../../lib/action-result';
-import { runPublication, type DuplicateListingView } from '../publication-result';
+import {
+  confirmPublication,
+  runPublication,
+  type DuplicateListingView,
+} from '../publication-result';
 import { formatDateTime } from '../../../lib/format';
 import { FormAlert } from '../../shared/components/form-alert';
 import {
@@ -466,14 +470,18 @@ function ListingRow({
     });
   }
 
+  function clearPublicationCheck() {
+    setError(undefined);
+    setDuplicates([]);
+    setBlocked(undefined);
+  }
+
   /**
    * Publicar una propiedad: si el portal ya tiene avisos suyos online de otro sistema, o no se
    * pudieron revisar, se muestran y se ofrece vincular uno o publicar igual.
    */
   function publish(input: PublishInput, key: ListingRowAction = 'publish') {
-    setError(undefined);
-    setDuplicates([]);
-    setBlocked(undefined);
+    clearPublicationCheck();
     setRunning(key);
     startTransition(async () => {
       const result = await runPublication(() => requestPublicationAction(input));
@@ -496,6 +504,26 @@ function ListingRow({
     !listing.externalId;
   const status = listing ? LISTING_STATUS_LABELS[listing.status] : undefined;
   const transition = listing ? transitionLabel(listing, isAvailable) : undefined;
+  const chosen = choosesPlan && plan !== undefined ? { plan } : {};
+  const selection: PublishInput = {
+    propertyId: owner.id,
+    portal,
+    ...(operation === undefined ? {} : { operation }),
+    listingType: type,
+    ...chosen,
+  };
+  const planAvailable =
+    !choosesPlan || offeredPlans.some((p) => p.plan === plan && p.available > 0);
+  const confirmed =
+    canPublish &&
+    publishes &&
+    owner.kind === 'property' &&
+    closed &&
+    transition === undefined &&
+    isAvailable &&
+    planAvailable
+      ? confirmPublication(blocked, selection)
+      : undefined;
   // En pausa sin haberla pedido (la propiedad no está disponible, o le falta algo): no se pausa ni
   // se reactiva desde acá, vuelve sola cuando se resuelve.
   const pausedByOwner =
@@ -555,7 +583,7 @@ function ListingRow({
       )}
       {stats && <ListingStatsLine stats={stats} />}
       <FormAlert message={error} />
-      {linksExisting && duplicates.length > 0 && (
+      {linksExisting && confirmed && duplicates.length > 0 && (
         <ul className="flex flex-col divide-y rounded-md border" aria-label="Avisos ya online">
           {duplicates.map((duplicate) => (
             <li
@@ -606,14 +634,15 @@ function ListingRow({
           ))}
         </ul>
       )}
-      {canPublish && blocked !== undefined && (
+      {confirmed && (
         <div>
           <Button
             size="sm"
             variant="outline"
+            className="h-auto min-h-8 max-w-full py-1 whitespace-normal"
             disabled={busy}
             onClick={() => {
-              publish({ ...blocked, allowDuplicate: true }, 'publishAnyway');
+              publish(confirmed, 'publishAnyway');
             }}
           >
             {spinning('publishAnyway') ? (
@@ -622,6 +651,8 @@ function ListingRow({
               <SendIcon className="h-4 w-4" aria-hidden />
             )}
             {duplicates.length > 0 ? 'Publicar un aviso adicional' : 'Publicar sin revisar'}
+            {' · '}
+            {confirmed.plan === undefined ? LISTING_TYPE_LABELS[type] : planLabel(confirmed.plan)}
           </Button>
         </div>
       )}
@@ -639,7 +670,10 @@ function ListingRow({
                       <PlanSelect
                         plans={offeredPlans}
                         value={plan}
-                        onChange={setPlan}
+                        onChange={(next) => {
+                          clearPublicationCheck();
+                          setPlan(next);
+                        }}
                         disabled={busy}
                       />
                     ) : (
@@ -647,6 +681,7 @@ function ListingRow({
                         <Select
                           value={type}
                           onValueChange={(next) => {
+                            clearPublicationCheck();
                             setType(next === 'featured' ? 'featured' : 'simple');
                           }}
                           disabled={busy}
@@ -663,9 +698,8 @@ function ListingRow({
                     )}
                     <Button
                       size="sm"
-                      disabled={busy || !isAvailable || (choosesPlan && plan === undefined)}
+                      disabled={busy || !isAvailable || !planAvailable}
                       onClick={() => {
-                        const chosen = choosesPlan && plan !== undefined ? { plan } : {};
                         if (owner.kind === 'development') {
                           run(
                             'publish',
@@ -679,13 +713,7 @@ function ListingRow({
                           );
                           return;
                         }
-                        publish({
-                          propertyId: owner.id,
-                          portal,
-                          ...(operation === undefined ? {} : { operation }),
-                          listingType: type,
-                          ...chosen,
-                        });
+                        publish(selection);
                       }}
                     >
                       {spinning('publish') ? (

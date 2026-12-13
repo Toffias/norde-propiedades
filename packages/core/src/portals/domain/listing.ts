@@ -126,7 +126,7 @@ export interface ListingSnapshot {
   readonly createdAt: Date;
 }
 
-/** El motivo que queda cuando el portal no respondió: la cola lo reintenta sola. */
+/** El motivo que queda cuando el portal no respondió. */
 export const PORTAL_UNAVAILABLE_REASON = 'El portal no respondió.';
 /**
  * El mismo motivo antes de #308, que prometía un reintento "en unos minutos" aunque la cola ya los
@@ -135,19 +135,8 @@ export const PORTAL_UNAVAILABLE_REASON = 'El portal no respondió.';
 export const LEGACY_PORTAL_UNAVAILABLE_REASON =
   'El portal no respondió. Se vuelve a intentar en unos minutos.';
 
-/**
- * Cuánto dura la ventana de reintentos automáticos después del último intento fallido: la cola
- * reintenta 5 veces, de 30 segundos a 10 minutos entre uno y otro (unos 15 minutos en total).
- */
-export const AUTOMATIC_RETRY_WINDOW_MS = 15 * 60_000;
-
-/**
- * Qué pasa con una publicación que quedó en error porque el portal no respondió: `soon` (la cola
- * todavía la reintenta), `daily` (se agotaron los reintentos; la conciliación diaria la retoma
- * porque el aviso ya existe en el portal) o `manual` (se agotaron y nada la retoma solo: hay que
- * sincronizar a mano o, si es un alta sin confirmar, decidir el reintento).
- */
-export type ListingAutomaticRetry = 'soon' | 'daily' | 'manual';
+/** Si el aviso entra en la revisión diaria o se ofrece el reintento manual. */
+export type ListingAutomaticRetry = 'daily' | 'manual';
 
 /** Lo que hay que hacer en el portal para dejar el aviso como corresponde. */
 export type ListingSyncStep =
@@ -292,23 +281,17 @@ export class Listing extends AggregateRoot<ListingId, ListingEvent> {
   }
 
   /**
-   * Si el portal no respondió, cuándo se vuelve a intentar sin que nadie haga nada. Sin ese motivo
-   * (otro error o sin error) no hay reintento automático que informar.
+   * Si el portal no respondió, indica la vía de recuperación. Los intentos de la cola
+   * corresponden a cada evento. Ni la fecha del último fallo ni el contador acumulado
+   * de la publicación permiten saber si la cola tiene un reintento pendiente.
    */
-  automaticRetry(now: Date): ListingAutomaticRetry | undefined {
-    const { status, lastError, lastSyncedAt, externalId } = this.#state;
+  automaticRetry(): ListingAutomaticRetry | undefined {
+    const { status, lastError, portal, externalId } = this.#state;
     if (status !== 'error') return undefined;
     if (lastError !== PORTAL_UNAVAILABLE_REASON && lastError !== LEGACY_PORTAL_UNAVAILABLE_REASON) {
       return undefined;
     }
-    if (this.requiresCreationRetry) return 'manual';
-    if (
-      lastSyncedAt !== undefined &&
-      now.getTime() - lastSyncedAt.getTime() < AUTOMATIC_RETRY_WINDOW_MS
-    ) {
-      return 'soon';
-    }
-    return externalId === undefined ? 'manual' : 'daily';
+    return externalId !== undefined && PORTAL_CATALOG[portal].reconciles ? 'daily' : 'manual';
   }
 
   /** Solo desde la acción explícita, bajo el bloqueo de la publicación. */

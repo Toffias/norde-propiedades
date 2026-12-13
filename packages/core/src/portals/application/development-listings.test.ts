@@ -109,7 +109,7 @@ function setup() {
     requestSync: new RequestListingSync({ uow, clock }),
     unpublish: new UnpublishListing({ uow, clock }),
     changePlan: new ChangeListingPlan({ uow, directory, clock }),
-    list: new GetDevelopmentListings({ uow, clock }),
+    list: new GetDevelopmentListings({ uow }),
     link: new LinkDevelopmentListing({ uow, catalog, developments, ids, clock }),
     remote: new ListRemoteDevelopments({
       uow,

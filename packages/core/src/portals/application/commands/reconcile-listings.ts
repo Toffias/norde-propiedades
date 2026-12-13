@@ -9,7 +9,7 @@ import {
 } from '../listing-support';
 import type { PortalUnavailableError } from '../ports/portal-authorizer';
 import type { PortalCredentialsMissingError } from '../ports/portal-connector';
-import type { PortalListingStateReader } from '../ports/portal-listing-states';
+import type { PortalListingStateReader, UnreadListingCause } from '../ports/portal-listing-states';
 import type { PortalsUnitOfWork } from '../ports/portals-transaction';
 import { parseInput, type ValidationFailedError } from '../portals-input';
 
@@ -18,12 +18,18 @@ export type ReconcileListingsError =
 
 /**
  * Cómo terminó: cuántos avisos se leyeron del portal, cuántas publicaciones cambiaron y cuántas se
- * volvieron a sincronizar porque el portal no había respondido.
+ * volvieron a sincronizar porque el portal no había respondido. `unread` son los avisos que el
+ * portal no informó bien aunque la lectura respondió: quedan como estaban, y `unreadByCause` y
+ * `unreadIds` dicen por qué y cuáles, para que una conciliación parcial no pase por completa.
  */
 export interface ReconcileListingsOutcome {
   readonly checked: number;
   readonly changed: number;
   readonly retried: number;
+  readonly unread: number;
+  readonly unreadByCause: Readonly<Partial<Record<UnreadListingCause, number>>>;
+  /** Los IDs en el portal de los no leídos, hasta `MAX_UNREAD_IDS`. */
+  readonly unreadIds: readonly string[];
 }
 
 /** Publicaciones por tanda: se leen de la base y se consultan al portal juntas. */
@@ -31,7 +37,17 @@ const BATCH_SIZE = 50;
 /** Tope de tandas por corrida: diez mil avisos vivos en un portal no son de una inmobiliaria. */
 const MAX_BATCHES = 200;
 
-const NOTHING: ReconcileListingsOutcome = { checked: 0, changed: 0, retried: 0 };
+/** Cuántos IDs no leídos se devuelven: alcanzan para buscarlos, sin inflar el log. */
+const MAX_UNREAD_IDS = 20;
+
+const NOTHING: ReconcileListingsOutcome = {
+  checked: 0,
+  changed: 0,
+  retried: 0,
+  unread: 0,
+  unreadByCause: {},
+  unreadIds: [],
+};
 
 /**
  * La conciliación diaria: lee del portal cómo están los avisos publicados y refleja en cada
@@ -68,6 +84,9 @@ export class ReconcileListings {
     let checked = 0;
     let changed = 0;
     let retried = 0;
+    const unreadByCause: Partial<Record<UnreadListingCause, number>> = {};
+    const unreadIds: string[] = [];
+    let unread = 0;
     for (let batch = 0; batch < MAX_BATCHES; batch += 1) {
       const listings = await this.deps.uow.run((tx) =>
         tx.listings.findLiveOnPortal(portal, { after, limit: BATCH_SIZE }),
@@ -85,7 +104,14 @@ export class ReconcileListings {
         );
         if (states.isErr()) return err(states.error);
         for (const { id, externalId } of remote) {
-          const state = states.value.get(externalId);
+          const cause = states.value.unread.get(externalId);
+          if (cause !== undefined) {
+            unread += 1;
+            unreadByCause[cause] = (unreadByCause[cause] ?? 0) + 1;
+            if (unreadIds.length < MAX_UNREAD_IDS) unreadIds.push(externalId);
+            continue;
+          }
+          const state = states.value.states.get(externalId);
           if (state === undefined) continue;
           checked += 1;
           if (await applyRemoteState(this.deps, id, state, actor)) changed += 1;
@@ -95,6 +121,6 @@ export class ReconcileListings {
       if (last === undefined || listings.length < BATCH_SIZE) break;
       after = last.id;
     }
-    return ok({ checked, changed, retried });
+    return ok({ checked, changed, retried, unread, unreadByCause, unreadIds });
   }
 }

@@ -55,7 +55,7 @@ describe('ZonapropListingStates', () => {
       [path('a4')]: () => new Response(null, { status: 404 }),
     });
 
-    const read = unwrap(await states.states('zonaprop', ['a1', 'a2', 'a3', 'a4']));
+    const read = unwrap(await states.states('zonaprop', ['a1', 'a2', 'a3', 'a4'])).states;
 
     expect(requested).toEqual([path('a1'), path('a2'), path('a3'), path('a4')]);
     expect(read.get('a1')).toEqual({
@@ -102,6 +102,6 @@ describe('ZonapropListingStates', () => {
       [path('a1')]: () =>
         Response.json({ code: 'error', message: 'No es un aviso' }, { status: 409 }),
     });
-    expect(unwrap(await states.states('zonaprop', ['a1'])).has('a1')).toBe(false);
+    expect(unwrap(await states.states('zonaprop', ['a1'])).states.has('a1')).toBe(false);
   });
 });

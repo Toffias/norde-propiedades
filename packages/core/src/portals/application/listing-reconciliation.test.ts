@@ -18,6 +18,8 @@ import { ReconcileListings } from './commands/reconcile-listings';
 import { GetListingStats } from './queries/get-listing-stats';
 import { GetPortalPackages } from './queries/get-portal-packages';
 
+const NO_UNREAD = { unread: 0, unreadByCause: {}, unreadIds: [] };
+
 const PORTAL_SYNC = Actor.system('portal-sync', ['portals:sync']);
 const ADMIN = Actor.user('admin-1', ['portals:manage']);
 const AGENT = Actor.user('agent-1', ['portals:publish']);
@@ -89,7 +91,7 @@ describe('ReconcileListings', () => {
 
     const outcome = unwrap(await reconcile.execute({ portal: 'mercadolibre' }, PORTAL_SYNC));
 
-    expect(outcome).toEqual({ checked: 2, changed: 1, retried: 0 });
+    expect(outcome).toEqual({ checked: 2, changed: 1, retried: 0, ...NO_UNREAD });
     expect(uow.listings.rows.get(expired)).toMatchObject({
       status: 'unpublished',
       intent: 'closed',
@@ -133,7 +135,61 @@ describe('ReconcileListings', () => {
     const outcome = unwrap(await reconcile.execute({ portal: 'mercadolibre' }, PORTAL_SYNC));
 
     expect(reader.reads.map((ids) => ids.length)).toEqual([50, 1]);
-    expect(outcome).toEqual({ checked: 1, changed: 1, retried: 0 });
+    expect(outcome).toEqual({ checked: 1, changed: 1, retried: 0, ...NO_UNREAD });
+  });
+
+  it('counts the listings the portal did not report reliably, applies the rest and keeps them as they were', async () => {
+    const { uow, reader, reconcile } = setup();
+    const expired = seedPublished(uow, 1);
+    const denied = seedPublished(uow, 2);
+    const left = seedPublished(uow, 3);
+    reader.remote.set('MLA1', EXPIRED);
+    reader.unread.set('MLA2', 'forbidden');
+    reader.unread.set('MLA3', 'missing');
+    const before = [denied, left].map((id) => uow.listings.rows.get(id));
+
+    const outcome = unwrap(await reconcile.execute({ portal: 'mercadolibre' }, PORTAL_SYNC));
+
+    expect(outcome).toEqual({
+      checked: 1,
+      changed: 1,
+      retried: 0,
+      unread: 2,
+      unreadByCause: { forbidden: 1, missing: 1 },
+      unreadIds: ['MLA2', 'MLA3'],
+    });
+    expect(uow.listings.rows.get(expired)?.status).toBe('unpublished');
+    expect([denied, left].map((id) => uow.listings.rows.get(id))).toEqual(before);
+    expect(uow.audit.entries.map((e) => e.action)).toEqual(['property.portal_unpublished']);
+    expect(uow.events.published.map((e) => e.type)).not.toContain('portals.listing_sync_requested');
+  });
+
+  it('applies a listing on the next run once the portal reports it again', async () => {
+    const { uow, reader, reconcile } = setup();
+    const id = seedPublished(uow, 1);
+    reader.unread.set('MLA1', 'forbidden');
+    expect(unwrap(await reconcile.execute({ portal: 'mercadolibre' }, PORTAL_SYNC)).unread).toBe(1);
+
+    reader.unread.clear();
+    reader.remote.set('MLA1', EXPIRED);
+    const outcome = unwrap(await reconcile.execute({ portal: 'mercadolibre' }, PORTAL_SYNC));
+
+    expect(outcome).toEqual({ checked: 1, changed: 1, retried: 0, ...NO_UNREAD });
+    expect(uow.listings.rows.get(id)?.status).toBe('unpublished');
+  });
+
+  it('lists at most 20 unread IDs but counts them all', async () => {
+    const { uow, reader, reconcile } = setup();
+    for (let n = 1; n <= 25; n += 1) {
+      seedPublished(uow, n);
+      reader.unread.set(`MLA${n.toString()}`, 'missing');
+    }
+
+    const outcome = unwrap(await reconcile.execute({ portal: 'mercadolibre' }, PORTAL_SYNC));
+
+    expect(outcome.unread).toBe(25);
+    expect(outcome.unreadByCause).toEqual({ missing: 25 });
+    expect(outcome.unreadIds).toHaveLength(20);
   });
 
   it('does not ask the portal for listings that are closed', async () => {
@@ -149,6 +205,7 @@ describe('ReconcileListings', () => {
       checked: 0,
       changed: 0,
       retried: 0,
+      ...NO_UNREAD,
     });
     expect(reader.reads).toEqual([]);
   });
@@ -162,6 +219,7 @@ describe('ReconcileListings', () => {
       checked: 0,
       changed: 0,
       retried: 0,
+      ...NO_UNREAD,
     });
     expect(reader.reads).toEqual([]);
   });
@@ -206,6 +264,7 @@ describe('ReconcileListings', () => {
       checked: 1,
       changed: 1,
       retried: 0,
+      ...NO_UNREAD,
     });
     expect(uow.listings.rows.get(id)).toMatchObject({
       status: 'paused',

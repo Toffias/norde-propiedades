@@ -97,7 +97,9 @@ describe('MercadoLibreAccountReader.states', () => {
         ]),
     ]);
 
-    const states = unwrap(await reader.states('mercadolibre', ['MLA1', 'MLA2', 'MLA3', 'MLA4']));
+    const { states } = unwrap(
+      await reader.states('mercadolibre', ['MLA1', 'MLA2', 'MLA3', 'MLA4']),
+    );
 
     expect(Object.fromEntries(states)).toEqual({
       MLA1: { state: 'active', reason: undefined },
@@ -131,7 +133,7 @@ describe('MercadoLibreAccountReader.states', () => {
       () => Response.json({ message: 'boom' }, { status: 500 }),
     ]);
 
-    const states = unwrap(await reader.states('mercadolibre', ['MLA1', 'MLA2']));
+    const { states } = unwrap(await reader.states('mercadolibre', ['MLA1', 'MLA2']));
 
     expect(Object.fromEntries(states)).toEqual({
       MLA1: {
@@ -164,7 +166,7 @@ describe('MercadoLibreAccountReader.states', () => {
         ]),
     ]);
 
-    const states = unwrap(
+    const { states } = unwrap(
       await reader.states('mercadolibre', ['MLA1', 'MLA2', 'MLA3', 'MLA4', 'MLA5']),
     );
 
@@ -255,10 +257,12 @@ describe('MercadoLibreAccountReader.states', () => {
         Response.json(item('MLA1', 'not_yet_active', { sub_status: ['pack_quota_pending'] }).body),
       () => Response.json(item('MLA1', 'closed', { sub_status: ['pack_quota_assigned'] }).body),
     ]);
-    expect(unwrap(await reader.states('mercadolibre', ['MLA1'])).get('MLA1')?.state).toBe(
+    expect(unwrap(await reader.states('mercadolibre', ['MLA1'])).states.get('MLA1')?.state).toBe(
       'processing',
     );
-    expect(unwrap(await reader.states('mercadolibre', ['MLA1'])).get('MLA1')?.state).toBe('closed');
+    expect(unwrap(await reader.states('mercadolibre', ['MLA1'])).states.get('MLA1')?.state).toBe(
+      'closed',
+    );
     expect(requests.map((r) => r.path)).toEqual(['/items/MLA1', '/items/MLA1']);
   });
 
@@ -274,7 +278,7 @@ describe('MercadoLibreAccountReader.states', () => {
         type: 'PortalUnavailable',
       });
     }
-    expect(unwrap(await reader.states('mercadolibre', ['MLA1'])).get('MLA1')).toEqual({
+    expect(unwrap(await reader.states('mercadolibre', ['MLA1'])).states.get('MLA1')).toEqual({
       state: 'closed',
       reason: 'El aviso ya no existe en MercadoLibre.',
     });
@@ -288,6 +292,60 @@ describe('MercadoLibreAccountReader.states', () => {
     expect(batch.requests).toHaveLength(1);
   });
 
+  it('reports a listing the batch denied inside a 200 as unread, and applies the valid one', async () => {
+    const { reader, logs } = setup([
+      () =>
+        Response.json([
+          item('MLA1', 'active'),
+          { id: 'MLA2', status_code: 403, body: { message: 'forbidden' } },
+        ]),
+    ]);
+
+    const read = unwrap(await reader.states('mercadolibre', ['MLA1', 'MLA2']));
+
+    expect(Object.fromEntries(read.states)).toEqual({
+      MLA1: { state: 'active', reason: undefined },
+    });
+    expect(Object.fromEntries(read.unread)).toEqual({ MLA2: 'forbidden' });
+    expect(logs.some((line) => line.includes('"cause":"forbidden"'))).toBe(true);
+  });
+
+  it('reports a listing the batch left out as unread', async () => {
+    const { reader } = setup([() => Response.json([item('MLA1', 'active')])]);
+
+    const read = unwrap(await reader.states('mercadolibre', ['MLA1', 'MLA2']));
+
+    expect([...read.states.keys()]).toEqual(['MLA1']);
+    expect(Object.fromEntries(read.unread)).toEqual({ MLA2: 'missing' });
+  });
+
+  it('matches an out-of-order batch by ID and tells each unreliable entry apart', async () => {
+    const { reader } = setup([
+      () =>
+        Response.json([
+          { id: 'MLA5', status_code: 500, body: { message: 'boom' } },
+          { id: 'MLA4', status_code: 200, body: { id: 'MLA9', status: 'active' } },
+          { id: 'MLA3', status_code: 200, body: { unexpected: true } },
+          { id: 'MLA2', status_code: 404, body: { message: 'not found' } },
+          item('MLA1', 'closed', { sub_status: ['expired'] }),
+        ]),
+    ]);
+
+    const read = unwrap(
+      await reader.states('mercadolibre', ['MLA1', 'MLA2', 'MLA3', 'MLA4', 'MLA5']),
+    );
+
+    expect(Object.fromEntries(read.states)).toEqual({
+      MLA1: { state: 'closed', reason: 'MercadoLibre venció el aviso: terminó su vigencia.' },
+      MLA2: { state: 'closed', reason: 'El aviso ya no existe en MercadoLibre.' },
+    });
+    expect(Object.fromEntries(read.unread)).toEqual({
+      MLA3: 'invalid_body',
+      MLA4: 'id_mismatch',
+      MLA5: 'unexpected_status',
+    });
+  });
+
   it('asks for at most 20 listings per request', async () => {
     const ids = Array.from({ length: 21 }, (_, i) => `MLA${(i + 1).toString()}`);
     const { reader, requests } = setup([
@@ -295,7 +353,7 @@ describe('MercadoLibreAccountReader.states', () => {
       () => Response.json([item('MLA21', 'active')]),
     ]);
 
-    expect(unwrap(await reader.states('mercadolibre', ids)).size).toBe(21);
+    expect(unwrap(await reader.states('mercadolibre', ids)).states.size).toBe(21);
     expect(requests.map((r) => r.query.get('ids')?.split(',').length)).toEqual([20, 1]);
   });
 

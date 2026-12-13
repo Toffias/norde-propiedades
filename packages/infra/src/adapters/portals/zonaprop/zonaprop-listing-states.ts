@@ -4,6 +4,7 @@ import type {
   PortalListingStateReader,
   PortalUnavailableError,
   RemoteListingState,
+  RemoteListingStates,
 } from '@norde/core/portals';
 import { err, ok, type Result } from '@norde/core/shared';
 import { z } from 'zod';
@@ -51,7 +52,7 @@ export class ZonapropListingStates implements PortalListingStateReader {
   async states(
     portal: PortalId,
     externalIds: readonly string[],
-  ): Promise<Result<ReadonlyMap<string, RemoteListingState>, ReadError>> {
+  ): Promise<Result<RemoteListingStates, ReadError>> {
     if (portal !== 'zonaprop') return err({ type: 'PortalCredentialsMissing' });
     const agencyCode = await this.options.agencyCode();
     if (agencyCode === undefined) return err({ type: 'PortalCredentialsMissing' });
@@ -67,7 +68,8 @@ export class ZonapropListingStates implements PortalListingStateReader {
         if (result.value !== undefined) states.set(id, result.value);
       }
     }
-    return ok(states);
+    // Cada aviso se lee por separado: uno que Zonaprop no da queda como estaba (ver arriba).
+    return ok({ states, unread: new Map() });
   }
 
   async #state(

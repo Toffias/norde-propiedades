@@ -797,7 +797,9 @@ const RECONCILED_PORTALS = PORTALS.filter((portal) => PORTAL_CATALOG[portal].rec
 
 /**
  * La conciliación diaria: refleja en las publicaciones lo que cada portal venció, cerró o pausó por
- * moderación. Un portal que no responde se loguea y se vuelve a intentar al día siguiente.
+ * moderación. Un portal que no responde se loguea y se vuelve a intentar al día siguiente. Una
+ * conciliación parcial (avisos que el portal no informó bien) se loguea como error, sin reintentar el
+ * job: lo que sí se leyó ya está aplicado.
  */
 export async function reconcilePortalListings(jobs: PortalJobs, logger: Logger): Promise<void> {
   const failures: string[] = [];
@@ -806,6 +808,12 @@ export async function reconcilePortalListings(jobs: PortalJobs, logger: Logger):
     if (result.isErr()) {
       logger.error({ portal, error: result.error }, 'Portal listings reconciliation failed');
       failures.push(`${portal} (${result.error.type})`);
+      continue;
+    }
+    if (result.value.unread > 0) {
+      // Parcial: el portal respondió, pero no informó bien algunos avisos. Quedan como estaban y
+      // se vuelven a pedir mañana; si se repite (un aviso de otra cuenta), se ve en Logs de errores.
+      logger.error({ portal, ...result.value }, 'Portal listings reconciliation was partial');
       continue;
     }
     logger.info({ portal, ...result.value }, 'Portal listings reconciled');

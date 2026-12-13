@@ -234,11 +234,8 @@ export class MercadoLibreListingDiagnostics implements PortalListingDiagnosticsR
         // Las Tiendas Oficiales de la cuenta: el alta tiene que mandar su `official_store_id`.
         brands: await this.#api.probe(portal, `/users/${user}/brands`),
         // Lo que MercadoLibre le avisa al vendedor: regularizaciones, bloqueos, pre avisos.
+        // Los cupos de Plata salen de la lectura general de paquetes: sin la consulta aparte (#307).
         notices: await this.#api.probe(portal, '/communications/notices?limit=20&offset=0'),
-        silverQuota: await this.#api.probe(
-          portal,
-          `/users/${user}/classifieds_promotion_packs/silver?categoryId=MLA1459`,
-        ),
       },
     });
   }
@@ -342,6 +339,8 @@ export class MercadoLibreListingDiagnostics implements PortalListingDiagnosticsR
           ? 'none'
           : 'found',
       probes: {
+        // Sin `/items/{id}/health` ni `/health/actions`: ML le niega esos recursos a la aplicación
+        // (403 por políticas) y solo inflaban los errores de la actividad (#307).
         // Un resultado vacío indica que la consulta no informó infracciones para este aviso.
         infractions: await this.#api.probe(
           portal,
@@ -351,8 +350,6 @@ export class MercadoLibreListingDiagnostics implements PortalListingDiagnosticsR
           portal,
           `/items/${id}/available_listing_types`,
         ),
-        health: await this.#api.probe(portal, `/items/${id}/health`),
-        healthActions: await this.#api.probe(portal, `/items/${id}/health/actions`),
         ...(inspectOwnedItem
           ? { coverPicture: await this.#coverPicture(portal, parsed.data) }
           : {}),

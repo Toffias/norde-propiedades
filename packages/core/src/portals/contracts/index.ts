@@ -242,6 +242,11 @@ export const RequestPublicationInputSchema = z.object({
   operation: z.enum(LISTING_OPERATION_VALUES).optional(),
   listingType: z.enum(LISTING_TYPE_VALUES).default('simple'),
   plan: PortalPlanSchema.optional(),
+  /**
+   * Publicar aunque el portal ya tenga online avisos de la propiedad que no son de Norde, o aunque no
+   * se hayan podido revisar: lo decide quien publica, después de verlos (un aviso adicional).
+   */
+  allowDuplicate: z.boolean().default(false),
 });
 export type RequestPublicationInput = z.input<typeof RequestPublicationInputSchema>;
 
@@ -321,6 +326,11 @@ export interface PropertyListingView {
   readonly externalId: string | undefined;
   readonly permalink: string | undefined;
   readonly lastError: string | undefined;
+  /**
+   * Si el portal no respondió: `soon` (la cola la reintenta en minutos), `daily` (se agotaron los
+   * reintentos; la retoma la revisión diaria) o `manual` (se agotaron y nada la retoma sola).
+   */
+  readonly automaticRetry: 'soon' | 'daily' | 'manual' | undefined;
   readonly lastSyncedAt: Date | undefined;
   readonly publishedAt: Date | undefined;
 }

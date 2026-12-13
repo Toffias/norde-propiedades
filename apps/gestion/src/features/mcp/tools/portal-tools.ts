@@ -112,7 +112,7 @@ export const PORTAL_TOOLS: readonly McpTool[] = [
   defineTool({
     name: 'publish_property',
     title: 'Publicar una propiedad en un portal',
-    description: `Publica una propiedad en un portal, o la vuelve a publicar. En MercadoLibre elegí la operación (sale, rent, temporary_rent) y simple o featured (destacado); en Zonaprop, el plan (get_portal_credits). Consume créditos del portal: confirmalo con el usuario. ${PORTALS} ${ASYNC}`,
+    description: `Publica una propiedad en un portal, o la vuelve a publicar. En MercadoLibre elegí la operación (sale, rent, temporary_rent) y simple o featured (destacado); en Zonaprop, el plan (get_portal_credits). Consume créditos del portal: confirmalo con el usuario. Si el portal ya tiene online avisos de la propiedad que publicó otro sistema (ListingAlreadyOnPortal), mostráselos al usuario y ofrecé vincular uno (link_listing); mandá allowDuplicate: true solo si el usuario decide publicar un aviso adicional, o si no se pudieron revisar (ListingsCheckUnavailable) y decide publicar igual. ${PORTALS} ${ASYNC}`,
     input: RequestPublicationInputSchema,
     run: (input, context) =>
       withPortals(context, (portals) => portals.requestPublication.execute(input, context.actor)),

@@ -1079,7 +1079,14 @@ describe('portal subscriptions', () => {
             calls.push(['reconcile', input, by.id]);
             return Promise.resolve(
               input.portal === 'mercadolibre'
-                ? ok({ checked: 3, changed: 1, retried: 0 })
+                ? ok({
+                    checked: 3,
+                    changed: 1,
+                    retried: 0,
+                    unread: 0,
+                    unreadByCause: {},
+                    unreadIds: [],
+                  })
                 : err({ type: 'PortalUnavailable' as const }),
             );
           },
@@ -1300,7 +1307,14 @@ describe('reconcilePortalListings', () => {
               return Promise.resolve(
                 input.portal === 'mercadolibre'
                   ? err({ type: 'PortalUnavailable' as const })
-                  : ok({ checked: 0, changed: 0, retried: 0 }),
+                  : ok({
+                      checked: 0,
+                      changed: 0,
+                      retried: 0,
+                      unread: 0,
+                      unreadByCause: {},
+                      unreadIds: [],
+                    }),
               );
             },
           },
@@ -1314,6 +1328,69 @@ describe('reconcilePortalListings', () => {
       ['mercadolibre_developments', 'system:portal-sync'],
       ['zonaprop', 'system:portal-sync'],
     ]);
+  });
+});
+
+describe('reconcilePortalListings partial', () => {
+  it('logs a partial reconciliation as an error with its causes, without failing the job', async () => {
+    const logged: unknown[] = [];
+    const logger = pino(
+      { level: 'info' },
+      {
+        write: (line: string) => {
+          const entry: unknown = JSON.parse(line);
+          logged.push(entry);
+        },
+      },
+    );
+    const unused = () => Promise.reject(new Error('not used'));
+    await reconcilePortalListings(
+      {
+        requestSync: { execute: unused },
+        requestAll: { execute: unused },
+        sync: { execute: unused },
+        propertySummaries: { execute: unused },
+        pullLeads: { execute: unused },
+        reconcileOne: { execute: unused },
+        reconcile: {
+          execute: (input) =>
+            Promise.resolve(
+              input.portal === 'mercadolibre'
+                ? ok({
+                    checked: 1,
+                    changed: 0,
+                    retried: 0,
+                    unread: 1,
+                    unreadByCause: { forbidden: 1 },
+                    unreadIds: ['MLA2'],
+                  })
+                : ok({
+                    checked: 0,
+                    changed: 0,
+                    retried: 0,
+                    unread: 0,
+                    unreadByCause: {},
+                    unreadIds: [],
+                  }),
+            ),
+        },
+        actor: Actor.system('portal-sync', ['portals:sync']),
+      },
+      logger,
+    );
+    expect(logged).toContainEqual(
+      expect.objectContaining({
+        level: 50,
+        msg: 'Portal listings reconciliation was partial',
+        portal: 'mercadolibre',
+        unread: 1,
+        unreadByCause: { forbidden: 1 },
+        unreadIds: ['MLA2'],
+      }),
+    );
+    expect(logged).toContainEqual(
+      expect.objectContaining({ level: 30, msg: 'Portal listings reconciled', portal: 'zonaprop' }),
+    );
   });
 });
 

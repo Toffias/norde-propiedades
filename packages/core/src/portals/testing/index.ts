@@ -57,7 +57,10 @@ import {
   type PortalListingCount,
   type PortalListingCounter,
 } from '../application/ports/portal-listing-counts';
-import type { PortalListingStateReader } from '../application/ports/portal-listing-states';
+import type {
+  PortalListingStateReader,
+  UnreadListingCause,
+} from '../application/ports/portal-listing-states';
 import type {
   PortalListingStats,
   PortalListingStatsReader,
@@ -858,22 +861,22 @@ export class FakePortalListingStatsReader implements PortalListingStatsReader {
 
 export class FakePortalListingStateReader implements PortalListingStateReader {
   readonly remote = new Map<string, RemoteListingState>();
+  /** Los avisos que el portal no informa bien, con la causa. */
+  readonly unread = new Map<string, UnreadListingCause>();
   failWith: { readonly type: 'PortalUnavailable' | 'PortalCredentialsMissing' } | undefined;
   readonly reads: (readonly string[])[] = [];
 
   states(_portal: PortalId, externalIds: readonly string[]) {
     this.reads.push(externalIds);
     if (this.failWith) return Promise.resolve(err(this.failWith));
-    return Promise.resolve(
-      ok(
-        new Map(
-          externalIds.flatMap((id) => {
-            const state = this.remote.get(id);
-            return state === undefined ? [] : [[id, state] as const];
-          }),
-        ),
-      ),
-    );
+    const pick = <T>(from: ReadonlyMap<string, T>) =>
+      new Map(
+        externalIds.flatMap((id) => {
+          const value = from.get(id);
+          return value === undefined ? [] : [[id, value] as const];
+        }),
+      );
+    return Promise.resolve(ok({ states: pick(this.remote), unread: pick(this.unread) }));
   }
 }
 

@@ -120,6 +120,7 @@ export {
   type OwnerAvailability,
   type AwaitingListingStatus,
   type CreatedListingState,
+  type ListingAutomaticRetry,
   type RemoteListingState,
 } from './domain/listing';
 export type {
@@ -163,6 +164,7 @@ export { contentFingerprint, type ListingNotFoundError } from './application/lis
 
 export {
   RequestPublication,
+  type ForeignListing,
   type ListingAlreadyExistsError,
   type MissingListingDataError,
   type OperationNotOfferedError,
@@ -296,7 +298,11 @@ export {
   type PortalListingCount,
   type PortalListingCounter,
 } from './application/ports/portal-listing-counts';
-export type { PortalListingStateReader } from './application/ports/portal-listing-states';
+export type {
+  PortalListingStateReader,
+  RemoteListingStates,
+  UnreadListingCause,
+} from './application/ports/portal-listing-states';
 export type {
   PortalListingStats,
   PortalListingStatsReader,

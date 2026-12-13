@@ -46,7 +46,7 @@ export class ReconcileListing {
 
       const states = await this.deps.reader.states(portal, [externalId]);
       if (states.isErr()) return err(states.error);
-      const state = states.value.get(externalId);
+      const state = states.value.states.get(externalId);
       if (state === undefined) return ok(false);
       return ok(await reflectRemoteState(tx, listing, state, actor, this.deps.clock.now()));
     });

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Actor } from '../../shared';
 import { FixedClock, SequentialIdGenerator, unwrap, unwrapErr } from '../../shared/testing';
 import { PortalAccount } from '../domain/portal-account';
+import { Listing } from '../domain/listing';
 import {
   FakeDevelopmentListingSourceReader,
   FakeListingSourceReader,
@@ -73,7 +74,7 @@ function setup() {
     unpublish: new UnpublishListing({ uow, clock }),
     changeType: new ChangeListingType({ uow, clock }),
     resync: new ResyncListing({ uow, clock }),
-    list: new GetPropertyListings({ uow }),
+    list: new GetPropertyListings({ uow, clock }),
   };
 }
 
@@ -779,6 +780,20 @@ describe('GetPropertyListings', () => {
       portals: [{ portal: 'mercadolibre', listingScope: 'operation', choosesPlan: false }],
       listings: [{ id: listingId, status: 'published', permalink: 'https://ml.test/MLA1' }],
     });
+  });
+
+  it('tells whether the queue still retries a listing the portal did not answer', async () => {
+    const { list, listingId, uow } = await published();
+    const snapshot = uow.listings.rows.get(listingId);
+    if (!snapshot) throw new Error('published listing missing');
+    const listing = Listing.restore(snapshot);
+    listing.recordFailure('El portal no respondió.', new Date(NOW));
+    uow.listings.rows.set(listingId, listing.toSnapshot());
+
+    const view = unwrap(await list.execute({ propertyId: LISTED_PROPERTY_ID }, AGENT));
+    expect(view.listings).toMatchObject([
+      { id: listingId, lastError: 'El portal no respondió.', automaticRetry: 'soon' },
+    ]);
   });
 
   it('offers no portal while the account is disabled', async () => {

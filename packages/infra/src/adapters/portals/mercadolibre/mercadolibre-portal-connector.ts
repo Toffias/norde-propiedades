@@ -103,6 +103,8 @@ const OPTIMISTIC_LOCK_ATTEMPTS = 3;
 /** La espera antes del reintento `n` es `n` veces esto. */
 const OPTIMISTIC_LOCK_BACKOFF_MS = 500;
 const OPTIMISTIC_LOCK = /optimistic locking/i;
+/** El rechazo de `relist` sobre un aviso que ML ya republicó: existe un sucesor (#304). */
+const ALREADY_RELISTED = /already relisted/i;
 
 const ITEM_IN_PATH = /^\/items\/([A-Z]{3}\d{1,20})(?:[/?]|$)/;
 
@@ -279,6 +281,15 @@ const ValidationResponseSchema = z.object({
 const TIMEOUT_MS = 20_000;
 
 type Call = Result<unknown, PortalSyncError>;
+
+/** Un pedido enviado: su resultado y los rechazos de ML que el conector trata aparte. */
+interface SentCall {
+  readonly result: Call;
+  /** Una edición rechazada por `optimistic locking` (409, D-37): se vuelve a intentar. */
+  readonly optimisticLock: boolean;
+  /** Un `relist` sobre un aviso que ML ya republicó (#304): no se crea otro. */
+  readonly alreadyRelisted?: boolean;
+}
 
 /**
  * Conector de MercadoLibre (inmuebles), por HTTP y sin SDK. Arma el aviso con
@@ -948,8 +959,12 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
   /**
    * Republica el último aviso cerrado de esta publicación (`POST /items/{id}/relist`, D-34): ML lo
    * vincula con el anterior y, dentro de los 60 días del cierre, conserva sus visitas. Se republica
-   * con el tipo de aviso pedido y se le manda el contenido de hoy. Si ML no lo deja (ya se
-   * republicó una vez, o el aviso no se puede), devuelve `undefined` y se crea uno nuevo.
+   * con el tipo de aviso pedido y se le manda el contenido de hoy. Si ML no lo deja porque el aviso
+   * no se puede republicar, devuelve `undefined` y se crea uno nuevo.
+   *
+   * Si ML responde que ya se republicó, no se crea otro (#304): el sucesor existe aunque la búsqueda
+   * todavía no lo muestre (un `relist` cuya respuesta se perdió y el reintento llegó antes que el
+   * índice), y un alta nueva duplicaría el aviso. Se rechaza con el motivo, para revisarlo en ML.
    */
   async #relist(
     portal: PortalId,
@@ -958,7 +973,8 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
   ): Promise<Result<PortalCreatedListing | undefined, PortalSyncError>> {
     const price = listingPrice(content);
     if (price === undefined) return ok(undefined);
-    const relisted = await this.#call(
+    // Directo con `#send`: el reintento por `optimistic locking` de `#call` es solo para un PUT.
+    const relist = await this.#send(
       portal,
       'POST',
       `/items/${encodeURIComponent(closedId)}/relist`,
@@ -967,9 +983,18 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
         quantity: 1,
         listing_type_id: ML_LISTING_TYPES[content.listingType],
       },
+      undefined,
     );
+    const relisted = relist.result;
     if (relisted.isErr()) {
       if (relisted.error.type !== 'PortalRejected') return err(relisted.error);
+      if (relist.alreadyRelisted === true) {
+        this.options.logger.warn(
+          { portal, closedId },
+          'MercadoLibre already relisted the closed listing: not posting another',
+        );
+        return err({ type: 'PortalRejected', reason: alreadyRelistedReason(closedId) });
+      }
       this.options.logger.warn(
         { portal, closedId, reason: relisted.error.reason },
         'MercadoLibre did not relist the closed listing: posting a new one',
@@ -1160,7 +1185,7 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     path: string,
     body: object | undefined,
     accessToken: string | undefined,
-  ): Promise<{ readonly result: Call; readonly optimisticLock: boolean }> {
+  ): Promise<SentCall> {
     const { logger, tokens } = this.options;
     const token = accessToken === undefined ? await tokens.accessToken(portal) : ok(accessToken);
     if (token.isErr()) return { result: err(token.error), optimisticLock: false };
@@ -1214,19 +1239,26 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
       },
       'MercadoLibre rejected the request',
     );
-    const optimisticLock =
-      method === 'PUT' &&
-      response.status === 409 &&
-      [detail?.message, detail?.error, ...(detail?.cause ?? []).map((c) => c.message)].some(
-        (text) => text !== undefined && OPTIMISTIC_LOCK.test(text),
-      );
-    return { result: err(callError(detail, response.status)), optimisticLock };
+    const texts = [detail?.message, detail?.error, ...(detail?.cause ?? []).map((c) => c.message)];
+    const says = (pattern: RegExp): boolean =>
+      texts.some((text) => text !== undefined && pattern.test(text));
+    const optimisticLock = method === 'PUT' && response.status === 409 && says(OPTIMISTIC_LOCK);
+    const alreadyRelisted = method === 'POST' && path.endsWith('/relist') && says(ALREADY_RELISTED);
+    return { result: err(callError(detail, response.status)), optimisticLock, alreadyRelisted };
   }
 
   #unexpected<T>(portal: PortalId, path: string): Result<T, PortalSyncError> {
     this.options.logger.error({ portal, path }, 'Unexpected MercadoLibre response');
     return err({ type: 'PortalUnavailable' });
   }
+}
+
+/** El motivo para la ficha cuando ML ya republicó el aviso cerrado (#304). */
+function alreadyRelistedReason(closedId: string): string {
+  return (
+    `MercadoLibre ya republicó el aviso cerrado ${closedId}, así que puede haber otro aviso de ` +
+    'esta propiedad en la cuenta. Revisalo en MercadoLibre y vinculalo en vez de publicar uno nuevo.'
+  );
 }
 
 /** El error del puerto para una respuesta de MercadoLibre que no fue 2xx. */

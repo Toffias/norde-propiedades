@@ -316,7 +316,10 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     if (user.isErr()) return err(user.error);
     const existing = await this.#createdBefore(portal, user.value, content.listingId);
     if (existing.isErr()) return err(existing.error);
-    if (existing.value.created !== undefined) return ok(existing.value.created);
+    // Un intento anterior lo creó sin llegar a revisarlo: su contenido no está confirmado.
+    if (existing.value.created !== undefined) {
+      return ok({ ...existing.value.created, contentPending: true });
+    }
     if (existing.value.closedId !== undefined) {
       const relisted = await this.#relist(portal, existing.value.closedId, content);
       if (relisted.isErr()) return err(relisted.error);
@@ -340,7 +343,7 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
       },
       'MercadoLibre listing created',
     );
-    await this.#checkCreated(portal, parsed.data.id, {
+    const confirmed = await this.#checkCreated(portal, parsed.data.id, {
       description: draft.value.description.plain_text,
       pictures: listingPictures(content.source),
     });
@@ -348,6 +351,7 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
       ...awaitingState(parsed.data),
       externalId: parsed.data.id,
       permalink: parsed.data.permalink ?? itemPermalink(parsed.data.id),
+      ...(confirmed ? {} : { contentPending: true }),
     });
   }
 
@@ -687,8 +691,11 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     // Antes que el cupo: un aviso que ya se creó ya lo consumió.
     const existing = await this.#createdBefore(portal, user.value, content.listingId);
     if (existing.isErr()) return err(existing.error);
-    // Un emprendimiento cerrado no se republica con `relist`: sus unidades se arman de nuevo.
-    if (existing.value.created !== undefined) return ok(existing.value.created);
+    // Un emprendimiento cerrado no se republica con `relist`: sus unidades se arman de nuevo. Uno que
+    // un intento anterior creó sin llegar a revisarlo no tiene el contenido confirmado.
+    if (existing.value.created !== undefined) {
+      return ok({ ...existing.value.created, contentPending: true });
+    }
     const store = await this.#officialStore(portal, user.value, undefined, category);
     if (store.isErr()) return err(store.error);
     const listingType = await this.#developmentListingType(portal, user.value);
@@ -727,11 +734,15 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
       },
       'MercadoLibre development listing created',
     );
-    await this.#checkCreated(portal, parsed.data.id, { description, pictures: item.pictures });
+    const confirmed = await this.#checkCreated(portal, parsed.data.id, {
+      description,
+      pictures: item.pictures,
+    });
     return ok({
       ...awaitingState(parsed.data),
       externalId: parsed.data.id,
       permalink: parsed.data.permalink ?? itemPermalink(parsed.data.id),
+      ...(confirmed ? {} : { contentPending: true }),
     });
   }
 
@@ -972,7 +983,8 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
       { portal, externalId, closedId, ...createdDetails(parsed.data) },
       'MercadoLibre listing relisted',
     );
-    // El aviso nuevo ya existe: si mandarle el contenido falla, la próxima edición lo reintenta.
+    // El aviso nuevo ya existe: si mandarle el contenido falla, queda pendiente y la próxima
+    // sincronización se lo vuelve a mandar.
     const path = `/items/${encodeURIComponent(externalId)}`;
     const body = await this.#itemBody(content);
     const sent = body.isOk() ? await this.#call(portal, 'PUT', path, body.value) : body;
@@ -989,22 +1001,25 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
       ...awaitingState(parsed.data),
       externalId,
       permalink: parsed.data.permalink ?? itemPermalink(externalId),
+      ...(description.isErr() ? { contentPending: true } : {}),
     });
   }
 
   /**
    * Revisa el aviso recién creado: MercadoLibre puede crearlo sin la descripción o sin las fotos del
    * alta (las descarga después, de los links firmados). Si falta la descripción la manda aparte y,
-   * si no guardó ninguna foto, las vuelve a mandar. El aviso ya existe: un fallo acá se registra y
-   * no deshace el alta (la próxima sincronización con cambios vuelve a mandar el contenido).
+   * si no guardó ninguna foto, las vuelve a mandar. El aviso ya existe: un fallo acá no deshace el
+   * alta. Devuelve si el contenido quedó confirmado; si no (un envío falló, no se pudo leer el
+   * aviso o guardó menos fotos), la sincronización lo vuelve a mandar al mismo aviso.
    */
   async #checkCreated(
     portal: PortalId,
     externalId: string,
-    sent: { readonly description: string; readonly pictures: readonly object[] },
-  ): Promise<void> {
+    sent: { readonly description: string; readonly pictures: readonly { source: string }[] },
+  ): Promise<boolean> {
     const { logger } = this.options;
     const path = `/items/${encodeURIComponent(externalId)}`;
+    let confirmed = true;
     if (sent.description.trim() !== '') {
       const stored = await this.#call(portal, 'GET', `${path}/description`);
       const text = stored.isOk()
@@ -1015,6 +1030,7 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
           plain_text: sent.description,
         });
         if (posted.isErr()) {
+          confirmed = false;
           logger.warn(
             { portal, externalId, error: posted.error.type },
             'MercadoLibre listing created without its description',
@@ -1024,11 +1040,27 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
         }
       }
     }
-    if (sent.pictures.length === 0) return;
+    if (sent.pictures.length === 0) return confirmed;
     const item = await this.#call(portal, 'GET', path);
-    if (item.isErr()) return;
+    if (item.isErr()) {
+      logger.warn(
+        { portal, externalId, error: item.error.type },
+        'MercadoLibre listing pictures could not be checked',
+      );
+      return false;
+    }
     const stored = PicturesSchema.safeParse(item.value).data?.pictures ?? [];
-    if (stored.length > 0) return;
+    // Una foto repetida (la de una unidad que también es del emprendimiento) ML la guarda una vez.
+    const expected = new Set(sent.pictures.map((picture) => picture.source)).size;
+    if (stored.length >= expected) return confirmed;
+    if (stored.length > 0) {
+      // Una carga parcial: la próxima sincronización manda todas las fotos al mismo aviso.
+      logger.warn(
+        { portal, externalId, sent: expected, stored: stored.length },
+        'MercadoLibre listing created with some of its pictures',
+      );
+      return false;
+    }
     const resent = await this.#call(portal, 'PUT', path, { pictures: sent.pictures });
     logger.warn(
       {
@@ -1040,6 +1072,7 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
       },
       'MercadoLibre listing created without pictures',
     );
+    return confirmed && resent.isOk();
   }
 
   /** El largo máximo del título en la categoría, o `fallback` si ML no lo informa. */

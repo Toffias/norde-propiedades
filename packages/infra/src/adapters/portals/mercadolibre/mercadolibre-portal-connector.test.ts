@@ -507,9 +507,11 @@ describe('MercadoLibrePortalConnector.create', () => {
           },
         ]),
     ]);
+    // Nadie revisó lo que guardó ese alta: el contenido queda pendiente de confirmar.
     expect(unwrap(await connector.create('mercadolibre', CONTENT))).toEqual({
       externalId: 'MLA3879350706',
       permalink: CREATED.permalink,
+      contentPending: true,
     });
     expect(requests.map((r) => r.method)).toEqual(['GET', 'GET', 'GET', 'GET']);
     expect(requests[3]?.path).toBe('/items/bulk');
@@ -555,6 +557,53 @@ describe('MercadoLibrePortalConnector.create', () => {
     ]);
     expect(requests[4]?.body).toEqual({ price: 120000, quantity: 1, listing_type_id: 'silver' });
     expect(requests[5]?.body).toMatchObject({ title: CONTENT.source.title.trim() });
+  });
+
+  /** `/users/me` y la búsqueda que encuentra el aviso cerrado `MLA2354398500` de la publicación. */
+  const CLOSED_FOUND = [
+    () => Response.json(ME),
+    () => Response.json({ results: ['MLA2354398500'], paging: { total: 1 } }),
+    () => Response.json({ results: [], paging: { total: 0 } }),
+    () =>
+      Response.json([
+        {
+          id: 'MLA2354398500',
+          status_code: 200,
+          body: { id: 'MLA2354398500', status: 'closed', seller_custom_field: CONTENT.listingId },
+        },
+      ]),
+    () => Response.json({ ...CREATED, id: 'MLA9990001' }, { status: 201 }),
+  ];
+  const REJECTED = () =>
+    Response.json({ message: 'Validation error', error: 'validation_error' }, { status: 400 });
+
+  it('keeps the relisted listing with its content pending when ML rejects the update (#305)', async () => {
+    const { connector, requests } = setup([...CLOSED_FOUND, REJECTED]);
+
+    expect(unwrap(await connector.create('mercadolibre', CONTENT))).toEqual({
+      externalId: 'MLA9990001',
+      permalink: CREATED.permalink,
+      contentPending: true,
+    });
+    expect(requests.slice(4).map((r) => `${r.method} ${r.path}`)).toEqual([
+      'POST /items/MLA2354398500/relist',
+      'PUT /items/MLA9990001',
+    ]);
+  });
+
+  it('keeps the relisted listing with its content pending when ML rejects both descriptions (#305)', async () => {
+    const { connector, requests } = setup([
+      ...CLOSED_FOUND,
+      () => Response.json({ ...CREATED, id: 'MLA9990001' }),
+      REJECTED,
+      REJECTED,
+    ]);
+
+    expect(unwrap(await connector.create('mercadolibre', CONTENT)).contentPending).toBe(true);
+    expect(requests.slice(6).map((r) => `${r.method} ${r.path}`)).toEqual([
+      'PUT /items/MLA9990001/description',
+      'POST /items/MLA9990001/description',
+    ]);
   });
 
   it('posts a new listing when ML does not relist the closed one', async () => {
@@ -618,6 +667,7 @@ describe('MercadoLibrePortalConnector.create', () => {
       permalink: undefined,
       state: 'payment_required',
       reason: 'MercadoLibre espera un pago para mostrar el aviso.',
+      contentPending: true,
     });
     expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
       'GET /users/me',
@@ -832,6 +882,59 @@ describe('MercadoLibrePortalConnector.create', () => {
     expect(logs.join()).toContain('MLA3879350706');
   });
 
+  it('confirms the content when ML stored the description and every picture', async () => {
+    const { connector } = setup([
+      ...NOT_CREATED,
+      () => Response.json(CREATED, { status: 201 }),
+      ...STORED,
+    ]);
+
+    expect(unwrap(await connector.create('mercadolibre', CONTENT)).contentPending).toBeUndefined();
+  });
+
+  it('leaves the content pending when the description sent apart is rejected (#305)', async () => {
+    const { connector, requests } = setup([
+      ...NOT_CREATED,
+      () => Response.json(CREATED, { status: 201 }),
+      () => Response.json({ plain_text: '' }),
+      () =>
+        Response.json({ message: 'Validation error', error: 'validation_error' }, { status: 400 }),
+      STORED[1] ?? (() => Response.json({})),
+    ]);
+
+    expect(unwrap(await connector.create('mercadolibre', CONTENT))).toMatchObject({
+      externalId: CREATED.id,
+      contentPending: true,
+    });
+    expect(requests.slice(5).map((r) => `${r.method} ${r.path}`)).toEqual([
+      'GET /items/MLA3879350706/description',
+      'POST /items/MLA3879350706/description',
+      'GET /items/MLA3879350706',
+    ]);
+  });
+
+  it('leaves the content pending when ML kept only some of the pictures', async () => {
+    const { connector, requests } = setup([
+      ...NOT_CREATED,
+      () => Response.json(CREATED, { status: 201 }),
+      STORED[0] ?? (() => Response.json({})),
+      () => Response.json({ ...ACTIVE_ITEM, pictures: [{ id: '1' }] }),
+    ]);
+    const version = '2026-10-01T00:00:00.000Z';
+    const content = {
+      ...CONTENT,
+      source: listingSource({
+        photos: [
+          { id: 'photo-1', version, url: 'https://signed/1' },
+          { id: 'photo-2', version, url: 'https://signed/2' },
+        ],
+      }),
+    };
+
+    expect(unwrap(await connector.create('mercadolibre', content)).contentPending).toBe(true);
+    expect(requests.slice(5).map((r) => `${r.method} ${r.path}`)).toEqual(CHECKED);
+  });
+
   it('sends the pictures again when MercadoLibre kept none of them', async () => {
     const { connector, requests, logs } = setup([
       ...NOT_CREATED,
@@ -860,7 +963,10 @@ describe('MercadoLibrePortalConnector.create', () => {
       () => Response.json({ message: 'boom' }, { status: 500 }),
     ]);
 
-    expect(unwrap(await connector.create('mercadolibre', CONTENT)).externalId).toBe(CREATED.id);
+    expect(unwrap(await connector.create('mercadolibre', CONTENT))).toMatchObject({
+      externalId: CREATED.id,
+      contentPending: true,
+    });
   });
 
   it('builds the link from the item ID when MercadoLibre does not send it', async () => {
@@ -1323,12 +1429,14 @@ describe('MercadoLibrePortalConnector with developments', () => {
       () => Response.json(DEVELOPMENT_PACKS),
       () => Response.json({ ...DEVELOPMENT_ITEM, permalink: 'https://x' }, { status: 201 }),
       () => Response.json({ plain_text: 'Torre nueva.' }),
-      () => Response.json({ ...DEVELOPMENT_ITEM, pictures: [{ id: '1' }] }),
+      // La portada del emprendimiento y la foto de su unidad.
+      () => Response.json({ ...DEVELOPMENT_ITEM, pictures: [{ id: '1' }, { id: '2' }] }),
     ]);
 
     const created = unwrap(await connector.create('mercadolibre_developments', DEVELOPMENT));
 
     expect(created).toEqual({ externalId: 'MLA843263657', permalink: 'https://x' });
+    expect((requests[5]?.body as { pictures: unknown[] }).pictures).toHaveLength(2);
     expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
       'GET /users/me',
       'GET /users/534776711/items/search',

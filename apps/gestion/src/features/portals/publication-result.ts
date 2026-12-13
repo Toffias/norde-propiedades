@@ -1,4 +1,8 @@
-import type { ListingOperationValue, ListingTypeValue } from '@norde/core/portals/contracts';
+import type {
+  ListingOperationValue,
+  ListingTypeValue,
+  RequestPublicationInput,
+} from '@norde/core/portals/contracts';
 
 import { UNEXPECTED_ERROR_MESSAGE } from '../../lib/errors';
 
@@ -28,6 +32,22 @@ export type PublicationResult =
 
 export function publicationFailed(message: string): PublicationResult {
   return { ok: false, message, duplicates: [], canPublishAnyway: false };
+}
+
+/** La excepción de duplicados solo vale para la misma selección que se revisó. */
+export function confirmPublication(
+  checked: RequestPublicationInput | undefined,
+  current: RequestPublicationInput,
+): RequestPublicationInput | undefined {
+  if (
+    checked?.propertyId !== current.propertyId ||
+    checked.portal !== current.portal ||
+    checked.operation !== current.operation ||
+    checked.listingType !== current.listingType ||
+    checked.plan !== current.plan
+  )
+    return undefined;
+  return { ...current, allowDuplicate: true };
 }
 
 /** Desde la ficha: corre la acción; una excepción ya quedó logueada en el servidor. */

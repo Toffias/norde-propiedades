@@ -326,11 +326,8 @@ export interface PropertyListingView {
   readonly externalId: string | undefined;
   readonly permalink: string | undefined;
   readonly lastError: string | undefined;
-  /**
-   * Si el portal no respondió: `soon` (la cola la reintenta en minutos), `daily` (se agotaron los
-   * reintentos; la retoma la revisión diaria) o `manual` (se agotaron y nada la retoma sola).
-   */
-  readonly automaticRetry: 'soon' | 'daily' | 'manual' | undefined;
+  /** Vía de recuperación si el portal no respondió. La ficha desconoce el estado de la cola. */
+  readonly automaticRetry: 'daily' | 'manual' | undefined;
   readonly lastSyncedAt: Date | undefined;
   readonly publishedAt: Date | undefined;
 }

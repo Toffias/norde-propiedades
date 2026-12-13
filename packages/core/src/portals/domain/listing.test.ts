@@ -566,19 +566,22 @@ describe('Listing awaiting the portal (processing or payment)', () => {
 describe('automaticRetry', () => {
   const minutes = (n: number) => new Date(NOW.getTime() + n * 60_000);
 
-  it('is retried by the queue for a few minutes after the portal did not answer', () => {
+  it('shows daily reconciliation even for a recent failure without assuming another queued job', () => {
     const listing = published();
     listing.recordFailure(PORTAL_UNAVAILABLE_REASON, NOW);
-    expect(listing.automaticRetry(minutes(5))).toBe('soon');
+    expect(listing.automaticRetry()).toBe('daily');
   });
 
-  it('waits for the daily check once the queue gave up on a listing that exists on the portal', () => {
+  it('does not promise an imminent retry after the last of five failed retries', () => {
     const listing = published();
-    listing.recordFailure(PORTAL_UNAVAILABLE_REASON, NOW);
-    expect(listing.automaticRetry(minutes(20))).toBe('daily');
+    for (const elapsed of [0, 0.5, 1.5, 3.5, 7.5, 15.5]) {
+      listing.recordFailure(PORTAL_UNAVAILABLE_REASON, minutes(elapsed));
+    }
+    expect(listing.toSnapshot().retryCount).toBe(6);
+    expect(listing.automaticRetry()).toBe('daily');
   });
 
-  it('needs a manual sync once the queue gave up on a listing the portal never created', () => {
+  it('offers a manual sync for a listing without a portal ID', () => {
     const listing = Listing.request({
       id: ID,
       portal: 'zonaprop',
@@ -589,26 +592,25 @@ describe('automaticRetry', () => {
       now: NOW,
     });
     listing.recordFailure(PORTAL_UNAVAILABLE_REASON, NOW);
-    expect(listing.automaticRetry(minutes(5))).toBe('soon');
-    expect(listing.automaticRetry(minutes(20))).toBe('manual');
+    expect(listing.automaticRetry()).toBe('manual');
   });
 
   it('never promises a retry for an unconfirmed MercadoLibre create', () => {
     const listing = requested();
     listing.recordFailure(LEGACY_PORTAL_UNAVAILABLE_REASON, NOW);
-    expect(listing.automaticRetry(minutes(1))).toBe('manual');
+    expect(listing.automaticRetry()).toBe('manual');
   });
 
   it('reads the message stored before #308 like the current one', () => {
     const listing = published();
     listing.recordFailure(LEGACY_PORTAL_UNAVAILABLE_REASON, NOW);
-    expect(listing.automaticRetry(minutes(20))).toBe('daily');
+    expect(listing.automaticRetry()).toBe('daily');
   });
 
   it('has nothing to say for a rejection or a listing without errors', () => {
     const rejected = published();
     rejected.recordFailure('El título tiene datos de contacto.', NOW);
-    expect(rejected.automaticRetry(minutes(1))).toBeUndefined();
-    expect(published().automaticRetry(minutes(1))).toBeUndefined();
+    expect(rejected.automaticRetry()).toBeUndefined();
+    expect(published().automaticRetry()).toBeUndefined();
   });
 });

@@ -73,8 +73,8 @@ function setup() {
     resume: new ResumeListing({ uow, directory: new FakePortalAccountDirectory(), clock }),
     unpublish: new UnpublishListing({ uow, clock }),
     changeType: new ChangeListingType({ uow, clock }),
-    resync: new ResyncListing({ uow, clock }),
-    list: new GetPropertyListings({ uow, clock }),
+    resync: new ResyncListing(deps),
+    list: new GetPropertyListings(deps),
   };
 }
 
@@ -782,17 +782,20 @@ describe('GetPropertyListings', () => {
     });
   });
 
-  it('tells whether the queue still retries a listing the portal did not answer', async () => {
+  it('reports daily reconciliation without repeating a legacy promise of an imminent retry', async () => {
     const { list, listingId, uow } = await published();
     const snapshot = uow.listings.rows.get(listingId);
     if (!snapshot) throw new Error('published listing missing');
     const listing = Listing.restore(snapshot);
-    listing.recordFailure('El portal no respondió.', new Date(NOW));
+    listing.recordFailure(
+      'El portal no respondió. Se vuelve a intentar en unos minutos.',
+      new Date(NOW),
+    );
     uow.listings.rows.set(listingId, listing.toSnapshot());
 
     const view = unwrap(await list.execute({ propertyId: LISTED_PROPERTY_ID }, AGENT));
     expect(view.listings).toMatchObject([
-      { id: listingId, lastError: 'El portal no respondió.', automaticRetry: 'soon' },
+      { id: listingId, lastError: 'El portal no respondió.', automaticRetry: 'daily' },
     ]);
   });
 

@@ -351,10 +351,8 @@ export const LEAD_NOTIFICATIONS_ERROR_MESSAGES = {
   PortalUnavailable: ZONAPROP_UNAVAILABLE,
 } satisfies ErrorMessages<EnablePortalLeadNotificationsError>;
 
-/** Cuándo se vuelve a intentar una publicación que quedó en error porque el portal no respondió. */
-export const AUTOMATIC_RETRY_NOTICES: Readonly<Record<'soon' | 'daily' | 'manual', string>> = {
-  soon: 'Norde lo vuelve a intentar solo en los próximos minutos.',
-  daily:
-    'Se agotaron los reintentos automáticos. Se vuelve a intentar en la revisión diaria de las 6 o al tocar Sincronizar.',
-  manual: 'Se agotaron los reintentos automáticos. Tocá Sincronizar para volver a intentar.',
+/** Opciones de recuperación, sin asumir el estado de la cola. */
+export const AUTOMATIC_RETRY_NOTICES: Readonly<Record<'daily' | 'manual', string>> = {
+  daily: 'El aviso entra en la revisión diaria. También podés tocar Sincronizar.',
+  manual: 'Podés tocar Sincronizar para volver a intentar.',
 };

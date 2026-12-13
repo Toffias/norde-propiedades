@@ -557,25 +557,43 @@ describe('MercadoLibrePortalConnector.create', () => {
     expect(requests[5]?.body).toMatchObject({ title: CONTENT.source.title.trim() });
   });
 
-  it('posts a new listing when ML does not relist the closed one', async () => {
-    const { connector, requests } = setup([
-      () => Response.json(ME),
-      () => Response.json({ results: ['MLA2354398509'], paging: { total: 1 } }),
-      () => Response.json({ results: [], paging: { total: 0 } }),
-      () =>
-        Response.json([
-          {
+  const CLOSED_SEARCH = [
+    () => Response.json(ME),
+    () => Response.json({ results: ['MLA2354398509'], paging: { total: 1 } }),
+    () => Response.json({ results: [], paging: { total: 0 } }),
+    () =>
+      Response.json([
+        {
+          id: 'MLA2354398509',
+          status_code: 200,
+          body: {
             id: 'MLA2354398509',
-            status_code: 200,
-            body: {
-              id: 'MLA2354398509',
-              status: 'closed',
-              seller_custom_field: CONTENT.listingId,
-              permalink: 'https://articulo.mercadolibre.com.ar/MLA-2354398509',
-            },
+            status: 'closed',
+            seller_custom_field: CONTENT.listingId,
+            permalink: 'https://articulo.mercadolibre.com.ar/MLA-2354398509',
           },
-        ]),
-      () => Response.json({ message: 'item already relisted' }, { status: 400 }),
+        },
+      ]),
+  ];
+  const RELIST_REQUESTS = [
+    'GET /users/me',
+    'GET /users/534776711/items/search',
+    'GET /users/534776711/items/search',
+    'GET /items/bulk',
+    'POST /items/MLA2354398509/relist',
+  ];
+
+  it('posts a new listing when ML does not let the closed one be relisted', async () => {
+    const { connector, requests } = setup([
+      ...CLOSED_SEARCH,
+      () =>
+        Response.json(
+          {
+            message: 'Validation error',
+            cause: [{ code: 'item.status', message: 'not relistable' }],
+          },
+          { status: 400 },
+        ),
       () => Response.json(BRANDS),
       () => Response.json(CREATED, { status: 201 }),
       ...STORED,
@@ -583,15 +601,41 @@ describe('MercadoLibrePortalConnector.create', () => {
 
     expect(unwrap(await connector.create('mercadolibre', CONTENT)).externalId).toBe(CREATED.id);
     expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
-      'GET /users/me',
-      'GET /users/534776711/items/search',
-      'GET /users/534776711/items/search',
-      'GET /items/bulk',
-      'POST /items/MLA2354398509/relist',
+      ...RELIST_REQUESTS,
       'GET /users/534776711/brands',
       'POST /items',
       ...CHECKED,
     ]);
+  });
+
+  it.each([
+    ['message', { message: 'item already relisted' }, 400],
+    ['cause', { message: 'conflict', cause: [{ message: 'Item already relisted.' }] }, 409],
+  ])(
+    'does not post another listing when ML already relisted the closed one (%s, #304)',
+    async (_where, body, status) => {
+      const { connector, requests } = setup([
+        ...CLOSED_SEARCH,
+        () => Response.json(body, { status }),
+      ]);
+
+      const error = unwrapErr(await connector.create('mercadolibre', CONTENT));
+      expect(error).toMatchObject({ type: 'PortalRejected' });
+      expect(error.type === 'PortalRejected' && error.reason).toContain('MLA2354398509');
+      expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual(RELIST_REQUESTS);
+    },
+  );
+
+  it('does not post another listing when the relist gets no answer (#304)', async () => {
+    const { connector, requests } = setup([
+      ...CLOSED_SEARCH,
+      () => Response.json({ message: 'boom' }, { status: 503 }),
+    ]);
+
+    expect(unwrapErr(await connector.create('mercadolibre', CONTENT))).toEqual({
+      type: 'PortalUnavailable',
+    });
+    expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual(RELIST_REQUESTS);
   });
 
   it('can recover an item still awaiting payment without confirming remote activation', async () => {

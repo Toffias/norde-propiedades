@@ -71,7 +71,7 @@ function setup() {
     pause: new PauseListing({ uow, clock }),
     resume: new ResumeListing({ uow, directory, clock }),
     changePlan: new ChangeListingPlan({ uow, directory, clock }),
-    list: new GetPropertyListings({ uow }),
+    list: new GetPropertyListings({ uow, clock }),
   };
 }
 

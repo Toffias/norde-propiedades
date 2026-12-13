@@ -120,6 +120,7 @@ export {
   type OwnerAvailability,
   type AwaitingListingStatus,
   type CreatedListingState,
+  type ListingAutomaticRetry,
   type RemoteListingState,
 } from './domain/listing';
 export type {

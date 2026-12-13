@@ -49,7 +49,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState, useTransition } from 'react';
 
 import { runAction, type ActionResult } from '../../../lib/action-result';
-import { runPublication } from '../publication-result';
+import { runPublication, type DuplicateListingView } from '../publication-result';
 import { formatDateTime } from '../../../lib/format';
 import { FormAlert } from '../../shared/components/form-alert';
 import {
@@ -441,8 +441,12 @@ function ListingRow({
   const [plan, setPlan] = useState<string | undefined>(listing?.plan);
   const [confirming, setConfirming] = useState(false);
   const [linking, setLinking] = useState(false);
-  // El aviso que el portal ya tiene online de esta propiedad: se ofrece vincularlo.
+  // Los avisos que el portal ya tiene online de esta propiedad (los publicó otro sistema): se
+  // ofrece vincular uno o, como decisión explícita, publicar igual.
+  const [duplicates, setDuplicates] = useState<readonly DuplicateListingView[]>([]);
   const [existing, setExisting] = useState<string | undefined>();
+  // El pedido que frenó la revisión de duplicados, para repetirlo con "Publicar igual".
+  const [blocked, setBlocked] = useState<PublishInput | undefined>();
 
   // Qué botón disparó la acción en curso, para mostrar su spinner.
   const [running, setRunning] = useState<ListingRowAction | undefined>();
@@ -462,16 +466,21 @@ function ListingRow({
     });
   }
 
-  /** Publicar una propiedad: si el portal ya tiene su aviso online, se ofrece vincularlo. */
-  function publish(input: Parameters<typeof requestPublicationAction>[0]) {
+  /**
+   * Publicar una propiedad: si el portal ya tiene avisos suyos online de otro sistema, o no se
+   * pudieron revisar, se muestran y se ofrece vincular uno o publicar igual.
+   */
+  function publish(input: PublishInput, key: ListingRowAction = 'publish') {
     setError(undefined);
-    setExisting(undefined);
-    setRunning('publish');
+    setDuplicates([]);
+    setBlocked(undefined);
+    setRunning(key);
     startTransition(async () => {
       const result = await runPublication(() => requestPublicationAction(input));
       if (!result.ok) {
         setError(result.message);
-        setExisting(result.existingRemoteId);
+        setDuplicates(result.duplicates);
+        setBlocked(result.canPublishAnyway ? input : undefined);
         return;
       }
       toast.success(PUBLISH_REQUESTED);
@@ -544,17 +553,73 @@ function ListingRow({
       )}
       {stats && <ListingStatsLine stats={stats} />}
       <FormAlert message={error} />
-      {existing !== undefined && linksExisting && (
+      {linksExisting && duplicates.length > 0 && (
+        <ul className="flex flex-col divide-y rounded-md border" aria-label="Avisos ya online">
+          {duplicates.map((duplicate) => (
+            <li
+              key={duplicate.remoteId}
+              className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 text-sm"
+            >
+              <div className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate font-medium">{duplicate.title}</span>
+                <span className="text-xs text-muted-foreground">
+                  {[
+                    `N.º ${duplicate.remoteId}`,
+                    duplicate.operation && LISTING_OPERATION_LABELS[duplicate.operation],
+                    duplicate.listingType && LISTING_TYPE_LABELS[duplicate.listingType],
+                    duplicate.paused ? 'Pausado' : undefined,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {duplicate.permalink && (
+                  <Button asChild size="sm" variant="ghost">
+                    <a
+                      href={duplicate.permalink}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={`Ver el aviso N.º ${duplicate.remoteId} en ${PORTAL_SITE_NAMES[portal]} (se abre en otra pestaña)`}
+                    >
+                      <ExternalLinkIcon className="h-4 w-4" aria-hidden />
+                      Ver
+                    </a>
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => {
+                    setExisting(duplicate.remoteId);
+                    setLinking(true);
+                  }}
+                >
+                  <Link2Icon className="h-4 w-4" aria-hidden />
+                  Vincular este
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {canPublish && blocked !== undefined && (
         <div>
           <Button
             size="sm"
             variant="outline"
+            disabled={busy}
             onClick={() => {
-              setLinking(true);
+              publish({ ...blocked, allowDuplicate: true }, 'publishAnyway');
             }}
           >
-            <Link2Icon className="h-4 w-4" aria-hidden />
-            Vincular el aviso N.º {existing}
+            {spinning('publishAnyway') ? (
+              <Loader2Icon className="h-4 w-4 animate-spin" />
+            ) : (
+              <SendIcon className="h-4 w-4" aria-hidden />
+            )}
+            {duplicates.length > 0 ? 'Publicar un aviso adicional' : 'Publicar sin revisar'}
           </Button>
         </div>
       )}
@@ -636,6 +701,7 @@ function ListingRow({
                     variant="outline"
                     disabled={busy}
                     onClick={() => {
+                      setExisting(undefined);
                       setLinking(true);
                     }}
                   >
@@ -651,6 +717,7 @@ function ListingRow({
                     initialRemote={existing}
                     onClose={() => {
                       setLinking(false);
+                      setExisting(undefined);
                     }}
                   />
                 )}
@@ -804,7 +871,10 @@ function ListingRow({
   );
 }
 
-type ListingRowAction = 'publish' | 'resume' | 'pause' | 'plan' | 'type' | 'resync' | 'unpublish';
+type ListingRowAction =
+  'publish' | 'publishAnyway' | 'resume' | 'pause' | 'plan' | 'type' | 'resync' | 'unpublish';
+
+type PublishInput = Parameters<typeof requestPublicationAction>[0];
 
 const PUBLISH_REQUESTED = 'Publicación pedida: el aviso se crea en unos segundos';
 

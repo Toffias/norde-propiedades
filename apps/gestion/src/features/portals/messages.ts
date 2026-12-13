@@ -214,7 +214,11 @@ export const PUBLICATION_ERROR_MESSAGES = {
     'El portal no respondió al revisar los créditos y los avisos online. Probá de nuevo en unos minutos.',
   ListingAlreadyExists: 'Esa propiedad ya está publicada en ese portal.',
   ListingAlreadyOnPortal: (error) =>
-    `El portal ya tiene online un aviso de esta propiedad (N.º ${error.remoteId}), publicado por otro sistema. Vinculalo con "Vincular un aviso existente" en vez de publicar otro: un aviso nuevo lo duplicaría y gastaría un crédito.`,
+    error.listings.length === 1
+      ? 'El portal ya tiene online un aviso de esta propiedad que publicó otro sistema. Vinculalo en vez de publicar otro: un aviso nuevo lo duplicaría y gastaría un crédito.'
+      : `El portal ya tiene online ${String(error.listings.length)} avisos de esta propiedad que publicó otro sistema. Elegí cuál vincular en vez de publicar otro: un aviso nuevo los duplicaría y gastaría un crédito.`,
+  ListingsCheckUnavailable:
+    'No pudimos revisar los avisos online del portal para ver si esta propiedad ya está publicada. Probá de nuevo en unos minutos; si publicás igual, puede quedar un aviso duplicado.',
   ListingNotClosed: 'Esa propiedad ya está publicada en ese portal.',
 } satisfies ErrorMessages<RequestPublicationError>;
 

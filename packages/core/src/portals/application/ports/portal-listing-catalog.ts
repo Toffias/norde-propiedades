@@ -6,6 +6,8 @@ import type { PortalNotConfiguredError, PortalUnavailableError } from './portal-
 
 /** Un aviso que está online en el portal, publicado por Norde o por otro sistema (Tokko). */
 export interface RemoteListing {
+  /** El portal confirmó que el aviso es del intento consultado, aun si se perdió su respuesta. */
+  readonly matchesAttempt?: boolean;
   /** El ID del aviso en el portal (en Zonaprop, `idAvisoNavplat`). */
   readonly remoteId: string;
   /** El código con que Norde ve el aviso, si ya tiene uno (`codigoAviso`). */
@@ -79,6 +81,8 @@ export interface PortalListingCatalog {
     readonly portal: PortalId;
     readonly externalAccountId: string;
     readonly reference: string;
+    /** Si se reintenta un alta, buscar también por el ID propio con que se envió. */
+    readonly retryListingId?: string;
   }): Promise<Result<readonly RemoteListing[], PortalNotConfiguredError | PortalUnavailableError>>;
 
   /**

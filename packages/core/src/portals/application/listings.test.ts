@@ -57,13 +57,13 @@ function setup() {
   const connector = new FakePortalConnector();
   const clock = new FixedClock(NOW);
   const developments = new FakeDevelopmentListingSourceReader();
-  const deps = { uow, reader, developments, connector, clock };
+  const catalog = new FakePortalListingCatalog();
+  const deps = { uow, reader, developments, connector, clock, catalog };
   return {
     ...deps,
     request: new RequestPublication({
       ...deps,
       directory: new FakePortalAccountDirectory(),
-      catalog: new FakePortalListingCatalog(),
       ids: new SequentialIdGenerator(),
     }),
     sync: new SyncListing(deps),
@@ -699,12 +699,12 @@ describe('team actions on a listing', () => {
 
   it('requires portals:publish', async () => {
     const { pause, resume, unpublish, changeType, resync, listingId } = await published();
+    expect(unwrapErr(await resync.execute({ listingId }, VIEWER))).toEqual({ type: 'Forbidden' });
     expect(unwrapErr(await resume.execute({ listingId }, VIEWER))).toEqual({ type: 'Forbidden' });
     for (const result of [
       await pause.execute({ listingId }, VIEWER),
       await unpublish.execute({ listingId }, VIEWER),
       await changeType.execute({ listingId, listingType: 'featured' }, VIEWER),
-      await resync.execute({ listingId }, VIEWER),
     ]) {
       expect(unwrapErr(result)).toEqual({ type: 'Forbidden' });
     }

@@ -257,6 +257,7 @@ export class MercadoLibreListingCatalog implements PortalListingCatalog {
     readonly portal: PortalId;
     readonly externalAccountId: string;
     readonly reference: string;
+    readonly retryListingId?: string;
   }): Promise<Result<readonly RemoteListing[], CatalogError>> {
     const { portal, externalAccountId } = input;
     const wanted = input.reference.trim().toUpperCase();
@@ -264,31 +265,42 @@ export class MercadoLibreListingCatalog implements PortalListingCatalog {
 
     const ids: string[] = [];
     for (const status of LISTED_STATUSES) {
-      let total: number;
-      let offset = 0;
+      const seen = new Set<string>();
+      let total: number | undefined;
       do {
-        const page = await this.#search(portal, externalAccountId, status, offset, SEARCH_PAGE);
+        const page = await this.#search(portal, externalAccountId, status, seen.size, SEARCH_PAGE);
         if (page.isErr()) return err(page.error);
-        total = page.value.total;
-        // Más avisos que los que se revisan por alta: no se puede decir que no esté.
-        if (total > REFERENCE_MAX_LISTINGS) return err({ type: 'PortalUnavailable' });
-        ids.push(...page.value.ids);
-        if (page.value.ids.length === 0) break;
-        offset += page.value.ids.length;
-      } while (offset < total);
+        total ??= page.value.total;
+        // Si cambia el total, se repite un ID o falta una página, puede faltar justo el duplicado.
+        const expected = seen.size + page.value.ids.length;
+        for (const id of page.value.ids) seen.add(id);
+        if (
+          total > REFERENCE_MAX_LISTINGS ||
+          total !== page.value.total ||
+          seen.size !== expected ||
+          seen.size > total ||
+          (seen.size < total && page.value.ids.length === 0)
+        ) {
+          return err({ type: 'PortalUnavailable' });
+        }
+      } while (seen.size < total);
+      ids.push(...seen);
     }
 
     const items = await this.#itemsStrict(portal, [...new Set(ids)]);
     if (items.isErr()) return err(items.error);
     return ok(
-      items.value
-        .filter(
-          (item) =>
-            item.seller_id === externalAccountId &&
-            LINKABLE_STATUSES.has(item.status) &&
-            referencesOf(item).includes(wanted),
-        )
-        .map(toRemote),
+      items.value.flatMap((item) => {
+        if (item.seller_id !== externalAccountId || !LINKABLE_STATUSES.has(item.status)) return [];
+        // Solo el campo propio exacto confirma el intento. PROPERTY_CODE también lo usa Tokko.
+        if (
+          input.retryListingId !== undefined &&
+          item.seller_custom_field === input.retryListingId
+        ) {
+          return [{ ...toRemote(item), matchesAttempt: true }];
+        }
+        return referencesOf(item).includes(wanted) ? [toRemote(item)] : [];
+      }),
     );
   }
 

@@ -244,6 +244,11 @@ export const DEVELOPMENT_PUBLICATION_ERROR_MESSAGES = {
 } satisfies ErrorMessages<RequestDevelopmentPublicationError>;
 
 export const LISTING_ERROR_MESSAGES = {
+  PropertyNotAvailable: PUBLICATION_ERROR_MESSAGES.PropertyNotAvailable,
+  ListingAlreadyOnPortal: (error) =>
+    `Ya hay avisos de esta propiedad en Mercado Libre (${error.listings.map((listing) => listing.remoteId).join(', ')}). Revisalos antes de volver a publicar. Se detuvo el reintento para evitar duplicados.`,
+  ListingsCheckUnavailable:
+    'No pudimos confirmar que no haya otro aviso. Revisá la cuenta de Mercado Libre y volvé a intentar.',
   Forbidden: FORBIDDEN_PUBLISH,
   ValidationFailed: LISTING_NOT_FOUND,
   ListingNotFound: LISTING_NOT_FOUND,

@@ -180,6 +180,47 @@ describe('Listing results', () => {
     });
   });
 
+  it('keeps the listing but not the fingerprints when its content is pending, and asks to sync again', () => {
+    const listing = requested();
+    listing.pullEvents();
+    listing.recordPicturesSent('pics-1');
+    listing.recordCreated({
+      externalId: 'MLA1',
+      permalink: 'https://ml/1',
+      contentHash: 'hash-1',
+      now: LATER,
+      contentPending: true,
+    });
+
+    expect(listing.toSnapshot()).toMatchObject({
+      status: 'published',
+      externalId: 'MLA1',
+      contentHash: undefined,
+      picturesHash: undefined,
+    });
+    expect(listing.pullEvents().map((e) => e.type)).toEqual(['portals.listing_sync_requested']);
+    // El mismo aviso recibe el contenido y las fotos, sin otra alta.
+    expect(listing.plan('active', 'hash-1')).toEqual({
+      kind: 'update',
+      activate: false,
+      contentChanged: true,
+    });
+    expect(listing.picturesChanged('pics-1')).toBe(true);
+  });
+
+  it('respects a pause or a close asked after a creation with pending content', () => {
+    const listing = requested();
+    listing.recordCreated({
+      externalId: 'MLA1',
+      permalink: 'https://ml/1',
+      contentHash: 'hash-1',
+      now: NOW,
+      contentPending: true,
+    });
+    expect(listing.plan('closed', 'hash-1')).toEqual({ kind: 'close' });
+    expect(listing.plan('paused', 'hash-1')).toMatchObject({ kind: 'pause' });
+  });
+
   it('keeps the reason of a failure and counts it', () => {
     const listing = published();
     listing.recordFailure('Falta el WhatsApp', NOW);

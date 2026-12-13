@@ -249,6 +249,148 @@ describe('MercadoLibreListingCatalog.online', () => {
   });
 });
 
+describe('MercadoLibreListingCatalog.onlineByReference', () => {
+  const BY_CODE = { ...ACCOUNT, reference: 'nph1977645' } as const;
+  const tokko = (id: string, extra: object = {}) =>
+    item(id, {
+      seller_custom_field: null,
+      attributes: [
+        { id: 'OPERATION', value_name: 'Venta' },
+        { id: 'PROPERTY_CODE', value_name: 'NPH1977645' },
+      ],
+      ...extra,
+    });
+
+  it('finds the listings Tokko loaded with the code in PROPERTY_CODE and no seller field', async () => {
+    const { catalog, requests } = setup([
+      () => Response.json({ results: ['MLA1', 'MLA2', 'MLA3'], paging: { total: 3 } }),
+      () => Response.json({ results: ['MLA4'], paging: { total: 1 } }),
+      () =>
+        Response.json([
+          tokko('MLA1'),
+          item('MLA2'),
+          tokko('MLA3', { listing_type_id: 'silver' }),
+          tokko('MLA4', { status: 'paused' }),
+        ]),
+    ]);
+
+    const found = unwrap(await catalog.onlineByReference(BY_CODE));
+
+    expect(found.map((r) => [r.remoteId, r.operation, r.listingType, r.paused])).toEqual([
+      ['MLA1', 'sale', 'featured', false],
+      ['MLA3', 'sale', 'simple', false],
+      ['MLA4', 'sale', 'featured', true],
+    ]);
+    // Dos búsquedas y un solo multiget: no un pedido por aviso.
+    expect(requests.map((r) => r.path)).toEqual([
+      '/users/3773207548/items/search',
+      '/users/3773207548/items/search',
+      '/items/bulk',
+    ]);
+    expect(requests[0]?.query.get('status')).toBe('active');
+    expect(requests[1]?.query.get('status')).toBe('paused');
+  });
+
+  it('matches a unit Tokko loaded with the development code in front', async () => {
+    const { catalog } = setup([
+      () => Response.json({ results: ['MLA1'], paging: { total: 1 } }),
+      NO_PAUSED,
+      () =>
+        Response.json([
+          tokko('MLA1', {
+            attributes: [{ id: 'PROPERTY_CODE', value_name: 'NBU70377 NPH1977645' }],
+          }),
+        ]),
+    ]);
+
+    expect(unwrap(await catalog.onlineByReference(BY_CODE)).map((r) => r.remoteId)).toEqual([
+      'MLA1',
+    ]);
+  });
+
+  it('walks every page of the account', async () => {
+    const first = Array.from({ length: 100 }, (_, i) => `MLA${String(i + 10)}`);
+    const { catalog, requests } = setup([
+      () => Response.json({ results: first, paging: { total: 101 } }),
+      () => Response.json({ results: ['MLA1'], paging: { total: 101 } }),
+      NO_PAUSED,
+      ...Array.from(
+        { length: 5 },
+        (_, batch) => () =>
+          Response.json(first.slice(batch * 20, batch * 20 + 20).map((id) => item(id))),
+      ),
+      () => Response.json([tokko('MLA1')]),
+    ]);
+
+    expect(unwrap(await catalog.onlineByReference(BY_CODE)).map((r) => r.remoteId)).toEqual([
+      'MLA1',
+    ]);
+    expect(requests[1]?.query.get('offset')).toBe('100');
+  });
+
+  it('skips a listing deleted between the search and the read', async () => {
+    const { catalog } = setup([
+      () => Response.json({ results: ['MLA1', 'MLA2'], paging: { total: 2 } }),
+      NO_PAUSED,
+      () => Response.json([{ id: 'MLA1', status_code: 404, body: null }, tokko('MLA2')]),
+    ]);
+
+    expect(unwrap(await catalog.onlineByReference(BY_CODE)).map((r) => r.remoteId)).toEqual([
+      'MLA2',
+    ]);
+  });
+
+  it('reports an incomplete read instead of "none" when the multiget leaves one out', async () => {
+    const { catalog } = setup([
+      () => Response.json({ results: ['MLA1', 'MLA2'], paging: { total: 2 } }),
+      NO_PAUSED,
+      () => Response.json([item('MLA2')]),
+    ]);
+
+    expect(unwrapErr(await catalog.onlineByReference(BY_CODE))).toEqual({
+      type: 'PortalUnavailable',
+    });
+  });
+
+  it('reports an incomplete read when an item answers with an error', async () => {
+    const { catalog } = setup([
+      () => Response.json({ results: ['MLA1'], paging: { total: 1 } }),
+      NO_PAUSED,
+      () => Response.json([{ id: 'MLA1', status_code: 500, body: null }]),
+    ]);
+
+    expect(unwrapErr(await catalog.onlineByReference(BY_CODE))).toEqual({
+      type: 'PortalUnavailable',
+    });
+  });
+
+  it('reports an incomplete read when the account has more listings than it checks', async () => {
+    const { catalog } = setup([
+      () => Response.json({ results: ['MLA1'], paging: { total: 1001 } }),
+    ]);
+
+    expect(unwrapErr(await catalog.onlineByReference(BY_CODE))).toEqual({
+      type: 'PortalUnavailable',
+    });
+  });
+
+  it('fails when the search does not answer', async () => {
+    const { catalog } = setup([() => new Response('oops', { status: 503 })]);
+
+    expect(unwrapErr(await catalog.onlineByReference(BY_CODE))).toEqual({
+      type: 'PortalUnavailable',
+    });
+  });
+
+  it('asks to reconnect without credentials', async () => {
+    const { catalog } = setup([], { tokenMissing: true });
+
+    expect(unwrapErr(await catalog.onlineByReference(BY_CODE))).toEqual({
+      type: 'PortalNotConfigured',
+    });
+  });
+});
+
 describe('MercadoLibreListingCatalog.link', () => {
   it('keeps the item id as the publication id, without calling MercadoLibre', async () => {
     const { catalog, requests } = setup([]);

@@ -10,7 +10,12 @@ import {
   type Result,
 } from '../../../shared';
 import { RequestPublicationInputSchema, type RequestPublicationInput } from '../../contracts';
-import { Listing, type ListingNotClosedError } from '../../domain/listing';
+import {
+  Listing,
+  type ListingNotClosedError,
+  type ListingOperation,
+  type ListingType,
+} from '../../domain/listing';
 import { PORTAL_CATALOG, portalPublishes, type PortalId } from '../../domain/portal';
 import {
   checkListingShape,
@@ -22,7 +27,7 @@ import {
 import { listingAuditTarget, listingAuditValue, lockExistingListing } from '../listing-support';
 import type { PortalAccountDirectory } from '../ports/portal-account-directory';
 import type { PortalNotConfiguredError, PortalUnavailableError } from '../ports/portal-authorizer';
-import type { PortalListingCatalog, RemoteListing } from '../ports/portal-listing-catalog';
+import type { PortalListingCatalog } from '../ports/portal-listing-catalog';
 import type { ListingSourceReader } from '../ports/listing-source';
 import type { PortalConnector } from '../ports/portal-connector';
 import type { PortalsUnitOfWork } from '../ports/portals-transaction';
@@ -73,14 +78,33 @@ export interface ListingAlreadyExistsError {
   readonly type: 'ListingAlreadyExists';
 }
 
+/** Un aviso online de la propiedad que no es de ninguna publicación de Norde. */
+export interface ForeignListing {
+  readonly remoteId: string;
+  readonly title: string;
+  readonly operation: ListingOperation | undefined;
+  readonly listingType: ListingType | undefined;
+  readonly plan: string | undefined;
+  readonly permalink: string | undefined;
+  readonly paused: boolean;
+}
+
 /**
- * El portal ya tiene online un aviso de la propiedad que publicó otro sistema (Tokko), con su
- * código como clave interna: se vincula en vez de publicar otro, que duplicaría el aviso.
+ * El portal ya tiene online avisos de la propiedad, para esa operación, que publicó otro sistema
+ * (Tokko) con su código como clave interna. No se publica solo: quien publica elige vincular uno o
+ * publicar igual (`allowDuplicate`), que suma un aviso y gasta un crédito.
  */
 export interface ListingAlreadyOnPortalError {
   readonly type: 'ListingAlreadyOnPortal';
-  readonly remoteId: string;
-  readonly permalink: string | undefined;
+  readonly listings: readonly ForeignListing[];
+}
+
+/**
+ * No se pudieron leer los avisos online para revisar si ya está publicada: no es lo mismo que no
+ * encontrar ninguno. Se puede reintentar o publicar igual (`allowDuplicate`).
+ */
+export interface ListingsCheckUnavailableError {
+  readonly type: 'ListingsCheckUnavailable';
 }
 
 export type RequestPublicationError =
@@ -98,6 +122,7 @@ export type RequestPublicationError =
   | ListingPlanError
   | ListingAlreadyExistsError
   | ListingAlreadyOnPortalError
+  | ListingsCheckUnavailableError
   | PortalNotConfiguredError
   | PortalUnavailableError
   | ListingNotClosedError;
@@ -128,7 +153,7 @@ export class RequestPublication {
     if (!actor.can('portals:publish')) return err({ type: 'Forbidden' });
     const parsed = parseInput(RequestPublicationInputSchema, input);
     if (parsed.isErr()) return err(parsed.error);
-    const { propertyId, portal, operation, listingType, plan } = parsed.value;
+    const { propertyId, portal, operation, listingType, plan, allowDuplicate } = parsed.value;
     if (!portalPublishes(portal, 'property')) {
       return err({ type: 'PortalNotForProperties' });
     }
@@ -171,15 +196,17 @@ export class RequestPublication {
       });
       if (credits.isErr()) return err(credits.error);
     }
-    if (connection !== undefined && PORTAL_CATALOG[portal].linksExisting) {
-      const foreign = await this.#foreignListing(portal, connection.externalAccountId, source.code);
+    const checked = connection !== undefined && PORTAL_CATALOG[portal].linksExisting;
+    if (checked && !allowDuplicate) {
+      const foreign = await this.#foreignListings(
+        portal,
+        connection.externalAccountId,
+        source.code,
+        operation,
+      );
       if (foreign.isErr()) return err(foreign.error);
-      if (foreign.value) {
-        return err({
-          type: 'ListingAlreadyOnPortal',
-          remoteId: foreign.value.remoteId,
-          permalink: foreign.value.permalink,
-        });
+      if (foreign.value.length > 0) {
+        return err({ type: 'ListingAlreadyOnPortal', listings: foreign.value });
       }
     }
 
@@ -212,7 +239,14 @@ export class RequestPublication {
         await tx.events.publish(listing.pullEvents());
         await tx.audit.record(
           auditAction(actor, listingAuditTarget('portal_publish_requested', listing), {
-            [`listings.${listing.id}`]: { before: null, after: listingAuditValue(listing) },
+            [`listings.${listing.id}`]: {
+              before: null,
+              // Publicar sin frenar por los avisos de otro sistema queda como decisión explícita.
+              after: {
+                ...listingAuditValue(listing),
+                ...(checked && allowDuplicate ? { allowDuplicate: true } : {}),
+              },
+            },
           }),
         );
         return ok({ listingId: listing.id });
@@ -220,22 +254,51 @@ export class RequestPublication {
     );
   }
 
-  /** Un aviso online con el código de la propiedad que no es de ninguna publicación de Norde. */
-  async #foreignListing(
+  /**
+   * Los avisos online con el código de la propiedad que no son de ninguna publicación de Norde, de
+   * la operación pedida (o de todas, si el aviso las lleva todas).
+   */
+  async #foreignListings(
     portal: PortalId,
     externalAccountId: string,
     code: string,
-  ): Promise<Result<RemoteListing | undefined, PortalNotConfiguredError | PortalUnavailableError>> {
+    operation: ListingOperation | undefined,
+  ): Promise<
+    Result<readonly ForeignListing[], PortalNotConfiguredError | ListingsCheckUnavailableError>
+  > {
     const online = await this.deps.catalog.onlineByReference({
       portal,
       externalAccountId,
       reference: code,
     });
-    if (online.isErr()) return err(online.error);
-    if (online.value.length === 0) return ok(undefined);
-    const codes = online.value.flatMap((r) => (r.code === undefined ? [] : [r.code]));
+    if (online.isErr()) {
+      return err(
+        online.error.type === 'PortalUnavailable'
+          ? { type: 'ListingsCheckUnavailable' }
+          : online.error,
+      );
+    }
+    const sameOperation = online.value.filter(
+      (r) =>
+        !r.isDevelopment &&
+        (operation === undefined || r.operation === undefined || r.operation === operation),
+    );
+    if (sameOperation.length === 0) return ok([]);
+    const codes = sameOperation.flatMap((r) => (r.code === undefined ? [] : [r.code]));
     const own = await this.deps.uow.run((tx) => tx.listings.findByExternalIds(portal, codes));
     const ownCodes = new Set(own.map((l) => l.toSnapshot().externalId));
-    return ok(online.value.find((r) => r.code === undefined || !ownCodes.has(r.code)));
+    return ok(
+      sameOperation
+        .filter((r) => r.code === undefined || !ownCodes.has(r.code))
+        .map((r) => ({
+          remoteId: r.remoteId,
+          title: r.title,
+          operation: r.operation,
+          listingType: r.listingType,
+          plan: r.plan,
+          permalink: r.permalink,
+          paused: r.paused,
+        })),
+    );
   }
 }

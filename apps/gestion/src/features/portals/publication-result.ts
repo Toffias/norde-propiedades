@@ -1,12 +1,34 @@
+import type { ListingOperationValue, ListingTypeValue } from '@norde/core/portals/contracts';
+
 import { UNEXPECTED_ERROR_MESSAGE } from '../../lib/errors';
 
+/** Un aviso online de la propiedad que publicó otro sistema (Tokko). */
+export interface DuplicateListingView {
+  readonly remoteId: string;
+  readonly title: string;
+  readonly operation: ListingOperationValue | undefined;
+  readonly listingType: ListingTypeValue | undefined;
+  readonly permalink: string | undefined;
+  readonly paused: boolean;
+}
+
 /**
- * Lo que devuelve publicar una propiedad: como un `ActionResult`, y si el portal ya tiene online un
- * aviso de la propiedad, su número, para ofrecer vincularlo en vez de publicar otro.
+ * Lo que devuelve publicar una propiedad: como un `ActionResult`, y además los avisos que el portal
+ * ya tiene online de la propiedad, para vincular uno, y si se puede publicar igual (hay avisos de
+ * otro sistema o no se pudieron revisar): eso lo decide quien publica.
  */
 export type PublicationResult =
   | { readonly ok: true }
-  | { readonly ok: false; readonly message: string; readonly existingRemoteId: string | undefined };
+  | {
+      readonly ok: false;
+      readonly message: string;
+      readonly duplicates: readonly DuplicateListingView[];
+      readonly canPublishAnyway: boolean;
+    };
+
+export function publicationFailed(message: string): PublicationResult {
+  return { ok: false, message, duplicates: [], canPublishAnyway: false };
+}
 
 /** Desde la ficha: corre la acción; una excepción ya quedó logueada en el servidor. */
 export async function runPublication(
@@ -15,6 +37,6 @@ export async function runPublication(
   try {
     return await action();
   } catch {
-    return { ok: false, message: UNEXPECTED_ERROR_MESSAGE, existingRemoteId: undefined };
+    return publicationFailed(UNEXPECTED_ERROR_MESSAGE);
   }
 }

@@ -164,6 +164,7 @@ export { contentFingerprint, type ListingNotFoundError } from './application/lis
 
 export {
   RequestPublication,
+  type ForeignListing,
   type ListingAlreadyExistsError,
   type MissingListingDataError,
   type OperationNotOfferedError,

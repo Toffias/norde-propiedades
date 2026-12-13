@@ -794,6 +794,7 @@ Diseño propuesto:
 - Un **conector por portal** con la misma interfaz: `publish`, `update`, `pause`, `unpublish` y `fetchLeads`.
 - Una tabla `portal_listings` guarda la relación entre la propiedad, el portal, el ID externo, el estado y el último error.
 - La sincronización es **asíncrona**, con una cola de trabajos y reintentos. Los errores se ven en el panel.
+  - **Cuándo se reintenta (#308).** Si el portal no respondió, la cola reintenta durante unos 15 minutos. La pestaña Difusión de la ficha dice si todavía se está reintentando o si los reintentos se agotaron. Agotados, un aviso que ya existe en el portal se retoma en la revisión diaria de las 6; uno que el portal nunca creó espera a que alguien toque Sincronizar.
 - Las consultas que llegan de los portales entran como **oportunidades con canal = portal**, unificadas con el cliente si ya existía (ver 3.3). Esto alimenta los reportes de orígenes.
 
 > Riesgo: el acceso a las APIs de Zonaprop y Argenprop suele requerir un acuerdo comercial o ser partner. Conviene confirmarlo temprano; si no hay acceso, la alternativa es exportar un feed o cargar a mano.

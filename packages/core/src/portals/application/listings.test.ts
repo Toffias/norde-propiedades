@@ -299,7 +299,16 @@ describe('SyncListing', () => {
       picturesHash: undefined,
     });
     // Pide la sincronización que completa el contenido, sin esperar una edición de la ficha.
-    expect(s.uow.events.published.map((e) => e.type)).toEqual(['portals.listing_sync_requested']);
+    expect(s.uow.events.published.map((e) => e.type)).toEqual([
+      'portals.listing_sync_requested',
+      'portals.mercadolibre_listing_created',
+    ]);
+    expect(s.uow.events.published.at(-1)).toEqual({
+      type: 'portals.mercadolibre_listing_created',
+      aggregateId: listingId,
+      occurredAt: new Date(NOW),
+      payload: { listingId, externalId: 'MLA1', externalAccountId: '123' },
+    });
 
     s.connector.calls.length = 0;
     expect(unwrap(await s.sync.execute({ listingId }, PORTAL_SYNC))).toBe('synced');
@@ -310,6 +319,9 @@ describe('SyncListing', () => {
     expect(s.connector.calls[0]).toHaveProperty('content');
     expect(s.connector.calls[0]).not.toHaveProperty('keepsPictures');
 
+    expect(
+      s.uow.events.published.filter((e) => e.type === 'portals.mercadolibre_listing_created'),
+    ).toHaveLength(1);
     // Ya confirmado, no se vuelve a mandar.
     s.connector.calls.length = 0;
     expect(unwrap(await s.sync.execute({ listingId }, PORTAL_SYNC))).toBe('unchanged');

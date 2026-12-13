@@ -1091,6 +1091,16 @@ describe('portal subscriptions', () => {
             );
           },
         },
+        observeCreated: {
+          execute: (input, by) => {
+            calls.push(['observe', input, by.id]);
+            return Promise.resolve(
+              reconciled === 'changed'
+                ? ok('changed' as const)
+                : err({ type: 'PortalUnavailable' as const }),
+            );
+          },
+        },
         reconcileOne: {
           execute: (input, by) => {
             calls.push(['reconcile-one', input, by.id]);
@@ -1111,6 +1121,25 @@ describe('portal subscriptions', () => {
     };
     return { subscriptions, calls, find };
   }
+
+  it('observes a created listing twice without retrying or delegating to a writer', async () => {
+    const { subscriptions, calls } = portalSetup('synced', 'unavailable');
+    const type = 'portals.mercadolibre_listing_created';
+    const payload = { listingId: LISTING_ID, externalAccountId: '123', externalId: 'MLA1' };
+    const observers = subscriptions.filter((s) => s.eventType === type);
+    expect(observers.map((s) => [s.name, s.delaySeconds, s.retryLimit])).toEqual([
+      ['observe-120', 120, 0],
+      ['observe-300', 300, 0],
+    ]);
+    for (const observer of observers) await observer.handle({ ...event, type, payload });
+    expect(calls).toEqual(
+      [120, 300].map((delaySeconds) => [
+        'observe',
+        { ...payload, createdAt: event.occurredAt, delaySeconds },
+        'system:portal-sync',
+      ]),
+    );
+  });
 
   it('only subscribes with the portals jobs', () => {
     const { subscriptions } = portalSetup();
@@ -1270,6 +1299,7 @@ describe('reconcilePortalListings', () => {
           requestAll: { execute: unused },
           sync: { execute: unused },
           propertySummaries: { execute: unused },
+          observeCreated: { execute: unused },
           reconcileOne: { execute: unused },
           reconcile: { execute: unused },
           pullLeads: {
@@ -1300,6 +1330,7 @@ describe('reconcilePortalListings', () => {
           sync: { execute: unused },
           propertySummaries: { execute: unused },
           pullLeads: { execute: unused },
+          observeCreated: { execute: unused },
           reconcileOne: { execute: unused },
           reconcile: {
             execute: (input, by) => {
@@ -1351,6 +1382,7 @@ describe('reconcilePortalListings partial', () => {
         sync: { execute: unused },
         propertySummaries: { execute: unused },
         pullLeads: { execute: unused },
+        observeCreated: { execute: unused },
         reconcileOne: { execute: unused },
         reconcile: {
           execute: (input) =>

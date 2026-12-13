@@ -217,6 +217,7 @@ export {
   NotifyListingChanged,
   type NotifyListingChangedError,
 } from './application/commands/notify-listing-changed';
+export { ObserveCreatedListing } from './application/commands/observe-created-listing';
 export {
   ReconcileListing,
   type ReconcileListingError,

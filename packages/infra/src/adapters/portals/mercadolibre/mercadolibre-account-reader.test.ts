@@ -85,6 +85,34 @@ function setup(responses: (() => Response)[], options: { tokenMissing?: boolean 
   return { reader, requests, logs };
 }
 
+describe('MercadoLibreAccountReader.createdState', () => {
+  it('confirms only a matching item, with one GET and no moderation calls', async () => {
+    const { reader, requests } = setup([
+      () => Response.json({ id: 'MLA1', seller_id: 123, status: 'active' }),
+      () => Response.json({ id: 'MLA1', seller_id: 123, status: 'under_review' }),
+      () => Response.json({ id: 'MLA1', seller_id: 123, status: 'closed' }),
+    ]);
+    expect(unwrap(await reader.createdState('123', 'MLA1'))?.state).toBe('active');
+    expect(unwrap(await reader.createdState('123', 'MLA1'))).toBeUndefined();
+    expect(unwrap(await reader.createdState('123', 'MLA1'))?.state).toBe('closed');
+    expect(requests.map((r) => r.path)).toEqual(['/items/MLA1', '/items/MLA1', '/items/MLA1']);
+  });
+
+  it.each([403, 404, 429, 503])('does not infer a closure or retry on HTTP %i', async (status) => {
+    const { reader, requests } = setup([() => Response.json({}, { status })]);
+    expect(unwrapErr(await reader.createdState('123', 'MLA1')).type).toBe('PortalUnavailable');
+    expect(requests).toHaveLength(1);
+  });
+
+  it.each([{ id: 'MLA1', seller_id: 456 }, { id: 'MLA2', seller_id: 123 }, { id: 'MLA1' }])(
+    'does not accept another seller or item',
+    async (data) => {
+      const { reader } = setup([() => Response.json({ ...data, status: 'closed' })]);
+      expect(unwrapErr(await reader.createdState('123', 'MLA1')).type).toBe('PortalUnavailable');
+    },
+  );
+});
+
 describe('MercadoLibreAccountReader.states', () => {
   it('maps active, expired, deleted and missing listings', async () => {
     const { reader, requests } = setup([

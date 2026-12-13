@@ -29,6 +29,12 @@ export type ListingChangedOnPortal = DomainEvent<
   { readonly listingId: string }
 >;
 
+/** Alta o republicación confirmada. Los trabajos diferidos comprueban el mismo aviso y cuenta. */
+export type MercadoLibreListingCreated = DomainEvent<
+  'portals.mercadolibre_listing_created',
+  { readonly listingId: string; readonly externalAccountId: string; readonly externalId: string }
+>;
+
 export type ListingEvent = ListingSyncRequested | ListingSyncFailed | ListingChangedOnPortal;
 
 /** El portal avisó que hay contactos nuevos: un job los trae a la bandeja. */

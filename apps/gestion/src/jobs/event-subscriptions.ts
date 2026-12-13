@@ -37,6 +37,7 @@ import type {
 import {
   PORTALS,
   PORTAL_CATALOG,
+  type ObserveCreatedListing,
   type PullPortalLeads,
   type ReconcileListing,
   type ReconcileListings,
@@ -87,6 +88,10 @@ export interface EventSubscription {
   readonly expireInSeconds?: number;
   /** Como mucho un job cada tantos segundos por aggregate: los del medio se juntan en uno. */
   readonly throttleSeconds?: number;
+  /** Diferir la entrega desde la hora del evento, aunque el outbox tarde en despacharlo. */
+  readonly delaySeconds?: number;
+  /** Cero para observaciones que vencen y no deben reintentarse. */
+  readonly retryLimit?: number;
 }
 
 const OpportunityPayloadSchema = z.object({ opportunityId: z.string(), clientId: z.string() });
@@ -688,11 +693,16 @@ export interface PortalJobs {
   readonly reconcile: Pick<ReconcileListings, 'execute'>;
   /** La conciliación de un aviso que el portal avisó que cambió. */
   readonly reconcileOne: Pick<ReconcileListing, 'execute'>;
+  readonly observeCreated: Pick<ObserveCreatedListing, 'execute'>;
   /** `system:portal-sync`: sincroniza y lee la propiedad, su sucursal y Mi empresa. */
   readonly actor: Actor;
 }
 
 const ListingPayloadSchema = z.object({ listingId: z.uuid() });
+const CreatedPayloadSchema = ListingPayloadSchema.extend({
+  externalAccountId: z.string().min(1),
+  externalId: z.string().min(1),
+});
 /**
  * Lo que trae `property_changed` para los portales: la propiedad y, si es una unidad, sus
  * emprendimientos (los eventos de antes no los traen).
@@ -896,6 +906,32 @@ function portalSubscriptions(jobs: PortalJobs, logger: Logger): EventSubscriptio
         if (LISTED_SETTINGS_SECTIONS.includes(section)) await requestAll(event);
       },
     },
+    // Una lectura después del intervalo de cierres tempranos y otra a los cinco minutos.
+    // Ninguna usa la cola de sincronización ni reintenta si el portal limita las consultas.
+    ...[120, 300].map((delaySeconds): EventSubscription => ({
+      eventType: 'portals.mercadolibre_listing_created',
+      name: 'observe-' + String(delaySeconds),
+      delaySeconds,
+      retryLimit: 0,
+      handle: async (event) => {
+        const payload = CreatedPayloadSchema.parse(event.payload);
+        const result = await jobs.observeCreated.execute(
+          { ...payload, createdAt: event.occurredAt, delaySeconds },
+          jobs.actor,
+        );
+        const details = {
+          eventId: event.id,
+          listingId: payload.listingId,
+          externalId: payload.externalId,
+          delaySeconds,
+        };
+        if (result.isErr()) {
+          logger.warn({ ...details, error: result.error.type }, 'MercadoLibre observation failed');
+          return;
+        }
+        logger.info({ ...details, outcome: result.value }, 'MercadoLibre observation finished');
+      },
+    })),
     {
       eventType: 'portals.listing_sync_requested',
       name: 'sync-listing',

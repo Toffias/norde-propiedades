@@ -189,7 +189,8 @@ export class SyncListing {
       const created = await this.deps.connector.create(portal, content);
       if (created.isErr()) return this.#fail(listing, reasonOf(created.error), created.error);
       listing.recordCreated({ ...created.value, contentHash: hash, now: now() });
-      listing.recordPicturesSent(picturesHash);
+      // Las fotos solo cuentan como enviadas si el portal confirmó el contenido del alta.
+      if (created.value.contentPending !== true) listing.recordPicturesSent(picturesHash);
       return 'synced';
     }
 

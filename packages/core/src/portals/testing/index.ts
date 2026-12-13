@@ -486,6 +486,8 @@ export class FakePortalConnector implements PortalConnector {
   remoteReason: string | undefined;
   /** Cómo deja `create` el aviso: sin valor, activo; si no, en proceso o esperando un pago. */
   createdState: AwaitingListingStatus | undefined;
+  /** `create` deja el aviso creado pero sin confirmar su contenido (un envío falló). */
+  createdContentPending = false;
   #next = 0;
 
   problems() {
@@ -503,6 +505,7 @@ export class FakePortalConnector implements PortalConnector {
         ...(this.createdState === undefined
           ? {}
           : { state: this.createdState, reason: `Esperando: ${this.createdState}` }),
+        ...(this.createdContentPending ? { contentPending: true } : {}),
       }),
     );
   }

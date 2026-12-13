@@ -285,6 +285,56 @@ describe('SyncListing', () => {
     expect(s.uow.listings.rows.get(listingId)?.externalId).toBe('MLA1');
   });
 
+  it('repairs the same listing when the creation left its content pending (#305)', async () => {
+    const s = setup();
+    s.connector.createdContentPending = true;
+    const { listingId } = unwrap(await s.request.execute(SALE, AGENT));
+    s.uow.events.published.length = 0;
+
+    expect(unwrap(await s.sync.execute({ listingId }, PORTAL_SYNC))).toBe('synced');
+    expect(s.uow.listings.rows.get(listingId)).toMatchObject({
+      status: 'published',
+      externalId: 'MLA1',
+      contentHash: undefined,
+      picturesHash: undefined,
+    });
+    // Pide la sincronización que completa el contenido, sin esperar una edición de la ficha.
+    expect(s.uow.events.published.map((e) => e.type)).toEqual(['portals.listing_sync_requested']);
+
+    s.connector.calls.length = 0;
+    expect(unwrap(await s.sync.execute({ listingId }, PORTAL_SYNC))).toBe('synced');
+    // El mismo aviso recibe el contenido y las fotos: ni otra alta ni otra republicación.
+    expect(s.connector.calls).toEqual([
+      expect.objectContaining({ method: 'update', externalId: 'MLA1', state: 'active' }),
+    ]);
+    expect(s.connector.calls[0]).toHaveProperty('content');
+    expect(s.connector.calls[0]).not.toHaveProperty('keepsPictures');
+
+    // Ya confirmado, no se vuelve a mandar.
+    s.connector.calls.length = 0;
+    expect(unwrap(await s.sync.execute({ listingId }, PORTAL_SYNC))).toBe('unchanged');
+    expect(s.connector.calls).toEqual([]);
+  });
+
+  it('keeps a pending creation for the retry when the repair fails', async () => {
+    const s = setup();
+    s.connector.createdContentPending = true;
+    const { listingId } = unwrap(await s.request.execute(SALE, AGENT));
+    unwrap(await s.sync.execute({ listingId }, PORTAL_SYNC));
+
+    s.connector.failWith = { type: 'PortalUnavailable' };
+    expect(unwrap(await s.sync.execute({ listingId }, PORTAL_SYNC))).toBe('retry');
+    expect(s.uow.listings.rows.get(listingId)).toMatchObject({
+      externalId: 'MLA1',
+      status: 'error',
+    });
+
+    s.connector.failWith = undefined;
+    s.connector.calls.length = 0;
+    expect(unwrap(await s.sync.execute({ listingId }, PORTAL_SYNC))).toBe('synced');
+    expect(s.connector.calls.map((c) => [c.method, c.externalId])).toEqual([['update', 'MLA1']]);
+  });
+
   it('does not call the portal when nothing changed, but records the check', async () => {
     const { sync, connector, listingId, uow, clock } = await published();
     const audits = uow.audit.entries.length;

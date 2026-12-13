@@ -501,6 +501,10 @@ export class Listing extends AggregateRoot<ListingId, ListingEvent> {
    * los reintentos siguen sobre ese aviso. Sin `state`, el portal lo dejó activo. Si todavía lo
    * procesa o espera un pago, queda así (con el motivo, si lo hay) hasta que la conciliación lo vea
    * activo.
+   *
+   * Con `contentPending`, el aviso existe pero el portal no confirmó su contenido (datos,
+   * descripción o fotos): no queda la huella, para que la próxima sincronización lo vuelva a
+   * mandar al mismo aviso, y se pide esa sincronización ya.
    */
   recordCreated(input: {
     readonly externalId: string;
@@ -509,17 +513,21 @@ export class Listing extends AggregateRoot<ListingId, ListingEvent> {
     readonly now: Date;
     readonly state?: CreatedListingState;
     readonly reason?: string;
+    readonly contentPending?: boolean;
   }): void {
     const state = input.state ?? 'active';
+    const pending = input.contentPending === true;
     this.#state = {
       ...this.#succeeded(input.now),
       status: state === 'active' ? 'published' : state,
       lastError: state === 'active' ? undefined : input.reason,
       externalId: input.externalId,
       permalink: input.permalink,
-      contentHash: input.contentHash,
+      contentHash: pending ? undefined : input.contentHash,
+      picturesHash: pending ? undefined : this.#state.picturesHash,
       publishedAt: input.now,
     };
+    if (pending) this.requestSync(input.now);
   }
 
   /**

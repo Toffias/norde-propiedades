@@ -100,6 +100,11 @@ export interface PortalCreatedListing {
   readonly permalink: string | undefined;
   readonly state?: CreatedListingState;
   readonly reason?: string;
+  /**
+   * El aviso existe, pero el portal no confirmó todo su contenido (datos, descripción o fotos): un
+   * envío falló o no se pudo comprobar. La próxima sincronización lo vuelve a mandar al mismo aviso.
+   */
+  readonly contentPending?: boolean;
 }
 
 /** Cómo quedó el aviso, y su link si el portal lo informa (Zonaprop lo da al mandar el aviso). */

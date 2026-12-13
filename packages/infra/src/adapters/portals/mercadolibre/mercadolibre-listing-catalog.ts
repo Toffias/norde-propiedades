@@ -46,6 +46,11 @@ const SEARCH_PAGE = 100;
  * recorrer con `scroll_id` (guía "Ítems y búsquedas").
  */
 const SEARCH_OFFSET_LIMIT = 1000;
+/**
+ * Cuántos avisos por estado se revisan al buscar duplicados antes de publicar, sin pasar a `scan`:
+ * la cuenta de Norde tiene unos 160 activos. Con más, la revisión no sería completa y es un error.
+ */
+const REFERENCE_MAX_LISTINGS = SEARCH_OFFSET_LIMIT;
 
 /** Se listan primero los activos y después los pausados (Tokko pausa los de las reservadas). */
 const LISTED_STATUSES = ['active', 'paused'] as const;
@@ -92,6 +97,23 @@ function operationOf(item: Item): ListingOperation | undefined {
  */
 function referenceOf(item: Item): string | undefined {
   return sellerReference(item)?.split(/\s+/).at(-1);
+}
+
+/**
+ * Las claves con las que se puede haber cargado el aviso, en mayúsculas: el atributo
+ * `PROPERTY_CODE`, el `seller_custom_field` y el atributo `SELLER_SKU`, cada una con su último
+ * tramo (las unidades de Tokko llevan adelante el código del emprendimiento).
+ */
+function referencesOf(item: Item): string[] {
+  const attribute = (id: string) => item.attributes?.find((a) => a.id === id)?.value_name;
+  return [attribute('PROPERTY_CODE'), item.seller_custom_field, attribute('SELLER_SKU')].flatMap(
+    (value) => {
+      const trimmed = value?.trim().toUpperCase();
+      if (trimmed === undefined || trimmed === '') return [];
+      const last = trimmed.split(/\s+/).at(-1);
+      return last === undefined || last === trimmed ? [trimmed] : [trimmed, last];
+    },
+  );
 }
 
 function titleOf(item: Item): string {
@@ -225,11 +247,49 @@ export class MercadoLibreListingCatalog implements PortalListingCatalog {
   }
 
   /**
-   * MercadoLibre no busca avisos de la cuenta por la clave de Tokko sin leerlos todos: no frena la
-   * publicación por duplicados (#199).
+   * Los avisos activos y pausados de la cuenta con la clave `reference` (#199). MercadoLibre no
+   * busca por el atributo `PROPERTY_CODE`, que es donde Tokko carga el código (deja vacío el
+   * `seller_custom_field`): se recorre la cuenta de a {@link SEARCH_PAGE} IDs y se leen en lotes
+   * con el multiget, unos pocos pedidos por alta. Una lectura incompleta es un error, no "ninguno":
+   * un aviso que no se pudo leer puede ser justo el duplicado.
    */
-  onlineByReference(): Promise<Result<readonly RemoteListing[], CatalogError>> {
-    return Promise.resolve(ok([]));
+  async onlineByReference(input: {
+    readonly portal: PortalId;
+    readonly externalAccountId: string;
+    readonly reference: string;
+  }): Promise<Result<readonly RemoteListing[], CatalogError>> {
+    const { portal, externalAccountId } = input;
+    const wanted = input.reference.trim().toUpperCase();
+    if (wanted === '') return ok([]);
+
+    const ids: string[] = [];
+    for (const status of LISTED_STATUSES) {
+      let total: number;
+      let offset = 0;
+      do {
+        const page = await this.#search(portal, externalAccountId, status, offset, SEARCH_PAGE);
+        if (page.isErr()) return err(page.error);
+        total = page.value.total;
+        // Más avisos que los que se revisan por alta: no se puede decir que no esté.
+        if (total > REFERENCE_MAX_LISTINGS) return err({ type: 'PortalUnavailable' });
+        ids.push(...page.value.ids);
+        if (page.value.ids.length === 0) break;
+        offset += page.value.ids.length;
+      } while (offset < total);
+    }
+
+    const items = await this.#itemsStrict(portal, [...new Set(ids)]);
+    if (items.isErr()) return err(items.error);
+    return ok(
+      items.value
+        .filter(
+          (item) =>
+            item.seller_id === externalAccountId &&
+            LINKABLE_STATUSES.has(item.status) &&
+            referencesOf(item).includes(wanted),
+        )
+        .map(toRemote),
+    );
   }
 
   /** En MercadoLibre el aviso ya tiene su ID: vincular no le cambia nada. */
@@ -259,6 +319,39 @@ export class MercadoLibreListingCatalog implements PortalListingCatalog {
     >
   > {
     return Promise.resolve(err({ type: 'PortalRejected', reason: NO_DEVELOPMENTS }));
+  }
+
+  /**
+   * Como {@link #items}, pero sin tolerar huecos: un aviso que ya no existe (404) no está, y
+   * cualquier otra respuesta, o un ID que el multiget no devolvió, es una lectura incompleta.
+   */
+  async #itemsStrict(
+    portal: PortalId,
+    ids: readonly string[],
+  ): Promise<Result<Item[], CatalogError>> {
+    const items: Item[] = [];
+    for (let i = 0; i < ids.length; i += ML_BULK_ITEM_LIMIT) {
+      const batch = ids.slice(i, i + ML_BULK_ITEM_LIMIT);
+      const read = await this.#api.get(portal, bulkItemsPath(batch));
+      if (read.isErr()) return err(catalogError(read.error));
+      const parsed = BulkItemsSchema.safeParse(read.value);
+      if (!parsed.success) {
+        this.#api.unexpected(portal, ML_BULK_ITEMS_PATH);
+        return err({ type: 'PortalUnavailable' });
+      }
+      const byId = new Map(parsed.data.map((entry) => [entry.id, entry]));
+      for (const id of batch) {
+        const entry = byId.get(id);
+        if (entry?.status_code === 404) continue;
+        const item = entry?.status_code === 200 ? ItemSchema.safeParse(entry.body) : undefined;
+        if (!item?.success || item.data.id !== id) {
+          this.#api.unexpected(portal, ML_BULK_ITEMS_PATH);
+          return err({ type: 'PortalUnavailable' });
+        }
+        items.push(item.data);
+      }
+    }
+    return ok(items);
   }
 
   /** Los avisos con esos IDs, en el orden pedido. Los que ML no encuentra no están. */

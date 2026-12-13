@@ -212,8 +212,17 @@ describe('RequestPublication on Zonaprop', () => {
 
     expect(unwrapErr(await request.execute(ZONAPROP, AGENT))).toEqual({
       type: 'ListingAlreadyOnPortal',
-      remoteId: '59143516',
-      permalink: remoteListing().permalink,
+      listings: [
+        {
+          remoteId: '59143516',
+          title: remoteListing().title,
+          operation: undefined,
+          listingType: undefined,
+          plan: 'HOME',
+          permalink: remoteListing().permalink,
+          paused: false,
+        },
+      ],
     });
     expect(uow.listings.rows.size).toBe(0);
     expect(connector.calls).toHaveLength(0);
@@ -231,11 +240,11 @@ describe('RequestPublication on Zonaprop', () => {
     });
   });
 
-  it('returns the portal error when it cannot read the online listings', async () => {
+  it('tells a failed read of the online listings apart from finding none', async () => {
     const { request, catalog, uow } = setup();
     catalog.failWith = { type: 'PortalUnavailable' };
     expect(unwrapErr(await request.execute(ZONAPROP, AGENT))).toEqual({
-      type: 'PortalUnavailable',
+      type: 'ListingsCheckUnavailable',
     });
     expect(uow.listings.rows.size).toBe(0);
   });

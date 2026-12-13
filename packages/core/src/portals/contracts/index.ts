@@ -242,6 +242,11 @@ export const RequestPublicationInputSchema = z.object({
   operation: z.enum(LISTING_OPERATION_VALUES).optional(),
   listingType: z.enum(LISTING_TYPE_VALUES).default('simple'),
   plan: PortalPlanSchema.optional(),
+  /**
+   * Publicar aunque el portal ya tenga online avisos de la propiedad que no son de Norde, o aunque no
+   * se hayan podido revisar: lo decide quien publica, después de verlos (un aviso adicional).
+   */
+  allowDuplicate: z.boolean().default(false),
 });
 export type RequestPublicationInput = z.input<typeof RequestPublicationInputSchema>;
 

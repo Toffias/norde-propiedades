@@ -110,7 +110,7 @@ describe('MercadoLibreListingCatalog.online', () => {
         title: 'PH 3 ambientes con patio',
         operation: 'sale',
         listingType: 'featured',
-        plan: undefined,
+        plan: 'gold_premium',
         location: 'Mataderos, Capital Federal',
         permalink: 'https://inmueble.mercadolibre.com.ar/MLA-1-venta-ph-_JM',
         isDevelopment: false,
@@ -216,9 +216,30 @@ describe('MercadoLibreListingCatalog.online', () => {
 
     const other = setup([() => Response.json([item('MLA1', { seller_id: 1 })])]);
     expect(
-      unwrap(await other.catalog.online({ ...ACCOUNT, offset: 0, limit: 1, remoteId: 'MLA1' }))
-        .items,
-    ).toEqual([]);
+      unwrapErr(await other.catalog.online({ ...ACCOUNT, offset: 0, limit: 1, remoteId: 'MLA1' })),
+    ).toEqual({ type: 'RemoteListingOfOtherAccount' });
+
+    // ML no deja leer un aviso de otra cuenta: responde 403 sin `body` (#321).
+    const forbidden = setup([
+      () =>
+        Response.json([
+          {
+            id: 'MLA4301870564',
+            status_code: 403,
+            error: { message: 'Access to the requested resource is forbidden' },
+          },
+        ]),
+    ]);
+    expect(
+      unwrapErr(
+        await forbidden.catalog.online({
+          ...ACCOUNT,
+          offset: 0,
+          limit: 1,
+          remoteId: 'MLA4301870564',
+        }),
+      ),
+    ).toEqual({ type: 'RemoteListingOfOtherAccount' });
 
     const closed = setup([() => Response.json([item('MLA1', { status: 'closed' })])]);
     expect(

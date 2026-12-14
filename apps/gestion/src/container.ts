@@ -589,6 +589,7 @@ import {
   PortalListingStatesByProvider,
   CachedPortalCredits,
   ZonapropAccountDirectory,
+  PortalAccountDirectoriesByProvider,
   ZonapropApi,
   ZonapropLeads,
   ZonapropListingStates,
@@ -858,9 +859,14 @@ function createPortalServices(
     now: () => clock.now().getTime(),
     userAgent: `NordeGestion/1.0${env.MAIL_FROM_ADDRESS ? ` (${env.MAIL_FROM_ADDRESS})` : ''}`,
   });
-  const directory = new ZonapropAccountDirectory({ api: zonaprop, logger });
   const accounts = new DrizzlePortalAccountRepository(db, clock);
   const tokens = new MercadoLibreTokens({ db, cipher, authorizer, clock, logger });
+  const mercadoLibre = new MercadoLibreAccountReader({ tokens, ...mlHttp });
+  // Los créditos por plan: los de Zonaprop y el cupo de cada tipo de aviso de ML (ADR 0062).
+  const directory = new PortalAccountDirectoriesByProvider({
+    zonaprop: new ZonapropAccountDirectory({ api: zonaprop, logger }),
+    mercadolibre: mercadoLibre,
+  });
   // El código de inmobiliaria de la cuenta conectada en Mi empresa → Portales.
   const zonapropAgencyCode = async () =>
     (await accounts.get('zonaprop')).toSnapshot().connection?.externalAccountId;
@@ -879,7 +885,6 @@ function createPortalServices(
       logger,
     }),
   });
-  const mercadoLibre = new MercadoLibreAccountReader({ tokens, ...mlHttp });
   const states = new PortalListingStatesByProvider({
     mercadolibre: mercadoLibre,
     zonaprop: new ZonapropListingStates({ api: zonaprop, agencyCode: zonapropAgencyCode, logger }),

@@ -41,6 +41,9 @@ const WRONG_METHOD = 'Esa cuenta se conecta de otra forma. Recargá la página y
 const PORTAL_READ_NOT_CONFIGURED =
   'Faltan las credenciales del portal en el servidor, o el portal las rechazó: revisá la cuenta en Mi empresa → Portales.';
 const PORTAL_READ_UNAVAILABLE = 'El portal no respondió. Probá de nuevo en unos minutos.';
+/** Un aviso que existe pero es de otra cuenta del portal (#321). */
+const OTHER_ACCOUNT_LISTING =
+  'Ese aviso es de otra cuenta del portal, no de la que está conectada en Mi empresa → Portales: no se puede vincular.';
 const ZONAPROP_UNAVAILABLE = 'Zonaprop no respondió. Probá de nuevo en unos minutos.';
 
 export const PORTAL_LABELS: Readonly<Record<PortalValue, string>> = {
@@ -94,12 +97,11 @@ const ZONAPROP_UNLINKED =
 
 export const CREDITS_ERROR_MESSAGES = {
   Forbidden: 'No tenés permiso para ver los créditos del portal.',
-  ValidationFailed: 'Ese portal no existe.',
-  WrongConnectionMethod: 'Este portal no informa créditos.',
+  ValidationFailed: (error) => error.issues[0] ?? 'Ese portal no existe.',
   PortalNotConnected: NOT_CONNECTED,
-  PortalNotConfigured: ZONAPROP_NOT_CONFIGURED,
+  PortalNotConfigured: PORTAL_READ_NOT_CONFIGURED,
   PortalAccountUnlinked: ZONAPROP_UNLINKED,
-  PortalUnavailable: 'No pudimos consultar los créditos: Zonaprop no respondió. Probá más tarde.',
+  PortalUnavailable: 'No pudimos consultar los créditos: el portal no respondió. Probá más tarde.',
 } satisfies ErrorMessages<GetPortalCreditsError>;
 
 export const PACKAGES_ERROR_MESSAGES = {
@@ -120,6 +122,8 @@ export const LISTING_STATS_ERROR_MESSAGES = {
   PortalUnavailable: 'No pudimos leer las visitas: el portal no respondió. Probá más tarde.',
   PortalCredentialsMissing:
     'El portal pide volver a conectar la cuenta para leer las visitas (Mi empresa → Portales).',
+  RemoteListingOfOtherAccount:
+    'No se ven las visitas: el aviso es de otra cuenta del portal, no de la conectada en Mi empresa → Portales.',
 } satisfies ErrorMessages<GetListingStatsError>;
 
 /** Para qué sirve cada paquete de MercadoLibre. */
@@ -176,8 +180,21 @@ const LISTING_NOT_FOUND = 'No encontramos esa publicación. Recargá la página.
 const LISTING_CLOSED =
   'El aviso está dado de baja: para volver a mostrarlo, publicalo de nuevo (es un aviso nuevo).';
 
-/** `DESTACADO_COMBO` → `Destacado combo`. Los planes los define el portal. */
+/** Los planes de MercadoLibre: su tipo de aviso (ADR 0062). */
+const MERCADOLIBRE_PLAN_LABELS: Readonly<Record<string, string>> = {
+  silver: 'Plata',
+  gold: 'Oro',
+  gold_premium: 'Oro Premium',
+  gold_special: 'Oro especial',
+};
+
+/**
+ * `DESTACADO_COMBO` → `Destacado combo`; `gold_premium` → `Oro Premium`. Los planes los define el
+ * portal.
+ */
 export function planLabel(plan: string): string {
+  const mercadoLibre = MERCADOLIBRE_PLAN_LABELS[plan];
+  if (mercadoLibre !== undefined) return mercadoLibre;
   const words = plan.toLowerCase().split('_').filter(Boolean).join(' ');
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
@@ -254,7 +271,7 @@ export const LISTING_ERROR_MESSAGES = {
   ListingNotFound: LISTING_NOT_FOUND,
   ListingClosed: LISTING_CLOSED,
   ListingTypeFixed:
-    'El aviso de un emprendimiento no se pasa a simple o destacado: lo define el paquete o el plan del portal.',
+    'Este aviso no se pasa a simple o destacado: lo define su plan o el paquete del portal. Cambiá el plan.',
   // Reactivar un aviso de Zonaprop consume un crédito de su plan.
   ...PLAN_MESSAGES,
 } satisfies ErrorMessages<
@@ -286,6 +303,7 @@ export const REMOTE_LISTINGS_ERROR_MESSAGES = {
   PortalNotConnected: NOT_CONNECTED,
   PortalNotConfigured: PORTAL_READ_NOT_CONFIGURED,
   PortalUnavailable: PORTAL_READ_UNAVAILABLE,
+  RemoteListingOfOtherAccount: OTHER_ACCOUNT_LISTING,
 } satisfies ErrorMessages<ListRemoteListingsError>;
 
 export const LINK_LISTING_ERROR_MESSAGES = {
@@ -298,6 +316,7 @@ export const LINK_LISTING_ERROR_MESSAGES = {
     'Las unidades se vinculan con su emprendimiento, desde la ficha del emprendimiento.',
   RemoteListingNotFound:
     'El portal no tiene online (ni pausado) un aviso con ese número en la cuenta de Norde. Revisá el link.',
+  RemoteListingOfOtherAccount: OTHER_ACCOUNT_LISTING,
   RemoteListingIsDevelopment:
     'Ese aviso es un emprendimiento: vinculalo desde la ficha del emprendimiento, en Difusión.',
   RemoteListingOperationUnknown:
@@ -309,7 +328,7 @@ export const LINK_LISTING_ERROR_MESSAGES = {
       : 'Ese aviso ya está vinculado a otra propiedad.',
   ListingAlreadyExists:
     'La propiedad ya tiene un aviso en este portal (para esa operación, en MercadoLibre).',
-  PlanRequired: 'Zonaprop no informa el plan de ese aviso: elegilo.',
+  PlanRequired: 'El portal no informa el plan de ese aviso: elegilo.',
   PortalNotConfigured: PORTAL_READ_NOT_CONFIGURED,
   PortalUnavailable: PORTAL_READ_UNAVAILABLE,
   PortalRejected: (error) => error.reason,
@@ -338,7 +357,7 @@ export const LINK_DEVELOPMENT_ERROR_MESSAGES = {
       ? 'Ese aviso ya está vinculado a otro emprendimiento.'
       : 'Ese aviso ya está vinculado a una propiedad.',
   ListingAlreadyExists: 'El emprendimiento ya tiene un aviso en este portal.',
-  PlanRequired: 'Zonaprop no informa el plan de ese aviso: elegilo.',
+  PlanRequired: 'El portal no informa el plan de ese aviso: elegilo.',
   PortalNotConfigured: ZONAPROP_NOT_CONFIGURED,
   PortalUnavailable: ZONAPROP_UNAVAILABLE,
   PortalRejected: (error) => error.reason,

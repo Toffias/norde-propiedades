@@ -269,12 +269,11 @@ describe('Listing commands', () => {
     expect(listing.pullEvents()).toHaveLength(2);
   });
 
-  it('cannot pause, resume or change the type of a closed listing', () => {
+  it('cannot pause or resume a closed listing', () => {
     const listing = published();
     listing.unpublish(NOW);
     expect(unwrapErr(listing.pause(NOW))).toEqual({ type: 'ListingClosed' });
     expect(unwrapErr(listing.resume(NOW))).toEqual({ type: 'ListingClosed' });
-    expect(unwrapErr(listing.changeType('featured', NOW))).toEqual({ type: 'ListingClosed' });
   });
 
   it('changes the plan and forces a full update', () => {
@@ -306,14 +305,37 @@ describe('Listing commands', () => {
     });
   });
 
-  it('changes the type and forces a full update', () => {
+  it('does not switch simple or featured where the plan decides it (MercadoLibre)', () => {
     const listing = published();
-    expect(unwrap(listing.changeType('featured', NOW))).toBe(true);
-    expect(listing.toSnapshot()).toMatchObject({ listingType: 'featured', contentHash: undefined });
-    expect(listing.plan('active', 'hash-1')).toMatchObject({
-      kind: 'update',
-      contentChanged: true,
+    expect(unwrapErr(listing.changeType('featured', NOW))).toEqual({ type: 'ListingTypeFixed' });
+  });
+
+  it('features a MercadoLibre listing with a gold plan, and makes it simple again with silver', () => {
+    const listing = published();
+    expect(unwrap(listing.changePlan('gold_premium', NOW))).toBe(true);
+    expect(listing.toSnapshot()).toMatchObject({
+      plan: 'gold_premium',
+      listingType: 'featured',
+      contentHash: undefined,
     });
+    expect(unwrap(listing.changePlan('silver', NOW))).toBe(true);
+    expect(listing.toSnapshot().listingType).toBe('simple');
+  });
+
+  it('takes the type from the plan when requested, linked or republished', () => {
+    const requested = Listing.request({
+      id: ID,
+      portal: 'mercadolibre',
+      owner: { kind: 'property', id: PROPERTY },
+      operation: 'sale',
+      listingType: 'simple',
+      plan: 'gold',
+      now: NOW,
+    });
+    expect(requested.toSnapshot().listingType).toBe('featured');
+    requested.unpublish(NOW);
+    unwrap(requested.republish({ listingType: 'featured', plan: 'silver' }, NOW));
+    expect(requested.toSnapshot()).toMatchObject({ plan: 'silver', listingType: 'simple' });
   });
 
   it('keeps the type of a development listing: the package or the plan gives it', () => {

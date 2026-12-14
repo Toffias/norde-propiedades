@@ -64,6 +64,7 @@ export class ResumeListing {
     const connection = found.account.toSnapshot().connection;
     if (
       !PORTAL_CATALOG[portal].choosesPlan ||
+      !PORTAL_CATALOG[portal].resumeConsumesCredit ||
       plan === undefined ||
       intent !== 'paused' ||
       connection === undefined

@@ -30,7 +30,9 @@ describe('portals contracts', () => {
   it('accept only portal plan codes', () => {
     expect(PortalPlanSchema.safeParse('SIMPLE').success).toBe(true);
     expect(PortalPlanSchema.safeParse('DESARROLLOS_HOME').success).toBe(true);
-    expect(PortalPlanSchema.safeParse('simple').success).toBe(false);
+    // MercadoLibre: el `listing_type_id`.
+    expect(PortalPlanSchema.safeParse('gold_premium').success).toBe(true);
+    expect(PortalPlanSchema.safeParse('oro premium').success).toBe(false);
     expect(PortalPlanSchema.safeParse('').success).toBe(false);
   });
 

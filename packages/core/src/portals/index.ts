@@ -10,6 +10,8 @@ export {
   PORTALS,
   isPortalId,
   portalPublishes,
+  listingTypeOfPlan,
+  requestedPlan,
   type ListingOwnerKind,
   type ListingScope,
   type PortalConnectionMethod,
@@ -247,6 +249,7 @@ export type {
   RemoteDevelopment,
   RemoteDevelopmentUnit,
   RemoteListing,
+  RemoteListingOfOtherAccountError,
 } from './application/ports/portal-listing-catalog';
 export {
   RequestDevelopmentPublication,

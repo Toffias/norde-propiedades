@@ -29,7 +29,8 @@ const SALE_ITEM = remoteListing({
   reference: 'NHO1142594',
   operation: 'sale',
   listingType: 'featured',
-  plan: undefined,
+  // El `listing_type_id` del aviso: queda como el plan de la publicación.
+  plan: 'gold',
   permalink: 'https://inmueble.mercadolibre.com.ar/MLA-1592938055-venta-ph-_JM',
 });
 const LINK = {
@@ -80,7 +81,7 @@ describe('LinkPortalListing on MercadoLibre', () => {
       owner: { kind: 'property', id: LISTED_PROPERTY_ID },
       operation: 'sale',
       listingType: 'featured',
-      plan: undefined,
+      plan: 'gold',
       status: 'published',
       intent: 'active',
     });

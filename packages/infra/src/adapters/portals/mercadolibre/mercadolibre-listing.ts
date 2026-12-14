@@ -29,11 +29,38 @@ const CATEGORIES: Readonly<Record<ListingPropertyKind, Partial<Record<ListingOpe
     storage: { sale: 'MLA1477', rent: 'MLA1476' },
   };
 
-/** Simple: el paquete de publicaciones. Destacado: el de mayor exposición. */
+/**
+ * Los planes de un aviso de MercadoLibre: su tipo de aviso (`listing_type_id`). Plata es el paquete
+ * de publicaciones; Oro y Oro Premium destacan el aviso (ADR 0062).
+ */
+export const ML_PLANS = ['silver', 'gold', 'gold_premium'] as const;
+
+/**
+ * El tipo de un aviso sin plan, que se pidió antes de que ML eligiera plan (simple o destacado).
+ * Un destacado sin plan es uno vinculado de Tokko o publicado como `gold_premium` (D-33).
+ */
 export const ML_LISTING_TYPES: Readonly<Record<ListingType, string>> = {
   simple: 'silver',
   featured: 'gold_premium',
 };
+
+/** El `listing_type_id` que se pide: el plan, o el del tipo si el aviso todavía no tiene plan. */
+export function listingTypeIdOf(content: {
+  readonly listingType: ListingType;
+  readonly plan: string | undefined;
+}): string {
+  return content.plan ?? ML_LISTING_TYPES[content.listingType];
+}
+
+/** Si el aviso de ML ya tiene el tipo pedido. Sin plan, alcanza con que sea simple o destacado. */
+export function hasListingType(
+  listingTypeId: string | null | undefined,
+  content: { readonly listingType: ListingType; readonly plan: string | undefined },
+): boolean {
+  return content.plan === undefined
+    ? listingTypeOf(listingTypeId) === content.listingType
+    : listingTypeId === content.plan;
+}
 
 /**
  * Simple o destacado según el tipo de aviso de ML: `silver` es simple y cualquier `gold*` (los que

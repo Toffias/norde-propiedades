@@ -569,13 +569,21 @@ describe('MercadoLibreAccountReader.stats', () => {
     expect(requests).toHaveLength(5);
   });
 
+  it('says the listing is of another account when ML denies all of it (#321)', async () => {
+    const forbidden = () => Response.json({ message: 'forbidden', status: 403 }, { status: 403 });
+    const { reader, requests } = setup(Array.from({ length: 6 }, () => forbidden));
+    expect(unwrapErr(await reader.stats(INPUT))).toEqual({ type: 'RemoteListingOfOtherAccount' });
+    expect(requests[5]?.path).toBe('/items/MLA473861358');
+  });
+
   it('reports ML not answering and asks to reconnect without credentials', async () => {
-    const down = setup(Array.from({ length: 5 }, () => () => new Response(null, { status: 503 })));
+    const down = setup(Array.from({ length: 6 }, () => () => new Response(null, { status: 503 })));
     expect(unwrapErr(await down.reader.stats(INPUT))).toEqual({ type: 'PortalUnavailable' });
 
-    const unexpected = setup(
-      Array.from({ length: 5 }, () => () => Response.json({ MLA473861358: 'many' })),
-    );
+    const unexpected = setup([
+      ...Array.from({ length: 5 }, () => () => Response.json({ MLA473861358: 'many' })),
+      () => Response.json({ id: 'MLA473861358', status: 'active' }),
+    ]);
     expect(unwrapErr(await unexpected.reader.stats(INPUT))).toEqual({
       type: 'PortalUnavailable',
     });

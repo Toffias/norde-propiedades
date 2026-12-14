@@ -242,9 +242,21 @@ describe('ZonapropAccountDirectory.credits', () => {
     expect(
       unwrap(await directory.credits({ portal: 'zonaprop', externalAccountId: '17310373' })),
     ).toEqual([
-      { plan: 'SIMPLE', available: 40, contracted: 50, publishes: 'property' },
-      { plan: 'DESTACADO_COMBO', available: 5, contracted: undefined, publishes: 'property' },
-      { plan: 'DESARROLLOS_HOME', available: 0, contracted: undefined, publishes: 'development' },
+      { plan: 'SIMPLE', available: 40, unlimited: false, contracted: 50, publishes: 'property' },
+      {
+        plan: 'DESTACADO_COMBO',
+        available: 5,
+        unlimited: false,
+        contracted: undefined,
+        publishes: 'property',
+      },
+      {
+        plan: 'DESARROLLOS_HOME',
+        available: 0,
+        unlimited: false,
+        contracted: undefined,
+        publishes: 'development',
+      },
     ]);
     expect(new URL(requests[1]?.url ?? '').pathname).toBe(
       '/v1/inmobiliarias/17310373/disponibilidad',

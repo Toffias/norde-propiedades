@@ -201,7 +201,8 @@ export class FakePortalAuthorizer implements PortalAuthorizer {
 }
 
 /**
- * Directorio de prueba: encuentra solo la cuenta `accounts` por su código y devuelve `availableCredits`.
+ * Directorio de prueba: encuentra solo la cuenta `accounts` por su código y devuelve
+ * `availableCredits` (Zonaprop) o `mercadoLibreCredits`.
  * Con `failWith` o `creditsFailWith`, falla como el portal real.
  */
 export class FakePortalAccountDirectory implements PortalAccountDirectory {
@@ -209,9 +210,21 @@ export class FakePortalAccountDirectory implements PortalAccountDirectory {
     ['17310373', { externalAccountId: '17310373', accountName: 'Norde Propiedades' }],
   ]);
   availableCredits: readonly PortalCredit[] = [
-    { plan: 'SIMPLE', available: 40, contracted: 50, publishes: 'property' },
-    { plan: 'HOME', available: 0, contracted: 5, publishes: 'property' },
-    { plan: 'DESARROLLOS_HOME', available: 2, contracted: 2, publishes: 'development' },
+    { plan: 'SIMPLE', available: 40, unlimited: false, contracted: 50, publishes: 'property' },
+    { plan: 'HOME', available: 0, unlimited: false, contracted: 5, publishes: 'property' },
+    {
+      plan: 'DESARROLLOS_HOME',
+      available: 2,
+      unlimited: false,
+      contracted: 2,
+      publishes: 'development',
+    },
+  ];
+  /** MercadoLibre: el cupo de cada tipo de aviso según los paquetes de la cuenta. */
+  mercadoLibreCredits: readonly PortalCredit[] = [
+    { plan: 'silver', available: 59, unlimited: false, contracted: 60, publishes: 'property' },
+    { plan: 'gold', available: 1, unlimited: false, contracted: 1, publishes: 'property' },
+    { plan: 'gold_premium', available: 0, unlimited: false, contracted: 5, publishes: 'property' },
   ];
   failWith: PortalAccountLookupError | undefined;
   creditsFailWith:
@@ -230,7 +243,9 @@ export class FakePortalAccountDirectory implements PortalAccountDirectory {
   credits(input: { readonly portal: PortalId; readonly externalAccountId: string }) {
     this.creditReads.push({ ...input });
     if (this.creditsFailWith) return Promise.resolve(err(this.creditsFailWith));
-    return Promise.resolve(ok(this.availableCredits));
+    return Promise.resolve(
+      ok(input.portal === 'zonaprop' ? this.availableCredits : this.mercadoLibreCredits),
+    );
   }
 }
 

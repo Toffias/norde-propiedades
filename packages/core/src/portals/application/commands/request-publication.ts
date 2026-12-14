@@ -16,7 +16,7 @@ import {
   type ListingOperation,
   type ListingType,
 } from '../../domain/listing';
-import { PORTAL_CATALOG, portalPublishes, type PortalId } from '../../domain/portal';
+import { PORTAL_CATALOG, portalPublishes, requestedPlan, type PortalId } from '../../domain/portal';
 import {
   checkListingShape,
   checkPlanCredits,
@@ -153,7 +153,8 @@ export class RequestPublication {
     if (!actor.can('portals:publish')) return err({ type: 'Forbidden' });
     const parsed = parseInput(RequestPublicationInputSchema, input);
     if (parsed.isErr()) return err(parsed.error);
-    const { propertyId, portal, operation, listingType, plan, allowDuplicate } = parsed.value;
+    const { propertyId, portal, operation, listingType, allowDuplicate } = parsed.value;
+    const plan = requestedPlan(portal, { plan: parsed.value.plan, listingType });
     if (!portalPublishes(portal, 'property')) {
       return err({ type: 'PortalNotForProperties' });
     }

@@ -6,6 +6,7 @@ import { listingIdOf, type ListingNotFoundError } from '../listing-support';
 import type { PortalUnavailableError } from '../ports/portal-authorizer';
 import type { PortalCredentialsMissingError } from '../ports/portal-connector';
 import type { PortalListingStatsReader } from '../ports/portal-listing-stats';
+import type { RemoteListingOfOtherAccountError } from '../ports/portal-listing-catalog';
 import type { PortalsUnitOfWork } from '../ports/portals-transaction';
 import { parseInput, type ValidationFailedError } from '../portals-input';
 
@@ -20,7 +21,8 @@ export type GetListingStatsError =
   | ListingNotFoundError
   | ListingStatsNotAvailableError
   | PortalUnavailableError
-  | PortalCredentialsMissingError;
+  | PortalCredentialsMissingError
+  | RemoteListingOfOtherAccountError;
 
 /** Los días que cubren las visitas y los contactos: un mes, como los reportes del portal. */
 export const LISTING_STATS_DAYS = 30;

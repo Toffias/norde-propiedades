@@ -37,9 +37,15 @@ export type PortalCreditsError =
 
 /** Lo disponible de un plan de publicación contratado. */
 export interface PortalCredit {
-  /** El código del plan en el portal (en Zonaprop, `planDePublicacion`). */
+  /**
+   * El código del plan en el portal (en Zonaprop, `planDePublicacion`; en MercadoLibre, el
+   * `listing_type_id`: `silver`, `gold`, `gold_premium`).
+   */
   readonly plan: string;
+  /** Lo que queda. Sin sentido en un plan ilimitado. */
   readonly available: number;
+  /** Si el plan no tiene cupo (un paquete ilimitado de MercadoLibre): siempre se puede usar. */
+  readonly unlimited: boolean;
   /** Lo contratado, si el portal lo informa. */
   readonly contracted: number | undefined;
   /** Para qué sirve el plan: avisos de propiedades o de emprendimientos. */

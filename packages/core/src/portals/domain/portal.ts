@@ -46,9 +46,22 @@ export interface PortalDefinition {
   readonly listingScope: ListingScope;
   /**
    * Si el aviso lleva un plan del portal, elegido entre los que tiene contratados la cuenta (en
-   * Zonaprop: Simple, Home…). Sin plan, el aviso es simple o destacado (MercadoLibre).
+   * Zonaprop: Simple, Home…; en MercadoLibre: Plata, Oro, Oro Premium). Sin plan, el aviso es simple
+   * o destacado (la cuenta de emprendimientos de MercadoLibre).
    */
   readonly choosesPlan: boolean;
+  /**
+   * Los planes que destacan el aviso, en los portales cuyo plan define simple o destacado
+   * (MercadoLibre: Oro y Oro Premium; Plata es simple). Vacío: el plan no cambia el tipo.
+   */
+  readonly featuredPlans: readonly string[];
+  /**
+   * El plan de un aviso simple que se publica sin elegir plan (MercadoLibre: Plata). Sin plan por
+   * defecto, hay que elegirlo (Zonaprop).
+   */
+  readonly defaultPlan: string | undefined;
+  /** Si reactivar un aviso pausado consume un crédito del plan (Zonaprop sí; MercadoLibre no). */
+  readonly resumeConsumesCredit: boolean;
   /**
    * Si se pueden vincular los avisos que la cuenta ya tiene online, publicados por otro sistema
    * (Tokko), sin republicarlos.
@@ -86,7 +99,11 @@ export const PORTAL_CATALOG: Readonly<Record<PortalId, PortalDefinition>> = {
     connection: 'oauth',
     publishes: ['property'],
     listingScope: 'operation',
-    choosesPlan: false,
+    // El plan es el tipo de aviso de ML (`listing_type_id`), según los paquetes de la cuenta (ADR 0062).
+    choosesPlan: true,
+    featuredPlans: ['gold', 'gold_premium'],
+    defaultPlan: 'silver',
+    resumeConsumesCredit: false,
     linksExisting: true,
     unitsAsListings: true,
     leadChannel: 'mercadolibre',
@@ -101,6 +118,9 @@ export const PORTAL_CATALOG: Readonly<Record<PortalId, PortalDefinition>> = {
     publishes: ['development'],
     listingScope: 'operation',
     choosesPlan: false,
+    featuredPlans: [],
+    defaultPlan: undefined,
+    resumeConsumesCredit: false,
     linksExisting: false,
     unitsAsListings: false,
     leadChannel: 'mercadolibre',
@@ -114,6 +134,9 @@ export const PORTAL_CATALOG: Readonly<Record<PortalId, PortalDefinition>> = {
     publishes: ['property', 'development'],
     listingScope: 'property',
     choosesPlan: true,
+    featuredPlans: [],
+    defaultPlan: undefined,
+    resumeConsumesCredit: true,
     linksExisting: true,
     unitsAsListings: false,
     leadChannel: 'zonaprop',
@@ -125,6 +148,32 @@ export const PORTAL_CATALOG: Readonly<Record<PortalId, PortalDefinition>> = {
 
 export function isPortalId(value: string): value is PortalId {
   return PORTALS.some((portal) => portal === value);
+}
+
+/**
+ * Simple o destacado según el plan, en los portales cuyo plan lo define (MercadoLibre). En los
+ * demás, o sin plan, `undefined`: el tipo queda el que se eligió.
+ */
+export function listingTypeOfPlan(
+  portal: PortalId,
+  plan: string | undefined,
+): 'simple' | 'featured' | undefined {
+  const { choosesPlan, featuredPlans } = PORTAL_CATALOG[portal];
+  if (!choosesPlan || plan === undefined || featuredPlans.length === 0) return undefined;
+  return featuredPlans.includes(plan) ? 'featured' : 'simple';
+}
+
+/**
+ * El plan con que se pide un aviso: el elegido o, si es simple y el portal tiene uno por defecto
+ * (MercadoLibre: Plata), ese. Un destacado sin plan no se resuelve: hay que elegir cuál.
+ */
+export function requestedPlan(
+  portal: PortalId,
+  request: { readonly plan: string | undefined; readonly listingType: 'simple' | 'featured' },
+): string | undefined {
+  if (request.plan !== undefined) return request.plan;
+  const { choosesPlan, defaultPlan } = PORTAL_CATALOG[portal];
+  return choosesPlan && request.listingType === 'simple' ? defaultPlan : undefined;
 }
 
 /** Si la cuenta publica ese tipo de aviso. */

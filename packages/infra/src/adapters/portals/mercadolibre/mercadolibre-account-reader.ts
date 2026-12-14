@@ -1,4 +1,6 @@
 import type {
+  PortalCredit,
+  PortalCreditsError,
   PortalId,
   PortalListingStateReader,
   PortalListingStats,
@@ -7,6 +9,7 @@ import type {
   PortalPackageContent,
   PortalPackageReader,
   RemoteListingState,
+  RemoteListingOfOtherAccountError,
   RemoteListingStates,
   UnreadListingCause,
 } from '@norde/core/portals';
@@ -26,6 +29,7 @@ import {
   awaitingStateOf,
   itemStateDetails,
 } from './mercadolibre-item-state';
+import { ML_PLANS } from './mercadolibre-listing';
 import {
   MercadoLibreReads,
   type MercadoLibreReadError as ReadError,
@@ -49,6 +53,7 @@ const PackagesSchema = z.array(
       id: z.union([z.string(), z.number()]).transform(String),
       description: z.string().nullish(),
       package_content: z.string(),
+      package_type: z.string().nullish(),
       status: z.string(),
       date_expires: z.string().nullish(),
       listing_details: z
@@ -66,6 +71,40 @@ const PackagesSchema = z.array(
     })
     .loose(),
 );
+
+/**
+ * El cupo por plan de ML a partir de los paquetes activos de publicaciones y de destaques. Un
+ * detalle sin cantidades (o un paquete `unlimited`) no tiene cupo: el plan queda ilimitado.
+ */
+export function planCredits(packs: z.infer<typeof PackagesSchema>): readonly PortalCredit[] {
+  return ML_PLANS.map((plan): PortalCredit => {
+    let available = 0;
+    let contracted = 0;
+    let unlimited = false;
+    for (const pack of packs) {
+      if (pack.status !== 'active') continue;
+      if (pack.package_content !== 'publications' && pack.package_content !== 'upgrades') continue;
+      for (const detail of pack.listing_details ?? []) {
+        if (detail.listing_type_id !== plan) continue;
+        const total = detail.available_listings;
+        const remaining = detail.remaining_listings;
+        if (
+          pack.package_type === 'unlimited' ||
+          total === null ||
+          total === undefined ||
+          remaining === null ||
+          remaining === undefined
+        ) {
+          unlimited = true;
+          continue;
+        }
+        available += remaining;
+        contracted += total;
+      }
+    }
+    return { plan, available, unlimited, contracted, publishes: 'property' };
+  });
+}
 
 /** Las visitas de toda la vida de los avisos (`/visits/items?ids=`): `{ "MLA…": 98 }`. */
 const TotalVisitsSchema = z.record(z.string(), z.number().int().nonnegative());
@@ -121,6 +160,9 @@ const MODERATED = {
   inactive: 'MercadoLibre inactivó el aviso',
 } as const;
 /** Cuánto vale una lectura de estadísticas, y cuántas se guardan. */
+/** Las estadísticas: además, un aviso de otra cuenta (ML niega todo con 403). */
+type StatsError = ReadError | RemoteListingOfOtherAccountError;
+
 const STATS_CACHE_MS = 5 * 60 * 1000;
 const STATS_CACHE_SIZE = 500;
 
@@ -237,10 +279,11 @@ export class MercadoLibreAccountReader
     ]);
   }
 
-  async packages(input: {
+  /** Los paquetes activos de la cuenta, tal como los informa ML. */
+  async #activePacks(input: {
     readonly portal: PortalId;
     readonly externalAccountId: string;
-  }): Promise<Result<readonly PortalPackage[], ReadError>> {
+  }): Promise<Result<z.infer<typeof PackagesSchema>, ReadError>> {
     const { portal, externalAccountId } = input;
     const path = `/users/${encodeURIComponent(externalAccountId)}/classifieds_promotion_packs`;
     const query = new URLSearchParams({ package_content: 'ALL', status: 'active' });
@@ -248,9 +291,39 @@ export class MercadoLibreAccountReader
     if (read.isErr()) return err(read.error);
     const parsed = PackagesSchema.safeParse(read.value);
     if (!parsed.success) return this.#api.unexpected(portal, path);
+    return ok(parsed.data);
+  }
+
+  /**
+   * Lo que queda de cada plan (el tipo de aviso de ML) según los paquetes activos (ADR 0062). Se
+   * listan siempre Plata, Oro y Oro Premium: un plan sin paquete queda en 0, para mostrarlo sin poder
+   * elegirlo. El cupo de Oro y Oro Premium suma el de los paquetes de publicaciones (alta directa) y
+   * el de los de destaques (alta en Plata y después se destaca, o el cambio de un aviso publicado).
+   */
+  async credits(input: {
+    readonly portal: PortalId;
+    readonly externalAccountId: string;
+  }): Promise<Result<readonly PortalCredit[], PortalCreditsError>> {
+    const packs = await this.#activePacks(input);
+    if (packs.isErr()) {
+      return err(
+        packs.error.type === 'PortalCredentialsMissing'
+          ? { type: 'PortalNotConfigured' }
+          : packs.error,
+      );
+    }
+    return ok(planCredits(packs.value));
+  }
+
+  async packages(input: {
+    readonly portal: PortalId;
+    readonly externalAccountId: string;
+  }): Promise<Result<readonly PortalPackage[], ReadError>> {
+    const packs = await this.#activePacks(input);
+    if (packs.isErr()) return err(packs.error);
 
     return ok(
-      parsed.data.flatMap((pack): PortalPackage[] => {
+      packs.value.flatMap((pack): PortalPackage[] => {
         const content = PACKAGE_CONTENTS.find((c) => c === pack.package_content);
         if (pack.status !== 'active' || content === undefined) return [];
         const quotas = (pack.listing_details ?? []).flatMap((detail) => {
@@ -301,7 +374,7 @@ export class MercadoLibreAccountReader
     readonly externalId: string;
     readonly endingAt: Date;
     readonly days: number;
-  }): Promise<Result<PortalListingStats, ReadError>> {
+  }): Promise<Result<PortalListingStats, StatsError>> {
     const key = `${input.portal}:${input.externalId}:${String(input.days)}`;
     const now = input.endingAt.getTime();
     const cached = this.#recentStats.get(key);
@@ -324,7 +397,7 @@ export class MercadoLibreAccountReader
     readonly externalId: string;
     readonly endingAt: Date;
     readonly days: number;
-  }): Promise<Result<PortalListingStats, ReadError>> {
+  }): Promise<Result<PortalListingStats, StatsError>> {
     const { portal, externalId, endingAt, days } = input;
     const id = encodeURIComponent(externalId);
     const range = new URLSearchParams({
@@ -363,7 +436,15 @@ export class MercadoLibreAccountReader
       if (value.isErr()) return err(value.error);
       values.push(value.value);
     }
-    if (values.every((value) => value === null)) return err({ type: 'PortalUnavailable' });
+    if (values.every((value) => value === null)) {
+      // ML niega todo lo de un aviso de otra cuenta con 403: se dice eso, no que no respondió (#321).
+      const item = await this.#api.probe(portal, `/items/${id}`);
+      return err(
+        item?.status === 403
+          ? { type: 'RemoteListingOfOtherAccount' }
+          : { type: 'PortalUnavailable' },
+      );
+    }
     const [
       totalVisits = null,
       visits = null,

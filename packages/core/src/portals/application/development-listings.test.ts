@@ -191,7 +191,13 @@ describe('RequestDevelopmentPublication', () => {
       plan: 'SIMPLE',
     });
     directory.availableCredits = [
-      { plan: 'DESARROLLOS_HOME', available: 0, contracted: 2, publishes: 'development' },
+      {
+        plan: 'DESARROLLOS_HOME',
+        available: 0,
+        unlimited: false,
+        contracted: 2,
+        publishes: 'development',
+      },
     ];
     expect(unwrapErr(await request.execute(PUBLISH, AGENT))).toEqual({
       type: 'NoCreditsLeft',

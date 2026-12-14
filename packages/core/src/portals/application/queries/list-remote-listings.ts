@@ -16,7 +16,11 @@ import {
 import { PORTAL_CATALOG } from '../../domain/portal';
 import type { PortalNotConnectedError } from '../../domain/portal-account';
 import type { PortalNotConfiguredError, PortalUnavailableError } from '../ports/portal-authorizer';
-import type { PortalListingCatalog, PropertyCodeLookup } from '../ports/portal-listing-catalog';
+import type {
+  PortalListingCatalog,
+  PropertyCodeLookup,
+  RemoteListingOfOtherAccountError,
+} from '../ports/portal-listing-catalog';
 import type { PortalsUnitOfWork } from '../ports/portals-transaction';
 import { parseInput, type ValidationFailedError } from '../portals-input';
 
@@ -25,7 +29,9 @@ export type ListRemoteListingsError =
   | ValidationFailedError
   | PortalNotConnectedError
   | PortalNotConfiguredError
-  | PortalUnavailableError;
+  | PortalUnavailableError
+  // Solo al buscar un aviso por su número: el listado no lo pide.
+  | RemoteListingOfOtherAccountError;
 
 /**
  * Los avisos que la cuenta tiene online en el portal, de a una página, con la propiedad que les

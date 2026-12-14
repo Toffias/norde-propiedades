@@ -813,8 +813,9 @@ Diseño propuesto:
 2. **Publicar propiedades** (hecha). Decisiones técnicas en los ADR 0024 y 0031.
    - **Pestaña Difusión** de la ficha, con `portals:publish` o `portals:manage` y la función prendida:
      - Una fila por operación de la propiedad (venta, alquiler) en cada cuenta activa.
-     - Cada fila muestra el estado (Publicando…, En procesamiento, Pago requerido, Publicada, Pausada, Con error, Dada de baja), el tipo (simple o destacado), el último error, la última sincronización y el botón **Ver publicación**, que abre el aviso en el portal en otra pestaña. Si ML no informa el link del aviso, se arma con su ID (`https://articulo.mercadolibre.com.ar/MLA-…`).
-     - Acciones: **Publicar** (eligiendo simple o destacado), **Pausar** y **Reactivar**, **Pasar a destacado/simple**, **Sincronizar** y **Dar de baja** (con confirmación).
+     - Cada fila muestra el estado (Publicando…, En procesamiento, Pago requerido, Publicada, Pausada, Con error, Dada de baja), el plan (Plata, Oro u Oro Premium; los destacados de antes sin plan, como "Destacado"), el último error, la última sincronización y el botón **Ver publicación**, que abre el aviso en el portal en otra pestaña. Si ML no informa el link del aviso, se arma con su ID (`https://articulo.mercadolibre.com.ar/MLA-…`).
+     - Acciones: **Publicar** (eligiendo el plan), **Pausar** y **Reactivar**, **Cambiar plan**, **Sincronizar** y **Dar de baja** (con confirmación).
+     - **Planes (ADR 0062):** el plan del aviso es su tipo en ML: Plata, Oro u Oro Premium. El selector muestra cuántos quedan de cada uno en los paquetes de la cuenta ("quedan 59", "no te quedan", "sin límite"); uno sin cupo se ve deshabilitado, salvo el que ya tiene el aviso. Para un aviso nuevo se propone Plata. Si el destaque solo está en un paquete de destaques, el aviso se crea en Plata y después se destaca. Reactivar no consume cupo.
      - Mientras un aviso se publica, la pestaña se refresca sola.
    - **Un aviso por operación**: venta y alquiler son dos avisos (son categorías distintas de ML, y cada uno consume cupo).
    - **Antes de publicar** se revisa:
@@ -833,7 +834,8 @@ Diseño propuesto:
      - Vendida, alquilada, retirada, borrador o en la papelera → aviso cerrado. Cerrar es definitivo en ML: volver a mostrarlo es "Volver a publicar", un aviso nuevo.
      - Si el aviso ya está publicado y el contenido nuevo no se puede mandar (se sacó la operación, el precio pasó a "a consultar", falta un dato), el aviso **se pausa** con el motivo, para que ML no siga mostrando el precio viejo. Cuando se corrige, se manda y se reactiva.
      - Si ML está revisando el aviso, lo inactivó, espera un pago o lo pausó por moderación, no se intenta activarlo: queda pausado con el motivo hasta que se resuelva en ML.
-     - El tipo se compara como simple o destacado: un aviso vinculado de Tokko en Oro u Oro Especial ya es destacado y no se pasa a Oro Premium.
+     - Con plan, el tipo del aviso en ML tiene que ser ese (Oro no es Oro Premium); si ML no deja cambiarlo, el error lo dice en castellano. Sin plan (los destacados de antes), se compara como simple o destacado: un aviso vinculado de Tokko en Oro u Oro Especial ya es destacado y no se pasa a Oro Premium.
+     - Un aviso de otra cuenta de ML (vincular o ver sus visitas) dice eso, no que el portal no respondió (#321).
      - Después de crear el aviso se revisa qué guardó ML: si quedó sin descripción, se manda aparte; si no guardó ninguna foto, se vuelven a mandar. Un fallo en esa revisión queda en el log y no deshace el alta. Al editar, si el aviso no tiene descripción, se crea en lugar de reemplazarla.
      - Cada aviso nuevo lleva el ID de la publicación en el campo del vendedor. Si el alta se corta después de que ML creó el ítem, el reintento lo encuentra por ese campo y no publica otro.
    - **Errores.**
@@ -876,7 +878,7 @@ Diseño propuesto:
 3. **Vincular los avisos que hoy publica Tokko** (hecha, ADR 0033), sin republicarlos: conservan su antigüedad, sus visitas y sus consultas.
    - **Mi empresa → Portales → Avisos en MercadoLibre** lista los avisos activos de la cuenta de propiedades y después los pausados (marcados "Pausado en MercadoLibre"), con su operación, y propone la propiedad que tiene el código que Tokko cargó en el aviso. Se vincula con un clic. Pasados los 1.000 avisos, el listado sigue con `search_type=scan` (D‑07).
    - Los que no traen código, o están pausados, se vinculan **a mano desde la ficha**, en Difusión, pegando el link del aviso (Tokko lo muestra en cada propiedad).
-   - **Un aviso por operación:** el aviso de venta se vincula a la venta de la propiedad y el de alquiler, al alquiler. El aviso queda simple o destacado, como estaba.
+   - **Un aviso por operación:** el aviso de venta se vincula a la venta de la propiedad y el de alquiler, al alquiler. El aviso queda con el plan que tiene en ML (su tipo de aviso).
    - **Las unidades de los emprendimientos** que Tokko publicó sueltas se vinculan a la unidad, desde su ficha. Se sincronizan como cualquier propiedad. Una unidad no se publica suelta desde el sistema: va con su emprendimiento (etapa 4). Los avisos sueltos conviven con el del emprendimiento.
    - El aviso **queda como lo dejó Tokko** hasta que cambie algo de la propiedad en el sistema; desde ahí lo actualiza el sistema.
    - Antes de vincular en producción hay que apagar la publicación de Tokko en MercadoLibre.

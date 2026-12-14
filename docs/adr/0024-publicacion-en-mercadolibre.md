@@ -65,6 +65,7 @@ La etapa 2 de #14 publica las propiedades del panel en MercadoLibre: el equipo p
   - El árbol se guarda un día en memoria.
 - **Contacto:** el de la sucursal del captador, con su WhatsApp como `phone2`.
 - **Tipo de aviso:** simple = `silver` y destacado = `gold_premium`.
+  - **Actualización (ADR 0062):** el aviso se publica con un plan, que es su tipo de aviso: Plata, Oro u Oro Premium, según el cupo de los paquetes de la cuenta.
 - **Tokens:** `MercadoLibreTokens` lee las credenciales con la fila de la cuenta bloqueada y renueva el access token si vence en menos de 5 minutos. Si ML rechaza el refresh, la publicación pide volver a conectar la cuenta.
 
 ## Consecuencias

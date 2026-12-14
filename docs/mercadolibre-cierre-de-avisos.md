@@ -1,19 +1,33 @@
 # MercadoLibre: los avisos que creamos se cierran solos
 
-Bitácora de la investigación, para retomarla sin releer todo. Última actualización: 2026-12-11.
+Bitácora de la investigación, para retomarla sin releer todo. Última actualización: 2026-12-13.
+
+**Prueba con paquete y revisión de Norde (§32).** El usuario confirmó que la integración publicó con la cuenta de prueba tras asignarle un paquete inmobiliario. En Norde, la página pública muestra 157 inmuebles y quedan 83 cupos Plata. El panel indica «Finalizaste la publicación» para P0006 y P0007 sin identificar al responsable. Queda pendiente comparar con un alta manual en la misma cuenta.
+
+**Republicación de P0004 (§31).** El 13 de diciembre el aviso nuevo `MLA2382695829` cerró a los 2,945 segundos. El primer GET ya informó el cierre antes de que UAT registrara la baja local. La traza de UAT no contiene un pedido de cierre. El autor o regla sigue sin identificarse.
+
+**Seguimiento posterior al despliegue (§30).** P0004 sigue cerrado. P0006 y P0007 conservan intención activa sin ID remoto en el vínculo actual. Editar sus fichas o fotos puede volver a pedir un alta. El panel de salud puede contar como completada una tarea que falló para Mercado Libre.
+
+**Corrección verificada en UAT (§29).** El 12 de diciembre a las 13:13 de Argentina, Norde reconoció el cierre de P0004 al procesar una notificación de prueba. La ficha ya refleja la baja que Mercado Libre había registrado el día anterior. Sigue pendiente identificar el origen de esa baja.
+
+**Verificación por SSH (§27).** Para P0004, el conector de UAT registró solo el alta y la descripción, ambas con respuesta 201. No registró ningún envío de cierre. El proceso de Gestión notificó errores de interpretación de `/items/bulk` antes y después de la baja. Sigue pendiente identificar al actor o regla en Mercado Libre.
+
+**Nueva evidencia (§26).** Los 15 IDs de Norde en ocho fichas siguen cerrados. Ocho duraron entre 99 y 105 segundos desde el alta. P0004 se cerró a los 100,713 s mientras la ficha seguía disponible y UAT conservaba intención activa. Seis tareas de conciliación agotaron sus reintentos y el panel quedó en procesamiento. La atribución del cierre sigue abierta.
 
 **Estado de la causa: abierta.** En `MLA4304268826`, Mercado Libre devolvió `active` y registró el cierre unos **2,4 segundos después** de su última actualización activa. El log del conector registra el alta y la descripción al comienzo de la prueba. El historial de UAT registra el cierre detectado por el scheduler. El estado remoto y la notificación carecen de un campo que identifique al autor (§3.2 y §7).
 
-**Fallo adicional confirmado.** La app seguía usando `GET /items?ids=` después de su retiro. El 403 bloqueó intentos con candidatos previos. La migración a `GET /items/bulk` está verificada localmente con respuestas simuladas (§11), pendiente de prueba autenticada en UAT.
+**Contraste ampliado (§24).** Se identificaron 14 cierres de Norde en siete fichas, incluido uno Oro Premium. El panel del vendedor muestra APZ Inmobiliarias y Tokko Broker Publisher conectados. Hay dos fichas de Norde con otro aviso activo y dos pares activos con igual exposición y galerías coincidentes. Falta identificar quién ejecutó las bajas.
 
-**Canales externos agotados** (2026-12-11):
+**Fallo adicional confirmado.** La app seguía usando `GET /items?ids=` después de su retiro. El 403 bloqueó intentos con candidatos previos. Tras la migración a `GET /items/bulk`, el catálogo autenticado de UAT devolvió los 159 IDs activos (§24). La lectura del catálogo cubre una parte del flujo de publicación.
+
+**Soporte de Mercado Libre en revisión** (2026-12-11). El equipo especializado evaluará una posible relación con un antecedente de suspensión. Se espera respuesta por correo, sin plazo confirmado (§25). Los contactos previos quedan así:
 
 - **Tokko** dice que su integración no da de baja publicaciones creadas desde otras integraciones. No está probado, pero no hay a quién más preguntarle: no se le vuelve a consultar.
 - **El ejecutivo de cuentas de ML** no nos da soporte técnico porque no somos parte del Developer Partner Program. No se le pide nada más.
 
-Queda probarlo nosotros (§8).
+La investigación propia continúa con los controles de §8 y §24.
 
-**Control de UAT verificado.** Con el diagnóstico `9eb0e863` desplegado, Mercado Libre devolvió `payment_required` para `MLA4304270074`. La cuenta `3773207548` figura como `normal` y `test_user`, y la API de paquetes responde 404. El control aún requiere una cuenta de prueba con paquete capaz de activar el aviso (§10 y §13).
+**Primer control de UAT sin paquete (§10 y §13).** Con el diagnóstico `9eb0e863` desplegado, Mercado Libre devolvió `payment_required` para `MLA4304270074`. En ese momento la cuenta `3773207548` figuraba como `normal` y `test_user`, y la API de paquetes respondió 404. La prueba posterior con paquete se documenta en §32.
 
 **Cuenta real reconectada y portada original verificada.** Mercado Libre devolvió la misma huella de portada para el original cerrado de P0007 y su copia de prueba impaga. Ambos diagnósticos de portada dieron `action: empty` y `detections: []`. La cuenta tiene 81 cupos Plata libres y dos pares de avisos activos de una misma ficha (Plata y Oro Premium). La API consultada sigue sin atribuir los cierres a un actor ni a una regla (§18).
 
@@ -32,6 +46,8 @@ Queda probarlo nosotros (§8).
 - `pack_quota_assigned` es normal: lo tienen también los avisos activos de Tokko.
 
 ## 2. Entorno
+
+La tabla describe la cuenta de los cierres investigados. Al terminar la revisión del 13 de diciembre, UAT estaba conectado al vendedor de prueba (§32).
 
 | Dato                  | Valor                                                                                   |
 | --------------------- | --------------------------------------------------------------------------------------- |
@@ -68,6 +84,7 @@ Horas en UTC (Argentina = UTC-3).
 | `MLA4273081902` (P0003)               | 12-04 01:47:59 | 01:49:39 | 1 min 40 s  | UAT recibió pedido manual de baja a las 01:49:48.195, unos 9 s después   |
 | `MLA2354398509` (P0002)               | 12-05 18:44:42 | 18:46:23 | 1 min 41 s  | Reenvío de la descripción aparte                                         |
 | `MLA2366882565`                       | 12-09 12:24:55 | 12:26:34 | 1 min 39 s  |                                                                          |
+| `MLA2367805015` (NLA2251440)          | 12-09 18:16:49 | 18:18:54 | 2 min 05 s  | Terreno en venta, Oro Premium. Identificado en la revisión de §24        |
 | `MLA4301870564` (P0002)               | 12-10 15:51:35 | 16:09:04 | 17 min 29 s | Paquete recién pagado                                                    |
 | `MLA4301902314`                       | 12-10 16:25:01 | 16:38:16 | 13 min 15 s |                                                                          |
 | `MLA4302203738`                       | 12-10 17:37:54 | 17:46:31 | 8 min 37 s  | Atributos al nivel de Tokko (primera tanda)                              |
@@ -76,6 +93,7 @@ Horas en UTC (Argentina = UTC-3).
 | `MLA4304113042` (P0006)               | 12-11 02:07:04 | 02:08:46 | 1 min 42 s  | **Tienda Oficial 58922 enviada** (antes iba `null`). Calidad 0,5         |
 | `MLA4304091296` (P0006)               | 12-11 02:19:17 | 02:24:12 | 4 min 55 s  | Tópico `items` activado: llegan notificaciones                           |
 | `MLA4304268826` (alquiler, Mataderos) | 12-11 02:49:26 | 02:51:09 | 1 min 43 s  | Registro completo: **se activó a las 02:51:07 y se cerró 2,4 s después** |
+| `MLA2376305409` (P0004)               | 12-11 21:45:07 | 21:46:47 | 1 min 41 s  | Cerrado en ML. UAT siguió en procesamiento con intención activa (§26)    |
 
 Avisos de contraste:
 
@@ -254,7 +272,7 @@ Ya no se sugiere preguntarle a Tokko ni al ejecutivo de ML: los dos canales est�
 - **Logs de UAT**: logs de PM2 de `norde-gestion` en el VPS (`docs/deploy.md`). Mensajes útiles: `MercadoLibre listing created`, `MercadoLibre write sent`, `MercadoLibre item notification received`, `MercadoLibre listing not active`, `MercadoLibre listing active`, `MercadoLibre account has no usable official store`.
 - **Documentación de ML.** Usar el MCP de Developers en `es_ar`, sitio `MLA`. Para el cierre temprano, la FAQ general de ítems complementa la guía VIS y el ciclo de vida (§7). Para las consultas por lote, usar la guía de migración de §6.
 - **Leer un aviso sin token**: `GET /items/{id}` sin token da 403 `PA_UNAUTHORIZED_RESULT_FROM_POLICIES`. Hace falta el diagnóstico con la cuenta conectada.
-- **Logs por SSH**: la clave `norde_uat_deploy` no entra como `norde`; el acceso al VPS lo tiene que habilitar el usuario.
+- **Logs por SSH**. El acceso como `norde` fue rechazado. El 12 de diciembre se accedió con autorización explícita al VPS en modo de solo lectura para revisar los registros de Mercado Libre de Gestión (§27).
 - **Definición de atributos por categoría** (pública, sin token): `GET https://api.mercadolibre.com/categories/<id>/attributes`.
 - **Leer los logs ordenados**: filtrar las líneas con `MercadoLibre` del archivo `norde-gestion-out-<n>.log` más nuevo (el número cambia con cada deploy) y ordenarlas por el campo `time` (milisegundos). Enmascarar teléfonos y mails si aparecen.
 - **Novedades de ML revisadas.** WhatsApp es obligatorio desde el 01/10/2026. Los intentos con formato separado y el código ajustado posterior están en §5 y §6. La separación de permisos de Mercado Pago y los cambios de agendas de Chile quedaron fuera de este incidente.
@@ -536,3 +554,216 @@ node scripts/ops/mercadolibre-diagnostico.mjs observar <vendedor> <MLA nuevo> 20
 ```
 
 Emite una línea JSON con la primera lectura, cada cambio de `status`, `sub_status`, `tags`, `last_updated` o `stop_time` (y `parent_item_id`, `x-request-id` y hora UTC) y la última. Un pedido sin respuesta queda como `networkError`, distinto de una respuesta HTTP de Mercado Libre. Usa `MERCADOLIBRE_ACCESS_TOKEN` del entorno y verifica que el OAuth y el aviso sean del vendedor indicado.
+
+## 24. Contraste entre Norde y el resto de la cuenta del 11 de diciembre
+
+### Qué aplicaciones tienen acceso
+
+En [Aplicaciones conectadas del vendedor](https://www.mercadolibre.com.ar/accounts/my-apps) figuraban **APZ Inmobiliarias** y **Tokko Broker Publisher**. Al mismo tiempo, la consulta autenticada a `/users/781149187/applications` devolvía únicamente APZ. En esta cuenta, usar esa respuesta como inventario de todas las integraciones deja afuera a Tokko. En [Mis aplicaciones de Developers](https://developers.mercadolibre.com.ar/devcenter/) el ID OAuth de UAT, `4781940428730805`, aparecía en Producción como aplicación sin certificar. La aplicación con nombre Norde Propiedades en revisión tenía otro ID.
+
+El panel de aplicaciones muestra la conexión, sin historial de escrituras por MLA. La [ayuda de Tokko](https://dudas.tokkobroker.com/es/articles/2547612-como-saber-cuantas-publicaciones-disponibles-y-usadas-hay-en-mercadolibre-mercado-libre) contempla avisos creados en el portal o desde otro CRM dentro de «Fuera de Tokko». También incluye ahí avisos sin sucursal. Esa clasificación no demuestra que Tokko finalice avisos ajenos.
+
+### Cómo se reconstruyó la muestra
+
+- El [panel por últimas altas](https://vendedores.mercadolibre.com.ar/publicaciones?page=1&sort=CREATE_LAST&tab=ALL) mostraba 412 publicaciones y 159 activas. La más reciente era `MLA4304268826`. El ID citado en el chat de ayuda como posible alta manual es el mismo que devolvió el POST de Norde de §3.2. Sigue faltando un ejemplo independiente de creación manual. El control `MLA2372094093` se creó desde Tokko y se finalizó a mano.
+- `list_remote_listings` devolvió 50 + 50 + 50 + 9 IDs distintos. Se leyeron en detalle 100 avisos con `diagnose_portal_listings`. Fueron 75 activos seleccionados por operación, zona o referencia repetida, los 14 cerrados de Norde y 11 cierres de comparación, incluido el control de Tokko. La API no identifica al creador de cada activo. La muestra es dirigida y no permite calcular una tasa de éxito por aplicación.
+- Para cada ficha se cotejó `seller_custom_field` con el ID local de `get_property_listings`. Las siete búsquedas por `sku` sin filtro de estado recuperaron los 14 IDs conocidos de Norde. P0002 devolvió 3, P0003 2, P0006 4, NAPZ0001 2, P0007 1, NPH1977645 1 y NLA2251440 1. Las siete consultas por `seller_sku` devolvieron cero. Los 14 tenían `closed`, `pack_quota_assigned`, tienda 58922, cero infracciones y ninguna moderación visible. Las duraciones se miden desde el alta. Solo P0007 tiene una lectura activa fechada antes del cierre.
+- En 19 de los 75 activos aparece el atributo `SUGGESTED_PARENT_ID`, aunque los 75 tienen `parent_item_id: null`. Por ejemplo, `MLA2340569143` referencia a `MLA4223741196`, que cerró 424 ms antes del alta del primero. Ninguno de los 19 señala un cierre de Norde. Conviene mirar ambos campos al buscar sucesores. La sugerencia por sí sola no identifica quién pidió una republicación.
+
+### Dos propiedades con un aviso anterior que sigue activo
+
+| Ficha                              | Alta de Norde                                                                                                                       | Aviso anterior                                                                                                                 | Comparación                                                                                                                                                                                                                                                                |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PH en Villa Luro, NPH1977645       | [MLA2366882565](https://inmueble.mercadolibre.com.ar/MLA-2366882565-alquiler-villa-luro-ph-2-ambientes-_JM), Plata, 9 dic.          | [MLA4205222612](https://inmueble.mercadolibre.com.ar/MLA-4205222612-alquiler-villa-luro-ph-2-ambientes-_JM), Plata, 16 nov.    | Coinciden Acassuso al 5500, coordenadas, título, ARS 700.000, 47 m² totales, 45 cubiertos, distribución y requisitos publicados. El activo carece de `PROPERTY_CODE`. Los textos difieren en viñetas y firma. Ninguna de las 11 huellas de imagen coincide entre galerías. |
+| Terreno en San Vicente, NLA2251440 | [MLA2367805015](https://terreno.mercadolibre.com.ar/MLA-2367805015-venta-terreno-campo-daromy-san-vicente-_JM), Oro Premium, 9 dic. | [MLA3786970020](https://terreno.mercadolibre.com.ar/MLA-3786970020-venta-terreno-campo-daromy-san-vicente-_JM), Plata, 14 ago. | Coinciden `PROPERTY_CODE`, título, USD 40.000 y ubicación a menos de un metro. Superficie de 1.086,72 y 1.086 m² respectivamente. Las ocho huellas difieren.                                                                                                               |
+
+El cierre del terreno amplía la muestra a cuatro categorías y dos exposiciones. Se verificó la vinculación local, el alta a las 18:16:49.156 UTC y el cierre a las 18:18:54.440 UTC. El [validador](https://developers.mercadolibre.com.ar/es_ar/validador-de-publicaciones) devolvió 204 sin advertencias para el cuerpo **actual** de `MLA401687`, con ocho fotos, 15 atributos y 932 caracteres de descripción frente a los 890 históricos. Referencia `5a44f4f6-e6ea-4710-8f7f-c754670306fe`. El vínculo quedó idéntico antes y después. Los paquetes conservaron 81 cupos Plata y 40 destaques Oro Premium libres.
+
+En los diez alquileres activos del inventario, siete eran departamentos y tres PH. Ninguno estaba en Mataderos ni tenía el precio de P0007. Entre los 46 departamentos en venta revisados, ninguno coincidió en precio con P0002, P0003, P0006 o NAPZ0001. La búsqueda por fotos detectó que las tres huellas de NAPZ0001 (`MLA4301902314` y `MLA4302203738`) se repiten en el mismo orden en P0006 (`MLA4304091296`). Son controles con material compartido.
+
+### Dos pares activos incluso con la misma exposición
+
+Se comprobaron 15 referencias repetidas que abarcan 31 IDs activos. Dos grupos incluyen un par con el mismo tipo de publicación. La comparación usa `picture_hash` de portada y secundarias por posición.
+
+| Referencia  | IDs activos                       | Datos coincidentes                                                                                                                                                                               |
+| ----------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| NAP14525441 | `MLA2325687667` y `MLA2325702919` | Ambos Plata en `MLA1473`. Las 17 huellas coinciden, igual que precio, ubicación, título y 89 de 90 atributos. Solo cambia `ORIGINAL_PUBLICATION_DATE`. Las altas se separan por 17 min 55,807 s. |
+| NHO7649150  | `MLA4035800484` y `MLA4035848840` | Ambos Oro Premium, las 30 huellas y los 83 atributos coinciden. Las altas se separan por 7,659 s. Hay un tercer ID Plata, `MLA4035848746`.                                                       |
+
+Estos pares demuestran convivencia en la lectura actual. Se desconoce si tuvieron esa exposición desde su creación. La [FAQ de cierres tempranos](https://developers.mercadolibre.com.ar/es_ar/que-es-mensajeria/items-atributos-de-envio-y-dimensiones) mantiene la duplicación como hipótesis para casos concretos. Las coincidencias por sí solas no explican todos los cierres.
+
+### Diferencias que conviene aislar
+
+| Dato persistido       | 14 cierres de Norde                                        | 75 activos examinados                                 |
+| --------------------- | ---------------------------------------------------------- | ----------------------------------------------------- |
+| `seller_custom_field` | 14 con el ID local                                         | 75 sin valor                                          |
+| Teléfono principal    | 9 ausentes y 5 con `country_code: +549`                    | 75 con `+54`, área y teléfono                         |
+| WhatsApp              | 9 con `54` sin área separada y 5 con `549` y área separada | 51 con `549` y 24 con `+549`, todos con área separada |
+
+El control confirmado de Tokko tiene el campo interno vacío y teléfono principal con `+54`. Las siete fichas de UAT usan hoy la misma sucursal, con dos móviles distintos. `contactOf` toma sus datos y `sellerContact` usa `+549` para un móvil principal. La [guía de alta](https://developers.mercadolibre.com.ar/es_ar/pagos/publica-inmueble) describe el principal como opcional y pide WhatsApp con `54` y número nacional completo. Los datos guardados y los cuerpos de alta pueden diferir. Cambiar el prefijo sin comprobar el número puede dejar un contacto incorrecto. Eliminar el ID local también impediría recuperar altas sin respuesta mediante la búsqueda por SKU de `#createdBefore`.
+
+El siguiente control de menor costo es contrastar un ID **ya existente** de alta manual confirmada con esos campos, fechas, fotos y referencias. Si se autoriza una prueba futura, elegir una ficha real sin otro aviso y fotos propias inéditas, registrar los envíos de §23 y observar desde el alta hasta al menos 20 minutos después y de nuevo más tarde. Distinguir alta nueva de `/relist`, que puede heredar datos. Si el panel también reproduce el cierre sin intervención de APZ, el código de alta de Norde deja de ser una condición necesaria. Si sobrevive, comparar primero el teléfono principal con un fijo real de la sucursal, conservando la referencia y el WhatsApp. La atribución a Tokko exige evidencia de una escritura o un control separado que aísle esa integración.
+
+## 25. Derivación a soporte especializado y antecedente de suspensión
+
+El 11 de diciembre el usuario compartió el resumen de una consulta nueva. Soporte confirmó la derivación al equipo especializado para investigar los cierres y evaluar si guardan relación con un antecedente de suspensión. Registró la solicitud de prioridad y seguimiento, con respuesta por correo y sin plazo ni aceleración garantizados. El resumen no incluye número de la nueva consulta, fecha de la suspensión ni regla aplicada.
+
+La consulta recoge el reporte de cierres automáticos de avisos creados tanto a mano como por integración y un intento de republicación sin éxito. Falta identificar un ID creado directamente desde el panel y, si lo hubo, el ID resultante de la republicación. El alta de `MLA4304268826` está registrada en Norde (§3.2). La baja manual de `MLA2372094093` es un caso distinto.
+
+Al volver a consultar al vendedor `781149187` en UAT, la cuenta seguía activa, sin acción requerida y con publicación, venta y facturación habilitadas, sin códigos de restricción. El paquete Plata conservaba 81 cupos libres. Esta lectura describe el estado actual. Queda pendiente conocer qué controles se ejecutaron en el momento de cada alta.
+
+- `MLA4304268826` seguía cerrado con cupo asignado, sin moderación visible ni infracciones. El dato que permitiría atribuir el cierre es el evento que lo finalizó el **11 de diciembre a las 02:51:09.900 UTC** (10 de diciembre, 23:51:09.900 de Argentina), incluida la aplicación solicitante si vino por API o la regla si fue una acción interna.
+- La referencia de soporte `MLA4291747576` (Oro Premium) y `MLA4291747522` (Plata), ambos de la ficha `NAP14935927`, seguían activos. Se crearon el 8 de diciembre con 17,621 s de diferencia, entre los primeros cierres de Norde y el de P0007. Existieron altas que persistieron en ambas exposiciones durante el período investigado. Falta contrastar el momento y el alcance de la suspensión con esa secuencia.
+
+## 26. P0004 y contraste del 12 de diciembre
+
+### Cierre remoto y estado local
+
+El [workflow de UAT de la revisión 1a21016f](https://github.com/Toffias/norde-propiedades/actions/runs/48878878730) terminó con éxito el 11 de diciembre a las 21:36:48 UTC. La auditoría de P0004, los trabajos de UAT y el diagnóstico autenticado de `MLA2376305409` permiten ordenar estos hechos. Todas las horas de la tabla son UTC del 11 de diciembre.
+
+| Hora         | Hecho                                                                                                                                      |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| 21:45:03.485 | Gestión registró el pedido de publicación. La ficha estaba disponible desde el 8 de diciembre.                                             |
+| 21:45:07.122 | Mercado Libre creó el aviso Plata de venta de departamento en Mataderos.                                                                   |
+| 21:45:07.823 | El scheduler guardó el ID y el estado `processing`. Es el último evento de la ficha en el historial consultado.                            |
+| 21:46:46.312 | Se creó una tarea de conciliación 1,523 s antes del cierre. Esta hora mide el alta de la tarea y se desconoce el estado remoto al crearla. |
+| 21:46:47.835 | Mercado Libre registró el cierre (18:46:47.835 de Argentina). Última actualización a las 21:46:47.866.                                     |
+| 22:13:48.468 | Terminó el último de los seis trabajos fallidos de conciliación de ese ID, todos con cinco reintentos.                                     |
+
+El día 12, UAT conservaba `processing` e intención `active`. La lectura directa de Mercado Libre devolvió `closed`, `pack_quota_assigned`, sin etiquetas, sin moderación y cero infracciones. El SKU devolvió solo el ID original. No hay lectura intermedia de `active` para P0004. El historial no registra baja ni pérdida de disponibilidad. En el código, [ReconcileListing](../packages/core/src/portals/application/commands/reconcile-listing.ts) lee y refleja el estado. [SyncListing](../packages/core/src/portals/application/commands/sync-listing.ts) solo envía el cierre si [la planificación](../packages/core/src/portals/domain/listing.ts) determina que la intención o la disponibilidad lo requieren.
+
+El nuevo intento de P0007 fue distinto. La auditoría registró dos pedidos de publicación a las 21:43:39 y 21:44:11 UTC con errores de sincronización, separados por una solicitud de baja local. La búsqueda por SKU conserva únicamente el original de las 02:49. No se cuentan esos dos intentos como otros cierres remotos.
+
+### Evidencia que cambia la comparación
+
+- En la relectura de los 15 IDs, ocho duraron de 99,465 a 104,737 s. La repetición es compatible con un proceso automático alrededor del fin del procesamiento. Solo P0007 tiene una lectura activa fechada. Los 15 conservan cupo asignado sin infracciones ni moderación visible.
+- El usuario confirmó la baja intencional del PH de Acassuso `MLA4205222612` el 11 de diciembre a las 21:26:17.457 de Argentina. Dejó la misma combinación de estado, subestado, etiquetas y ausencia de infracciones. Tanto en ese PH como en P0004 la última actualización fue 31 ms después del cierre. El PH estuvo publicado durante semanas y se excluye de los cierres tempranos. El inventario pasó a 158 IDs distintos con 82 cupos Plata disponibles. Los dos avisos de `NAP14935927` seguían activos.
+- Las [cuatro imágenes de P0004](https://webuat.nordepropiedades.com.ar/propiedades/departamento-en-venta-en-mataderos-p0004) muestran una fachada residencial y tres vistas del mismo local comercial. Las posiciones 2 y 3 comparten la huella `33f18fba31beaf32d69bf016b53acaff`. Los cuatro diagnósticos devolvieron `empty` sin detecciones. La descripción local estaba vacía. El pie configurado y el texto remoto miden 40 caracteres. El [validador](https://developers.mercadolibre.com.ar/es_ar/validador-de-publicaciones) devolvió 204 sin advertencias para el cuerpo actual, referencia `44bf3678-8d60-4e23-99b9-2c541158e0b5`. En 15 departamentos en venta seleccionados por título y zona Mataderos, ninguno coincidía en precio y la ubicación más cercana estaba a unos 508 m. P0004 ya usaba WhatsApp con país 54 y sin área separada.
+- Al comparar las huellas completas en orden, los dos IDs de [NAPZ0001](https://webuat.nordepropiedades.com.ar/propiedades/departamento-de-apz-p0005) y los cuatro de P0006 compartían las mismas tres imágenes pese a sus distintas direcciones. En la ficha de Mataderos una de ellas muestra una terraza frente al agua y montañas. Las tres altas de P0002 repetían otra galería y los dos intentos de P0003 repetían su única imagen promocional (§12). Once altas se reducen así a tres galerías. La [FAQ de Mercado Libre](https://developers.mercadolibre.com.ar/es_ar/que-es-mensajeria/items-atributos-de-envio-y-dimensiones) menciona duplicados y controles de imágenes. Los resultados motivan revisar el contenido, pero no acreditan que haya actuado un filtro.
+
+### Por qué el panel quedó en procesamiento
+
+El catálogo usa `/items/bulk` completo y pudo leer las cuatro páginas. La conciliación, la búsqueda de candidatos antes del alta y el enriquecimiento de consultas usan [selección de campos](https://developers.mercadolibre.com.ar/es_ar/api-docs-es/items-y-busquedas) con `body.*`. Hubo fallas en los tres flujos. El error genérico `PortalUnavailable` también puede significar que el lector recibió una respuesta con formato inesperado.
+
+Se ejecutaron 16 pruebas existentes y cinco simulaciones locales de [MercadoLibreAccountReader](../packages/infra/src/adapters/portals/mercadolibre/mercadolibre-account-reader.ts), todas con resultado esperado y sin escrituras remotas. Un lote completo reflejó `closed`. Un HTTP 403 global provocó lectura directa y recuperó el estado. Un HTTP 200 con solo `body` o sin el `id` exterior produjo `PortalUnavailable` sin lectura directa. Un 403 dentro de una entrada omitió el ítem. Falta capturar la respuesta filtrada real para determinar cuál fue el error. Esta falla de lectura explica cómo puede quedar desactualizado el panel y no ejecuta un cierre.
+
+La revisión de logs pendiente se completó en §27. El antecedente de suspensión sigue sin fecha ni correlación acreditada.
+
+## 27. Trazas de P0004 y control de baja intencional
+
+Se leyeron por SSH únicamente eventos de Mercado Libre en los logs de PM2 de `norde-gestion`. En la captura del proceso 157, los registros filtrados abarcaron del 11 de diciembre a las 21:40:27 UTC al 12 de diciembre a las 15:06:56 UTC. El [conector](../packages/infra/src/adapters/portals/mercadolibre/mercadolibre-portal-connector.ts) registra el envío antes de efectuar la solicitud. Hubo dos envíos y dos respuestas en ese intervalo. Los horarios siguientes son UTC del día 11.
+
+| Envío        | Respuesta    | Solicitud                               | HTTP | `x-request-id`                         |
+| ------------ | ------------ | --------------------------------------- | ---- | -------------------------------------- |
+| 21:45:06.567 | 21:45:07.273 | `POST /items` de P0004                  | 201  | `fc0805b5-27db-485c-a73d-c764124f52c3` |
+| 21:45:07.440 | 21:45:07.645 | `POST /items/MLA2376305409/description` | 201  | `e701e4de-9bc7-41e6-bd8b-5ec5f3aa565f` |
+
+El alta devolvió `not_yet_active`, con fotos y cupo pendientes, sin advertencias. El cierre fue a las **21:46:47.835 UTC**, 100,190 s después de la última respuesta de escritura. No hubo `PUT`, envío sin respuesta ni llamada a `/relist` en esa traza. Los dos registros históricos de `PUT` encontrados correspondían a una única solicitud rechazada con HTTP 400 para `MLA4304270074`, de la cuenta de prueba, a las 13:46:49 UTC. La evidencia hace muy improbable una baja solicitada por el conector instrumentado de UAT para P0004.
+
+### Notificaciones alrededor del cierre
+
+P0004 generó cuatro notificaciones al crearse. La siguiente llegó a las 21:46:46.018, 1,817 s antes del cierre. Las tres últimas permiten comparar las horas de recepción en Norde con las de P0007 y del PH cuya baja confirmó el usuario. Los tiempos relativos se calculan respecto al `stop_time` de cada aviso.
+
+| Aviso                                      | Antepenúltima | Penúltima |  Última |
+| ------------------------------------------ | ------------: | --------: | ------: |
+| P0004, `MLA2376305409`                     |     −1.232 ms |   −582 ms | +191 ms |
+| P0007, `MLA4304268826` (§3.2, hora de log) |     −1.762 ms |   −827 ms |  +94 ms |
+| PH, `MLA4205222612` (baja intencional)     |     −1.033 ms |   −152 ms | +253 ms |
+
+APZ recibió los tres eventos del PH con `linked: false` y los ocho de P0004 con `linked: true`, todos con `attempts: 1`. Está verificada la entrega a APZ de eventos de un aviso ajeno a sus vínculos. La similitud de tiempos no identifica el origen. Para P0004, incluso el último `sentAt` (21:46:47.549) precede al `stop_time` por 286 ms. No se puede asignar un estado a cada evento solo por su hora.
+
+### Lecturas fallidas
+
+El proceso 157 registró 190 mensajes `Unexpected MercadoLibre response` en `/items/bulk` en la ventana consultada, sumando todos los flujos. Ya ocurría con P0007 a las 21:43:42.391 y se repitió a las 21:45:09.604 tras el alta de P0004. Los registros más cercanos al cierre fueron a las 21:46:41.613 y 21:46:52.765. Los 403 cercanos a los intentos de P0007 fueron de visitas y contactos. El mensaje de bulk indica una respuesta que el código no pudo interpretar y omite su estructura. Para aislar el campo que falla queda comparar por GET el mismo ID con y sin selección de campos, registrando solo el HTTP y los nombres y tipos de las claves devueltas.
+
+La pregunta pendiente para el caso abierto de soporte es qué originó la finalización de `MLA2376305409` a las 21:46:47.835 UTC. Si fue una petición de API, interesa el ID de la aplicación que la envió. Si fue un control interno, interesa el código de la regla. Los identificadores de la tabla corresponden a las dos altas de contenido, no a la baja.
+
+## 28. Corrección local de la lectura de avisos
+
+El catálogo pudo leer el lote completo en UAT. Las otras tres consultas agregaban `attributes=body.*`. Como los logs no guardaron el cuerpo de las respuestas rechazadas, se desconoce qué campo o estructura causó el error. El cambio elimina esa diferencia y conserva la validación por ID.
+
+- **Estado individual.** Para una notificación o consulta de un solo aviso se usa `GET /items/{id}`. Un 404 explícito se interpreta como aviso inexistente. Un 200 vacío, un ID distinto o un 403 devuelven un error de lectura y no generan una baja local.
+- **Lotes.** La conciliación de varios avisos, la verificación previa al alta y la asociación de contactos a fichas usan `GET /items/bulk?ids=…` como el catálogo, con hasta 20 IDs por pedido. Se transfiere más información por lote. Los logs de estado conservan solo los campos de diagnóstico.
+- **Reintentos.** Si falta un candidato, su referencia o el estado de un aviso propio, la verificación se interrumpe antes de publicar o republicar. Un `seller_custom_field` explícitamente nulo permite descartar un candidato sin referencia.
+
+Las pruebas locales simulan la transición de procesamiento a cierre de P0004, respuestas incompletas y reintentos. El cambio no reejecuta tareas agotadas ni modifica las llamadas de baja. Queda validar en UAT, tras el despliegue, que la lectura individual y la de lote coincidan para `MLA2376305409` y que el panel refleje el estado remoto después de la conciliación. Para esa verificación alcanza con consultar los avisos existentes.
+
+## 29. Despliegue en UAT y verificación de P0004
+
+El [PR #301](https://github.com/Toffias/norde-propiedades/pull/301) se integró en `uat` como `14dd8b2c`. La [corrida de UAT](https://github.com/Toffias/norde-propiedades/actions/runs/48994828126) pasó los controles, el despliegue y la verificación del commit y las aplicaciones. Producción quedó omitida.
+
+El 12 de diciembre de 2026, después del despliegue y antes de la prueba, Norde todavía indicaba `processing` con intención `active`. La consulta directa a Mercado Libre devolvía `closed` para `MLA2376305409`. Las seis tareas fallidas habían agotado sus reintentos.
+
+Se envió una sola notificación de prueba de tipo `items` a UAT, identificada con `attempts: 0`, sin indicar un estado. El endpoint respondió 200 a las 16:13:01 UTC. **Esta notificación fue una prueba nuestra** y debe excluirse del análisis de entregas espontáneas del portal. A las 16:13:03.046 UTC (13:13:03 de Argentina), la misma publicación pasó a `unpublished` con intención `closed` y el mensaje «El aviso se cerró en MercadoLibre.». Una segunda lectura confirmó el cambio.
+
+La cola de conciliación individual pasó de cero a una tarea completada, con las mismas seis fallidas históricas. La cola de envío al portal y los cupos se mantuvieron sin cambios. La nueva consulta a Mercado Libre conservó el mismo ID y el cierre original del 11 de diciembre a las 21:46:47.835 UTC. El catálogo también devolvió 20 avisos de un total de 158. Como excluye los cerrados, esa lectura por lote solo verifica el funcionamiento del catálogo. La prueba de P0004 verifica la conciliación individual y deja abierta la causa del cierre remoto.
+
+## 30. Seguimiento del 12 de diciembre después del despliegue
+
+Revisión de solo lectura alrededor de las 16:12 de Argentina. Los horarios de esta sección son de Argentina.
+
+### Altas que podrían reintentarse
+
+P0006 y P0007 están disponibles. Sus vínculos actuales tienen `status: error`, `intent: active` y carecen de `externalId`. P0006 conserva un rechazo por recurso obsoleto y P0007 muestra que el portal no respondió. En la captura no había envíos en curso ni reintentos en cola. Los tres trabajos fallidos de envío de las últimas 36 horas eran de P0007 y habían terminado el día anterior.
+
+La [consulta diaria](../packages/infra/src/portals/drizzle-listing-repository.ts#L162) exige un ID externo, por lo que deja fuera estos dos casos. En cambio, [cambiar la ficha o sus fotos](../apps/gestion/src/jobs/event-subscriptions.ts#L830) solicita sincronización por propietario. Si la cuenta y la ficha siguen habilitadas y se superan las validaciones, [el plan elige crear](../packages/core/src/portals/domain/listing.ts#L388). El conector primero busca antecedentes propios y puede intentar republicar un cerrado. En P0007, el campo `seller_custom_field` del cerrado `MLA4304268826` coincide con el ID interno del vínculo actual. P0004, con intención cerrada y estado despublicado, queda fuera de esa ruta.
+
+**Prioridad operativa.** Evitar que un cambio común de ficha o fotos reactive un alta fallida sin una decisión explícita, conservando la recuperación de un alta ya creada cuya respuesta se haya perdido. Mostrar en el panel cuándo se agotaron los reintentos. Probar que editar P0007 en ese estado no envía un alta ni una republicación y que el reintento explícito mantiene la protección contra duplicados.
+
+### Tareas completadas con fallas parciales
+
+El panel de salud mostraba una conciliación diaria completada y cero fallidas en 24 horas. A las 06:00:29.865, el proceso 157 registró `Unexpected MercadoLibre response` en `/items/bulk` y `Portal listings reconciliation failed` para propiedades. La conciliación de emprendimientos revisó cero avisos. [El coordinador](../apps/gestion/src/jobs/event-subscriptions.ts#L802) registra el error y sigue hasta terminar. [La tarea periódica de consultas](../apps/gestion/src/container.ts#L2631) también ignora el resultado de disponibilidad. Conviene medir por portal la última lectura exitosa y la última fallida, además del resultado de la tarea.
+
+En el proceso 157, entre el 11 a las 18:40 y el 12 a las 13:10, hubo 112 mensajes de fallo de lectura de consultas de Mercado Libre. Cada uno coincidió a menos de 100 ms con un error de interpretación de `/items/bulk`. Son intentos de lectura, no un conteo de personas ni de consultas perdidas.
+
+En el proceso 160, hasta la revisión, no aparecieron errores de `/items/bulk`. Entraron ocho consultas nuevas a las 13:20 y una a las 14:40. Esas dos lecturas registraron 36 resultados duplicados en conjunto, cero omitidos y cero rechazados. La única notificación de tipo `items` observada fue la prueba de P0004. Falta observar un cambio espontáneo posterior al despliegue.
+
+### Diferencias con el catálogo
+
+Las cuatro páginas devolvieron 158 IDs únicos sin pausa. El catálogo encontró coincidencia por código para 61 avisos de 49 fichas de UAT. Entre esas 49, solo `NAP12040363` figuraba reservada. Su vínculo local está pausado, con intención activa y sin ID remoto. La consulta directa confirmó dos avisos activos de venta con ese mismo `PROPERTY_CODE`, `MLA2211849985` (Oro Premium) y `MLA4098585216` (Plata). Ambos tienen `seller_custom_field` nulo. El vínculo pausado no controla esos dos IDs. Verificar en el sistema de origen si la reserva de UAT sigue vigente antes de actuar. Una coincidencia de código no identifica a la aplicación que publicó.
+
+## 31. Republicación de P0004 del 13 de diciembre de 2026
+
+Horas de Argentina (UTC−3). Se cotejaron el [tráfico registrado en UAT](https://appuat.nordepropiedades.com.ar/mi-empresa/actividad-mercadolibre?q=MLA2382695829), la auditoría de la ficha y la lectura autenticada de ambos MLA. La hora de cada solicitud es la de inicio.
+
+| Hora         | Hecho                            | Evidencia                                                                                                                 |
+| ------------ | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| 13:55:26.679 | Solicitud desde Gestión          | `property.portal_publish_requested` sin excepción `allowDuplicate` en la auditoría                                        |
+| 13:55:28.900 | POST /items/MLA2376305409/relist | HTTP 201, `MLA2382695829`, `not_yet_active`, `pack_quota_pending`. ID de solicitud `d3979a63-e1fb-4528-a43c-bcf1b2c5c0ef` |
+| 13:55:29.670 | Creación remota                  | El vencimiento inicialmente devuelto era el 9 de septiembre de 2027 a las 04:00 UTC                                       |
+| 13:55:29.988 | PUT de datos del nuevo MLA       | HTTP 200, sigue pendiente. ID `65460221-3fa4-42e9-883b-df641324dc02`                                                      |
+| 13:55:30.537 | PUT de descripción               | HTTP 200. ID `fcf01a87-5d6d-4746-81a9-c562589eb411`                                                                       |
+| 13:55:30.733 | Auditoría de Norde               | `property.portal_processing`                                                                                              |
+| 13:55:32.615 | Nuevo `stop_time` remoto         | 2,945 s después de `date_created`. No se observó un estado activo intermedio                                              |
+| 13:55:33.322 | GET /items/MLA2382695829         | HTTP 200, `closed`, `pack_quota_assigned`, `dragged_visits`. ID `50880b5d-489d-473f-a57d-8d5144801c38`                    |
+| 13:55:33.489 | Auditoría de Norde               | `property.portal_unpublished` del scheduler, posterior a la respuesta del GET                                             |
+
+Las tres escrituras omitieron `status` y `deleted`. La advertencia del PUT indica que Mercado Libre agregó el atributo calculado `HAS_LOWER_PRICE`. El GET del aviso nuevo informa al anterior como `parent_item_id`. La etiqueta `relist` y el subestado `deleted` son del anterior. El evento recibido a las 13:57:09.332 fue posterior al cierre ya observado. La actualización remota de las 13:57:06.316 no cambió el `stop_time`.
+
+La cuenta permitía publicar, con 83 cupos Plata libres al consultar. La consulta de infracciones devolvió cero y no hubo última moderación visible. Las posiciones 2 y 3 de la galería siguen compartiendo huella. Las cuatro fotos dieron `empty` sin detecciones y la descripción mide 40 caracteres. De 157 IDs distintos del catálogo, ninguno tenía la referencia P0004 ni el mismo título. Había 22 sin referencia. La búsqueda por SKU devolvió solo el nuevo ID. No se puede concluir que la causa fuera duplicación, calidad, una solicitud de otra aplicación o una regla de la cuenta.
+
+En la prueba estaba desplegado `4a63aac2` (#317). El [despliegue de la revisión que incluye #318 y #319](https://github.com/Toffias/norde-propiedades/actions/runs/49125194767) había fallado por timeout SSH al preparar el release. El reintento fue autorizado. El control de #318 se dirige a intentos sin ID y #319 agrega observaciones de lectura. En este caso se republicó un MLA conocido y la baja quedó reflejada en menos de un segundo.
+
+El [reintento del despliegue](https://github.com/Toffias/norde-propiedades/actions/runs/49125194767/job/151155035457) terminó con éxito. A las 14:06 de Argentina se verificó por SSH el commit activo `3c656568ca109c133cfb0c1d390465394012329d` y las colas `observe-120` y `observe-300` sin reintentos. El vínculo seguía despublicado con intención cerrada y no hubo escrituras en `/items` después del cierre. Los controles nuevos se programan para futuras altas y republicaciones, sin efecto retroactivo.
+
+## 32. Prueba con paquete y revisión de la cuenta de Norde del 13 de diciembre de 2026
+
+El usuario confirmó que pudo publicar desde la integración después de asignarle un paquete inmobiliario a la cuenta de prueba. Durante la revisión, `list_portal_accounts` mostró a UAT conectado al vendedor de prueba `3773207548`. Quedan por registrar el MLA del alta exitosa y cuánto tiempo permaneció activa. Se desconoce si corresponde al intento anterior `MLA4304270074`.
+
+### Tienda Oficial y página pública
+
+- En [Mi página](https://vendedores.mercadolibre.com.ar/mi-pagina/resumen?from=menu_mkt) el diseño de la tienda figuraba **ACTIVA**. La [página pública de Norde](https://www.mercadolibre.com.ar/pagina/nordepropiedades) abrió correctamente y su sección [Inmuebles](https://listado.mercadolibre.com.ar/pagina/nordepropiedades/inmuebles/) devolvió 157 resultados, la misma cantidad de avisos activos que mostraba el panel.
+- La [dirección histórica de la Tienda Oficial](https://tienda.mercadolibre.com.ar/norde-propiedades) devolvió «No encontramos resultados para tu búsqueda». El estado `offline` de la tienda `58922` (`status_id: 3`, vínculo `LINKED`) proviene de la lectura anterior de la API (§2). El panel no mostró ese campo y la sesión de UAT correspondía al tester, por lo que no se pudo actualizar esa lectura para Norde.
+- [Mis marcas](https://vendedores.mercadolibre.com.ar/brand-hub) ofrecía validar la marca y mostraba un recordatorio general para mantener la vigencia de las tiendas oficiales. No se observó una restricción específica de Norde vinculada a esa validación. P0006 y P0007 ya se habían cerrado con `official_store_id: 58922` enviado (§3).
+
+### Paquete, facturación y avisos
+
+El [Resumen](https://vendedores.mercadolibre.com.ar/resumen) mostraba el **Pack 240 AMBA Mensual** activo, 83 cupos Plata disponibles y renovación el 3 de enero de 2027. En [Facturación](https://vendedores.mercadolibre.com.ar/billing/resume) figuraba vencida la factura de noviembre por $2.300.015,98, con vencimiento el 8 de diciembre. El panel advertía sobre posibles restricciones. Ya había cierres el 4 y el 5 de diciembre (§3), por lo que ese vencimiento no explica toda la serie.
+
+En Gestión de publicaciones, tanto [P0006 (`MLA4304113042`)](https://vendedores.mercadolibre.com.ar/publicaciones?page=1&sort=DEFAULT&search=4304113042&tab=ALL) como [P0007 (`MLA4304268826`)](https://vendedores.mercadolibre.com.ar/publicaciones?page=1&sort=DEFAULT&search=4304268826&tab=ALL) figuraban como **«Inactiva · Finalizaste la publicación»**. Ninguno de los dos IDs aparecía entre las [siete publicaciones con infracciones y moderaciones](https://vendedores.mercadolibre.com.ar/publicaciones?page=1&sort=DEFAULT&tab=MODERATION), incluidas las tres que el resumen destacaba por incumplir políticas.
+
+### Atribución y próximo control
+
+En [Aplicaciones conectadas](https://vendedores.mercadolibre.com.ar/accounts/my-apps) seguían figurando **APZ Inmobiliarias** y **Tokko Broker Publisher**. El mensaje de cierre no identifica a una persona, una aplicación ni una regla interna. La coexistencia de ambas integraciones merece revisión, pero no hay evidencia que atribuya las bajas a Tokko (§24 y §27). La consulta fue de solo lectura.
+
+Queda pendiente identificar un alta manual verificable en la cuenta de Norde. Si se autoriza una prueba nueva, crear desde la web de Mercado Libre un aviso real sin duplicados, con fotos inéditas, sin usar APZ, Tokko ni la opción «Republicar». Registrar el MLA, la hora del alta y los cambios de estado durante al menos 20 minutos y volver a consultar más tarde. Si también se cierra, el problema se reproduce sin que APZ cree el aviso. Las aplicaciones seguirían conectadas, por lo que el resultado por sí solo tampoco identificaría al responsable.

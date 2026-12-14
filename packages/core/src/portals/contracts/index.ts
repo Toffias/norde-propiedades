@@ -101,6 +101,8 @@ export interface PortalAccountView {
   readonly isConnected: boolean;
   /** El portal rechazó las credenciales: no sincroniza nada hasta volver a conectarla. */
   readonly needsReconnect: boolean;
+  /** `sandbox`: el ambiente de pruebas del portal; sus avisos no se ven en el sitio. */
+  readonly environment: PortalEnvironmentValue;
   readonly accountName: string | undefined;
   /** El ID de la cuenta en el portal: en Zonaprop, el código de inmobiliaria. */
   readonly externalAccountId: string | undefined;
@@ -198,6 +200,113 @@ export interface PortalItemDiagnosisView {
    * infracciones, los tipos de aviso disponibles, la salud y sus acciones.
    */
   readonly probes: Readonly<Record<string, unknown>>;
+}
+
+// ---------- Soporte de Zonaprop ----------
+
+/**
+ * Contra qué ambiente del portal trabaja el panel: `sandbox` es el de pruebas de Zonaprop, que no
+ * publica en el sitio (sus avisos no tienen página pública).
+ */
+export const PORTAL_ENVIRONMENT_VALUES = ['production', 'sandbox'] as const;
+export type PortalEnvironmentValue = (typeof PORTAL_ENVIRONMENT_VALUES)[number];
+
+export const ZONAPROP_DIAGNOSE_MAX = 5;
+
+/** Un código de aviso de Zonaprop (`codigoAviso`): el nuestro, o el que le puso Tokko. */
+const ZonapropCodeSchema = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9_-]{1,64}$/, 'Usá el código del aviso en Zonaprop (codigoAviso).');
+
+/**
+ * Qué leer de Zonaprop: publicaciones del sistema (su ID, de get_property_listings), códigos de
+ * aviso sueltos y, con `includeAccount`, el estado de la cuenta.
+ */
+export const DiagnoseZonapropInputSchema = z
+  .object({
+    listingIds: z.array(z.uuid()).max(ZONAPROP_DIAGNOSE_MAX).default([]),
+    codes: z
+      .array(
+        z.object({
+          code: ZonapropCodeSchema,
+          kind: z.enum(LISTING_OWNER_KIND_VALUES).default('property'),
+        }),
+      )
+      .max(ZONAPROP_DIAGNOSE_MAX)
+      .default([]),
+    includeAccount: z.boolean().default(false),
+  })
+  .refine((input) => input.listingIds.length + input.codes.length <= ZONAPROP_DIAGNOSE_MAX, {
+    path: ['listingIds'],
+    message: `Pedí hasta ${String(ZONAPROP_DIAGNOSE_MAX)} avisos por vez.`,
+  })
+  .refine((input) => input.includeAccount || input.listingIds.length + input.codes.length > 0, {
+    path: ['listingIds'],
+    message: 'Pedí al menos un aviso, o el estado de la cuenta.',
+  });
+export type DiagnoseZonapropInput = z.input<typeof DiagnoseZonapropInputSchema>;
+
+/**
+ * Una lectura de soporte: el status HTTP que dio el portal y su cuerpo, sin token, sin secretos y
+ * sin datos personales. `unreachable`: el portal no respondió.
+ */
+export interface PortalProbeView {
+  readonly status: number | 'unreachable';
+  readonly body: unknown;
+}
+
+/** Lo que Zonaprop dice de un aviso, endpoint por endpoint. */
+export interface ZonapropListingDiagnosisView {
+  /** El ID de la publicación del sistema, si se pidió por publicación. */
+  readonly listingId: string | undefined;
+  readonly code: string;
+  readonly kind: ListingOwnerKindValue;
+  /** Cómo la tiene guardada el sistema, si se pidió por publicación. */
+  readonly local: PropertyListingView | undefined;
+  readonly probes: Readonly<Record<string, PortalProbeView>>;
+}
+
+/** Una publicación pedida que no se pudo leer en Zonaprop, y por qué. */
+export interface ZonapropSkippedListingView {
+  readonly listingId: string;
+  /** No existe, es de otro portal, o nunca llegó a Zonaprop (no tiene código). */
+  readonly reason: 'NotFound' | 'OtherPortal' | 'NeverSent';
+}
+
+export interface ZonapropDiagnosisView {
+  readonly environment: PortalEnvironmentValue;
+  /** El código de inmobiliaria de la cuenta conectada. */
+  readonly agencyCode: string;
+  readonly listings: readonly ZonapropListingDiagnosisView[];
+  readonly skipped: readonly ZonapropSkippedListingView[];
+  /** Créditos, calidad, reputación, callbacks y si la inmobiliaria sigue asociada a Norde. */
+  readonly account: Readonly<Record<string, PortalProbeView>> | undefined;
+}
+
+export const ZONAPROP_TEST_LEAD_EVENTS = ['CONTACTO', 'CONTACTO_MENSAJE'] as const;
+
+/**
+ * Una consulta de prueba sobre un aviso, solo en el sandbox de Zonaprop: o la publicación del
+ * sistema, o el código del aviso.
+ */
+export const SendZonapropTestLeadInputSchema = z
+  .object({
+    listingId: z.uuid().optional(),
+    code: ZonapropCodeSchema.optional(),
+    event: z.enum(ZONAPROP_TEST_LEAD_EVENTS).default('CONTACTO_MENSAJE'),
+  })
+  .refine((input) => (input.listingId === undefined) !== (input.code === undefined), {
+    path: ['listingId'],
+    message: 'Indicá la publicación o el código del aviso, uno de los dos.',
+  });
+export type SendZonapropTestLeadInput = z.input<typeof SendZonapropTestLeadInputSchema>;
+
+export interface ZonapropTestLeadView {
+  readonly code: string;
+  readonly event: (typeof ZONAPROP_TEST_LEAD_EVENTS)[number];
+  /** Lo que respondió Zonaprop al generar el evento. */
+  readonly response: PortalProbeView;
 }
 
 /** Los avisos pedidos y los paquetes de la cuenta (activos y vencidos), tal cual los da el portal. */
@@ -368,6 +477,8 @@ export interface PropertyListingsView {
   /** Cuentas activas que publican ese tipo de aviso, y cómo se arma su aviso. */
   readonly portals: readonly PortalPublishingView[];
   readonly canPublish: boolean;
+  /** Los portales conectados a su ambiente de pruebas: sus avisos no tienen página pública. */
+  readonly sandboxPortals: readonly PortalValue[];
 }
 
 // ---------- Avisos que ya están en el portal (Tokko) ----------

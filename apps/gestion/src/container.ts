@@ -431,12 +431,14 @@ import {
   GetDevelopmentListings,
   GetPortalCredits,
   DiagnosePortalListings,
+  DiagnoseZonaprop,
   GetListingStats,
   GetPortalPackages,
   GetPropertyListings,
   EnablePortalLeadNotifications,
   LinkDevelopmentListing,
   LinkPortalListing,
+  SendZonapropTestLead,
   NotifyAccountLeads,
   NotifyListingChanged,
   NotifyPortalLeads,
@@ -589,11 +591,13 @@ import {
   PortalListingCatalogsByProvider,
   PortalListingStatesByProvider,
   CachedPortalCredits,
+  ConfiguredPortalEnvironments,
   ZonapropAccountDirectory,
   PortalAccountDirectoriesByProvider,
   ZonapropApi,
   ZonapropLeads,
   ZonapropListingStates,
+  ZonapropSupportReader,
   ZonapropListingCatalog,
   ZonapropLocations,
   ZonapropPortalConnector,
@@ -854,8 +858,9 @@ function createPortalServices(
   const traffic = mercadoLibreTrafficStore(db, logger);
   const mlHttp = { fetch: traffic.fetch, logger };
   const authorizer = new MercadoLibreAuthorizer({ app: mercadoLibreApp(env), clock, ...mlHttp });
+  const zonapropConfig = zonapropApi(env);
   const zonaprop = new ZonapropApi({
-    config: zonapropApi(env),
+    config: zonapropConfig,
     logger,
     now: () => clock.now().getTime(),
     userAgent: `NordeGestion/1.0${env.MAIL_FROM_ADDRESS ? ` (${env.MAIL_FROM_ADDRESS})` : ''}`,
@@ -935,6 +940,9 @@ function createPortalServices(
     mercadoLibreConnector,
     traffic,
     diagnostics: new MercadoLibreListingDiagnostics({ tokens, ...mlHttp }),
+    zonapropSupport: new ZonapropSupportReader({ api: zonaprop }),
+    // Sandbox o producción, por la URL de la API de Zonaprop: el sandbox no tiene páginas públicas.
+    environments: new ConfiguredPortalEnvironments({ zonapropBaseUrl: zonapropConfig?.baseUrl }),
     states,
     reader,
     developments,
@@ -967,6 +975,8 @@ function createPortalsUseCases(
     mercadoLibre,
     mercadoLibreConnector,
     diagnostics,
+    zonapropSupport,
+    environments,
     reader,
     developments,
     catalog,
@@ -983,6 +993,7 @@ function createPortalsUseCases(
     listAccounts: new ListPortalAccounts({
       accounts,
       counter: new DrizzlePortalListingCountsQuery(db),
+      environments,
     }),
     // Solo para mostrar: recordados unos segundos (lo que consume créditos lee en vivo).
     getCredits: new GetPortalCredits({
@@ -993,6 +1004,19 @@ function createPortalsUseCases(
     getListingStats: new GetListingStats({ uow, reader: mercadoLibre, clock }),
     // Soporte, solo lectura: cómo ve MercadoLibre unos avisos y los paquetes (tool del MCP).
     diagnoseListings: new DiagnosePortalListings({ accounts, reader: diagnostics }),
+    // Soporte de Zonaprop (tools del MCP): lecturas en vivo y, solo en el sandbox, consultas de prueba.
+    diagnoseZonaprop: new DiagnoseZonaprop({
+      accounts,
+      uow,
+      support: zonapropSupport,
+      environments,
+    }),
+    sendZonapropTestLead: new SendZonapropTestLead({
+      accounts,
+      uow,
+      support: zonapropSupport,
+      environments,
+    }),
     validateMercadoLibreListing: new ValidateMercadoLibreListing({
       uow,
       reader,
@@ -1003,7 +1027,7 @@ function createPortalsUseCases(
     connectAccountWithCode: new ConnectPortalAccountWithCode({ uow, directory, clock }),
     disconnectAccount: new DisconnectPortalAccount({ uow, clock }),
     setAccountEnabled: new SetPortalAccountEnabled({ uow }),
-    getPropertyListings: new GetPropertyListings({ uow }),
+    getPropertyListings: new GetPropertyListings({ uow, environments }),
     requestPublication: new RequestPublication({
       uow,
       reader,
@@ -1015,7 +1039,7 @@ function createPortalsUseCases(
     }),
     listRemoteListings: new ListRemoteListings({ uow, catalog, properties: codes }),
     linkListing: new LinkPortalListing({ uow, catalog, reader, ids, clock }),
-    getDevelopmentListings: new GetDevelopmentListings({ uow }),
+    getDevelopmentListings: new GetDevelopmentListings({ uow, environments }),
     requestDevelopmentPublication: new RequestDevelopmentPublication({
       uow,
       developments,

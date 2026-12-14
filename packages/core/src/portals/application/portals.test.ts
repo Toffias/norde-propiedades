@@ -8,6 +8,7 @@ import {
   FakePortalConnector,
   InMemoryPortalListingCounter,
   InMemoryPortalsUnitOfWork,
+  FakePortalEnvironments,
 } from '../testing';
 import { CloseAccountListings } from './commands/close-account-listings';
 import { ConnectPortalAccount } from './commands/connect-portal-account';
@@ -39,6 +40,7 @@ function setup() {
     list: new ListPortalAccounts({
       accounts: uow.accounts,
       counter: new InMemoryPortalListingCounter(uow.listings),
+      environments: new FakePortalEnvironments(new Set(['zonaprop'])),
     }),
   };
 }
@@ -533,6 +535,7 @@ describe('ListPortalAccounts', () => {
           isEnabled: false,
           isConnected: true,
           needsReconnect: false,
+          environment: 'production',
           accountName: 'NORDEPROPIEDADES',
           externalAccountId: '123456789',
           connectedAt: new Date(NOW),
@@ -547,6 +550,7 @@ describe('ListPortalAccounts', () => {
           isEnabled: false,
           isConnected: false,
           needsReconnect: false,
+          environment: 'production',
           accountName: undefined,
           externalAccountId: undefined,
           connectedAt: undefined,
@@ -561,6 +565,7 @@ describe('ListPortalAccounts', () => {
           isEnabled: false,
           isConnected: false,
           needsReconnect: false,
+          environment: 'sandbox',
           accountName: undefined,
           externalAccountId: undefined,
           connectedAt: undefined,

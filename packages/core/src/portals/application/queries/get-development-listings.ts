@@ -7,6 +7,7 @@ import {
 } from '../../contracts';
 import { PORTAL_CATALOG, portalPublishes } from '../../domain/portal';
 import { toListingView } from '../listing-support';
+import { sandboxPortals, type PortalEnvironmentReader } from '../ports/portal-environment';
 import type { PortalsUnitOfWork } from '../ports/portals-transaction';
 import { parseInput, type ValidationFailedError } from '../portals-input';
 
@@ -17,7 +18,12 @@ export type GetDevelopmentListingsError = ForbiddenError | ValidationFailedError
  * emprendimientos. La ve quien publica o quien administra las cuentas.
  */
 export class GetDevelopmentListings {
-  constructor(private readonly deps: { readonly uow: PortalsUnitOfWork }) {}
+  constructor(
+    private readonly deps: {
+      readonly uow: PortalsUnitOfWork;
+      readonly environments: PortalEnvironmentReader;
+    },
+  ) {}
 
   async execute(
     input: DevelopmentListingsInput,
@@ -47,6 +53,10 @@ export class GetDevelopmentListings {
           unitsAsListings: PORTAL_CATALOG[a.portal].unitsAsListings,
         })),
       canPublish,
+      sandboxPortals: sandboxPortals(
+        this.deps.environments,
+        accounts.map((a) => a.portal),
+      ),
     });
   }
 }

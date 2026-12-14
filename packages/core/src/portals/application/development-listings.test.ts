@@ -16,6 +16,7 @@ import {
   developmentListingSource,
   listingSource,
   remoteDevelopment,
+  FakePortalEnvironments,
 } from '../testing';
 import { ChangeListingPlan } from './commands/change-listing-plan';
 import { LinkDevelopmentListing } from './commands/link-development-listing';
@@ -109,7 +110,7 @@ function setup() {
     requestSync: new RequestListingSync({ uow, clock }),
     unpublish: new UnpublishListing({ uow, clock }),
     changePlan: new ChangeListingPlan({ uow, directory, clock }),
-    list: new GetDevelopmentListings({ uow }),
+    list: new GetDevelopmentListings({ uow, environments: new FakePortalEnvironments() }),
     link: new LinkDevelopmentListing({ uow, catalog, developments, ids, clock }),
     remote: new ListRemoteDevelopments({
       uow,

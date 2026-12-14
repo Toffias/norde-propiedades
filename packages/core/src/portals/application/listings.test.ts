@@ -13,6 +13,7 @@ import {
   InMemoryPortalsUnitOfWork,
   LISTED_PROPERTY_ID,
   listingSource,
+  FakePortalEnvironments,
 } from '../testing';
 import { ChangeListingType } from './commands/change-listing-type';
 import { ChangeListingPlan } from './commands/change-listing-plan';
@@ -76,7 +77,7 @@ function setup() {
     changeType: new ChangeListingType({ uow, clock }),
     changePlan: new ChangeListingPlan({ uow, directory: new FakePortalAccountDirectory(), clock }),
     resync: new ResyncListing(deps),
-    list: new GetPropertyListings(deps),
+    list: new GetPropertyListings({ ...deps, environments: new FakePortalEnvironments() }),
   };
 }
 
@@ -835,6 +836,7 @@ describe('GetPropertyListings', () => {
       canPublish: true,
       portals: [{ portal: 'mercadolibre', listingScope: 'operation', choosesPlan: true }],
       listings: [{ id: listingId, status: 'published', permalink: 'https://ml.test/MLA1' }],
+      sandboxPortals: [],
     });
   });
 

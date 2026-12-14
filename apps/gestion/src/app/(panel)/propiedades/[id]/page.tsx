@@ -25,6 +25,7 @@ import {
   companyFeatures,
   propertyInternalExtrasEnabled,
   aiDescriptionEnabled,
+  getEnv,
   tours360Enabled,
 } from '../../../../config/env';
 import { getContainer } from '../../../../container';
@@ -39,6 +40,7 @@ import {
 import { MediaGallery } from '../../../../features/media/components/media-gallery';
 import { PropertyListings } from '../../../../features/portals/components/property-listings';
 import { loadListingStats, loadPortalCredits } from '../../../../features/portals/queries';
+import { PropertyWebCard } from '../../../../features/publications/components/web-publication-card';
 import { PropertyDetailHeader } from '../../../../features/properties/components/detail/property-detail-header';
 import { StatisticsView } from '../../../../features/properties/components/detail/statistics-view';
 import { ActiveReservationCard } from '../../../../features/properties/components/reservations/active-reservation-card';
@@ -331,18 +333,28 @@ async function renderTab(
         loadListingStats(listings.value.listings),
       ]);
       return (
-        <PropertyListings
-          propertyId={propertyId}
-          operations={detail.operations.map((operation) => operation.operation)}
-          view={{
-            ...listings.value,
-            canPublish: listings.value.canPublish && detail.deletedAt === undefined,
-          }}
-          isUnit={detail.development !== undefined}
-          isAvailable={detail.status === 'available' && detail.deletedAt === undefined}
-          plans={plans}
-          stats={stats}
-        />
+        <div className="flex flex-col gap-5">
+          <PropertyWebCard
+            propertyId={propertyId}
+            slug={detail.slug}
+            siteUrl={getEnv().PUBLIC_SITE_URL}
+            publishedOnWeb={detail.publication.publishedOnWeb}
+            isPubliclyListed={detail.isPubliclyListed}
+            canPublish={permissions.publish}
+          />
+          <PropertyListings
+            propertyId={propertyId}
+            operations={detail.operations.map((operation) => operation.operation)}
+            view={{
+              ...listings.value,
+              canPublish: listings.value.canPublish && detail.deletedAt === undefined,
+            }}
+            isUnit={detail.development !== undefined}
+            isAvailable={detail.status === 'available' && detail.deletedAt === undefined}
+            plans={plans}
+            stats={stats}
+          />
+        </div>
       );
     }
   }

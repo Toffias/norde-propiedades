@@ -17,6 +17,7 @@ import { notFound } from 'next/navigation';
 import {
   companyFeatures,
   developmentChancesEnabled,
+  getEnv,
   tours360Enabled,
 } from '../../../../config/env';
 import { getContainer } from '../../../../container';
@@ -35,6 +36,7 @@ import { loadListingStats, loadPortalCredits } from '../../../../features/portal
 import { DEVELOPMENT_TABS, type DevelopmentTab } from '../../../../features/developments/labels';
 import { DEVELOPMENT_READ_ERROR_MESSAGES } from '../../../../features/developments/messages';
 import { AttachmentsGrid } from '../../../../features/media/components/attachments-grid';
+import { DevelopmentWebCard } from '../../../../features/publications/components/web-publication-card';
 import { MediaGallery } from '../../../../features/media/components/media-gallery';
 import { MEDIA_LIST_ERROR_MESSAGES } from '../../../../features/media/messages';
 import { PROPERTY_LIST_ERROR_MESSAGES } from '../../../../features/properties/messages';
@@ -292,18 +294,31 @@ async function renderTab(
         loadPortalCredits(listings.value.portals.filter((p) => p.choosesPlan).map((p) => p.portal)),
         loadListingStats(listings.value.listings),
       ]);
+      const isMarketing = detail.status === 'marketing' && detail.deletedAt === undefined;
       return (
-        <DevelopmentListings
-          developmentId={developmentId}
-          publishableUnits={detail.availableUnitCount}
-          isMarketing={detail.status === 'marketing' && detail.deletedAt === undefined}
-          view={{
-            ...listings.value,
-            canPublish: listings.value.canPublish && detail.deletedAt === undefined,
-          }}
-          plans={plans}
-          stats={stats}
-        />
+        <div className="flex flex-col gap-5">
+          <DevelopmentWebCard
+            developmentId={developmentId}
+            name={detail.name}
+            slug={detail.slug}
+            siteUrl={getEnv().PUBLIC_SITE_URL}
+            isMarketing={isMarketing}
+            featured={detail.featured}
+            canEdit={permissions.edit}
+            canFeature={permissions.feature}
+          />
+          <DevelopmentListings
+            developmentId={developmentId}
+            publishableUnits={detail.availableUnitCount}
+            isMarketing={isMarketing}
+            view={{
+              ...listings.value,
+              canPublish: listings.value.canPublish && detail.deletedAt === undefined,
+            }}
+            plans={plans}
+            stats={stats}
+          />
+        </div>
       );
     }
     case 'historial': {

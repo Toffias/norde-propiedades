@@ -281,6 +281,7 @@ function ListingsPanel({
       {portals.map((portal) => {
         const option = publishingOf(portal, view);
         const canPublish = view.canPublish && view.portals.some((p) => p.portal === portal);
+        const sandbox = view.sandboxPortals.includes(portal);
         // Un emprendimiento es siempre un solo aviso, aunque el portal publique por operación.
         const whole = owner.kind === 'development' || option.listingScope === 'property';
         const rows = whole ? [undefined] : operations;
@@ -290,6 +291,11 @@ function ListingsPanel({
             title={PORTAL_LABELS[portal]}
             leading={<PortalMark portal={portal} />}
           >
+            {sandbox && (
+              <p className="mb-3 text-sm text-muted-foreground">
+                Ambiente de pruebas (sandbox): los avisos no se publican en el sitio del portal.
+              </p>
+            )}
             <ul className="flex flex-col divide-y divide-border">
               {rows.map((operation) => {
                 const listing = view.listings.find(
@@ -305,6 +311,7 @@ function ListingsPanel({
                     listing={listing}
                     stats={listing === undefined ? undefined : stats[listing.id]}
                     canPublish={canPublish}
+                    sandbox={sandbox}
                     publishes={publishes}
                     linksExisting={option.linksExisting}
                     isAvailable={isAvailable}
@@ -429,6 +436,7 @@ function ListingRow({
   listing,
   stats,
   canPublish,
+  sandbox,
   publishes,
   linksExisting,
   isAvailable,
@@ -445,6 +453,8 @@ function ListingRow({
   /** Visitas y contactos del aviso, si el portal los informa. */
   readonly stats: ListingStatsResult | undefined;
   readonly canPublish: boolean;
+  /** El portal está conectado a su sandbox: el aviso no tiene página pública. */
+  readonly sandbox: boolean;
   /** Si se puede publicar un aviso nuevo (una unidad solo vincula). */
   readonly publishes: boolean;
   /** Si se puede vincular un aviso que ya está online (lo publicó Tokko). */
@@ -571,7 +581,12 @@ function ListingRow({
           </span>
         )}
         {transition && <span className="text-sm text-muted-foreground">{transition}</span>}
-        {listing?.permalink && listing.status !== 'unpublished' && (
+        {sandbox && listing?.externalId !== undefined && listing.status !== 'unpublished' && (
+          <span className="ml-auto text-sm text-muted-foreground">
+            Aviso de prueba: sin página pública
+          </span>
+        )}
+        {!sandbox && listing?.permalink && listing.status !== 'unpublished' && (
           <Button asChild size="sm" variant="outline" className="ml-auto">
             <a
               href={listing.permalink}

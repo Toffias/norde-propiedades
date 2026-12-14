@@ -812,6 +812,9 @@ Diseño propuesto:
    - Auditoría: `portal_account.connected` y `portal_account.disconnected` (con la cuenta de ML antes y después), y `portal_account.enabled` y `portal_account.disabled`.
 2. **Publicar propiedades** (hecha). Decisiones técnicas en los ADR 0024 y 0031.
    - **Pestaña Difusión** de la ficha, con `portals:publish` o `portals:manage` y la función prendida:
+     - Arriba, la tarjeta **Sitio web de Norde**: si se muestra en la web ("En la web" o "No se muestra en la web"), el interruptor **Mostrar en la web** y el botón **Ver publicación**, que abre la ficha pública en otra pestaña (solo si se muestra y está configurada `PUBLIC_SITE_URL`).
+       - Propiedad: el interruptor es el mismo "Publicar en web" del menú Publicación (pide `properties:publish`); la web la muestra solo mientras está disponible.
+       - Emprendimiento: la web lo muestra mientras está "Comercializando", así que el interruptor cambia el estado (con confirmación, porque también pausa o reactiva sus avisos). Además tiene **Destacar en la web** (la ventana de bienvenida; uno solo, pide editar todos los emprendimientos y solo se destaca uno que se comercializa).
      - Una fila por operación de la propiedad (venta, alquiler) en cada cuenta activa.
      - Cada fila muestra el estado (Publicando…, En procesamiento, Pago requerido, Publicada, Pausada, Con error, Dada de baja), el plan (Plata, Oro u Oro Premium; los destacados de antes sin plan, como "Destacado"), el último error, la última sincronización y el botón **Ver publicación**, que abre el aviso en el portal en otra pestaña. Si ML no informa el link del aviso, se arma con su ID (`https://articulo.mercadolibre.com.ar/MLA-…`).
      - Acciones: **Publicar** (eligiendo el plan), **Pausar** y **Reactivar**, **Cambiar plan**, **Sincronizar** y **Dar de baja** (con confirmación).

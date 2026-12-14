@@ -64,7 +64,12 @@ import {
 import { Facts, InlineFormActions, InlineSection } from '../../../shared/components/inline-section';
 import { RichText } from '../../../shared/components/rich-text';
 import { RichTextField } from '../../../shared/components/rich-text-editor';
-import { RequiredLabel, descriptionIsEnough, usePortalRequiredConfirm } from '../portal-required';
+import {
+  RequiredLabel,
+  RequiredMark,
+  descriptionIsEnough,
+  usePortalRequiredConfirm,
+} from '../portal-required';
 import { AiDescriptionButton } from './ai-description-button';
 import { LocationMapView } from './location-map-view';
 
@@ -120,6 +125,15 @@ export function LocationSection({
 }) {
   const { address } = detail;
   const place = detail.locationPath.map((level) => level.name).join(' › ');
+  const placeText =
+    place === ''
+      ? [address.neighborhood, address.city, address.province]
+          .filter((part) => part !== '')
+          .join(', ')
+      : place;
+  // Como en el formulario: lo que un portal exige y está vacío lleva "(obligatorio)".
+  const requiredMark = (field: PortalRequiredFieldValue, missing: boolean) =>
+    missing && portalRequired.includes(field) ? { mark: <RequiredMark /> } : {};
   return (
     <InlineSection
       title="Ubicación"
@@ -139,16 +153,12 @@ export function LocationSection({
             { label: 'Dirección para publicar', value: text(detail.publishAddress) },
             {
               label: 'Ubicación',
-              value: text(
-                place === ''
-                  ? [address.neighborhood, address.city, address.province]
-                      .filter((part) => part !== '')
-                      .join(', ')
-                  : place,
-              ),
+              value: text(placeText),
+              ...requiredMark('location', placeText === ''),
             },
             {
               label: 'Coordenadas',
+              ...requiredMark('coordinates', detail.coordinates === undefined),
               value:
                 detail.coordinates === undefined ? (
                   <MissingCoordinates />
@@ -346,6 +356,7 @@ export function OperationsSection({
               key={operation.operation}
               operation={operation}
               showCommission={showCommission}
+              priceRequired={portalRequired.includes('price')}
             />
           ))}
           {missing.length > 0 && (
@@ -381,10 +392,14 @@ function money(cents: bigint, currency: PanelPropertyDetailOperation['currency']
 function OperationTile({
   operation,
   showCommission,
+  priceRequired,
 }: {
   readonly operation: PanelPropertyDetailOperation;
   readonly showCommission: boolean;
+  /** Los portales no publican sin precio ni "a consultar": se marca "(obligatorio)". */
+  readonly priceRequired: boolean;
 }) {
+  const unpriced = operation.priceCents === undefined || operation.priceOnRequest;
   const Icon = OPERATION_ICONS[operation.operation];
   return (
     <div className="flex flex-col gap-1.5 rounded-xl border border-border bg-muted/30 px-4 py-2.5">
@@ -395,7 +410,10 @@ function OperationTile({
           </span>
           <span className="truncate">{OPERATION_LABELS[operation.operation]}</span>
         </span>
-        {operation.priceOnRequest && <Badge variant="outline">A consultar</Badge>}
+        <span className="flex shrink-0 items-center gap-2 text-xs">
+          {priceRequired && unpriced && <RequiredMark />}
+          {operation.priceOnRequest && <Badge variant="outline">A consultar</Badge>}
+        </span>
       </div>
       <p
         className={cn(
@@ -645,7 +663,15 @@ export function DescriptionSection({
         <div className="flex flex-col gap-3">
           <Facts items={[{ label: 'Título para portales', value: detail.portalTitle }]} />
           <div className="flex flex-col gap-0.5">
-            <p className="text-xs text-muted-foreground">Descripción</p>
+            <p className="text-xs text-muted-foreground">
+              <RequiredLabel
+                required={
+                  portalRequired.includes('description') && !descriptionIsEnough(detail.description)
+                }
+              >
+                Descripción
+              </RequiredLabel>
+            </p>
             {detail.description === '' ? (
               <p className="text-sm">Sin descripción todavía.</p>
             ) : (

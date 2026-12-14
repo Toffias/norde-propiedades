@@ -71,7 +71,7 @@ import {
   InlineSection,
   type InlineFormControls,
 } from '../../../shared/components/inline-section';
-import { RequiredLabel, usePortalRequiredConfirm } from '../portal-required';
+import { RequiredLabel, RequiredMark, usePortalRequiredConfirm } from '../portal-required';
 import { centsToAmount } from './sections-listing';
 
 const numberFormat = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
@@ -148,10 +148,16 @@ export function CharacteristicsSection({
   readonly portalRequired: readonly PortalRequiredFieldValue[];
 }) {
   const c = detail.characteristics;
+  // Como en el formulario: lo que un portal exige y está vacío lleva "(obligatorio)".
+  const missingMark = (key: (typeof COUNT_FIELDS)[number] | SurfaceField) =>
+    c[key] === undefined && portalRequired.some((wanted) => wanted === key)
+      ? { mark: <RequiredMark /> }
+      : {};
   const facts = [
     ...COUNT_FIELDS.filter((key) => shown(visible, key)).map((key) => ({
       label: ATTRIBUTE_LABELS[key],
       value: count(c[key], key === 'ageYears' ? ' años' : ''),
+      ...missingMark(key),
     })),
     ...(shown(visible, 'parkingSpaces')
       ? [
@@ -164,6 +170,7 @@ export function CharacteristicsSection({
     ...SURFACE_FIELDS.filter((key) => shown(visible, visibilityOf(key))).map((key) => ({
       label: SURFACE_LABELS[key],
       value: count(c[key], key === 'frontM' || key === 'depthM' ? ' m' : ' m²'),
+      ...missingMark(key),
     })),
     ...(shown(visible, 'orientation')
       ? [

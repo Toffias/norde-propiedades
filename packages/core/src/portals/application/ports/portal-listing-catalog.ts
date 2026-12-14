@@ -59,18 +59,34 @@ export interface RemoteDevelopment {
 }
 
 /**
+ * El aviso buscado existe, pero es de otra cuenta del portal (en MercadoLibre, la lectura responde
+ * 403): no se puede vincular con la cuenta conectada (#321).
+ */
+export interface RemoteListingOfOtherAccountError {
+  readonly type: 'RemoteListingOfOtherAccount';
+}
+
+/**
  * Los avisos que la cuenta tiene online en el portal, para vincular los que publicó otro sistema
  * sin republicarlos.
  */
 export interface PortalListingCatalog {
-  /** Una página de avisos online. Con `remoteId`, solo ese aviso. */
+  /**
+   * Una página de avisos online. Con `remoteId`, solo ese aviso; si es de otra cuenta del portal,
+   * `RemoteListingOfOtherAccount`.
+   */
   online(input: {
     readonly portal: PortalId;
     readonly externalAccountId: string;
     readonly offset: number;
     readonly limit: number;
     readonly remoteId?: string;
-  }): Promise<Result<PageSlice<RemoteListing>, PortalNotConfiguredError | PortalUnavailableError>>;
+  }): Promise<
+    Result<
+      PageSlice<RemoteListing>,
+      PortalNotConfiguredError | PortalUnavailableError | RemoteListingOfOtherAccountError
+    >
+  >;
 
   /**
    * Los avisos online cuya clave interna o código es `reference` (el código de una propiedad):

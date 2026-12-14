@@ -3,7 +3,7 @@ import type { Id } from '../../shared/domain/id';
 import { err, ok, type Result } from '../../shared/domain/result';
 
 import type { ListingEvent } from './listing.events';
-import { PORTAL_CATALOG, type ListingOwnerKind, type PortalId } from './portal';
+import { PORTAL_CATALOG, listingTypeOfPlan, type ListingOwnerKind, type PortalId } from './portal';
 
 /**
  * Lo que muestra el panel de una publicación: en qué quedó en el portal. `processing` y
@@ -157,8 +157,8 @@ export interface ListingNotClosedError {
 }
 
 /**
- * El aviso de un emprendimiento no se pasa a simple o destacado: el tipo lo da el paquete de
- * emprendimientos (MercadoLibre) o el plan (Zonaprop).
+ * El aviso no se pasa a simple o destacado: en un emprendimiento el tipo lo da el paquete de
+ * emprendimientos (MercadoLibre); en los portales con plan, el plan (Zonaprop, MercadoLibre).
  */
 export interface ListingTypeFixedError {
   readonly type: 'ListingTypeFixed';
@@ -191,7 +191,7 @@ export class Listing extends AggregateRoot<ListingId, ListingEvent> {
       portal: input.portal,
       owner: input.owner,
       operation: input.operation,
-      listingType: input.listingType,
+      listingType: listingTypeOfPlan(input.portal, input.plan) ?? input.listingType,
       plan: input.plan,
       status: 'pending',
       intent: 'active',
@@ -232,7 +232,7 @@ export class Listing extends AggregateRoot<ListingId, ListingEvent> {
       portal: input.portal,
       owner: input.owner,
       operation: input.operation,
-      listingType: input.listingType ?? 'simple',
+      listingType: listingTypeOfPlan(input.portal, input.plan) ?? input.listingType ?? 'simple',
       plan: input.plan,
       status: 'published',
       intent: 'active',
@@ -384,7 +384,10 @@ export class Listing extends AggregateRoot<ListingId, ListingEvent> {
     if (this.#state.intent !== 'closed') return err({ type: 'ListingNotClosed' });
     this.#state = {
       ...this.#state,
-      listingType: input.listingType ?? this.#state.listingType,
+      listingType:
+        listingTypeOfPlan(this.#state.portal, input.plan) ??
+        input.listingType ??
+        this.#state.listingType,
       plan: input.plan,
       status: 'published',
       intent: 'active',
@@ -408,7 +411,7 @@ export class Listing extends AggregateRoot<ListingId, ListingEvent> {
     if (this.#state.intent !== 'closed') return err({ type: 'ListingNotClosed' });
     this.#state = {
       ...this.#state,
-      listingType: exposure.listingType,
+      listingType: listingTypeOfPlan(this.#state.portal, exposure.plan) ?? exposure.listingType,
       plan: exposure.plan,
       intent: 'active',
       status: 'pending',
@@ -429,7 +432,13 @@ export class Listing extends AggregateRoot<ListingId, ListingEvent> {
     listingType: ListingType,
     now: Date,
   ): Result<boolean, ListingClosedError | ListingTypeFixedError> {
-    if (this.#state.owner.kind === 'development') return err({ type: 'ListingTypeFixed' });
+    // En un emprendimiento lo da el paquete; en los portales con plan, el plan (MercadoLibre).
+    if (
+      this.#state.owner.kind === 'development' ||
+      PORTAL_CATALOG[this.#state.portal].choosesPlan
+    ) {
+      return err({ type: 'ListingTypeFixed' });
+    }
     if (this.#state.intent === 'closed') return err({ type: 'ListingClosed' });
     if (this.#state.listingType === listingType) return ok(false);
     this.#state = { ...this.#state, listingType, contentHash: undefined };
@@ -437,11 +446,15 @@ export class Listing extends AggregateRoot<ListingId, ListingEvent> {
     return ok(true);
   }
 
-  /** Cambia el plan (en Zonaprop, consume un crédito del plan nuevo). Sin cambios, `false`. */
+  /**
+   * Cambia el plan (en Zonaprop, consume un crédito del plan nuevo; en MercadoLibre, pasa el aviso
+   * a ese tipo, y con él a simple o destacado). Sin cambios, `false`.
+   */
   changePlan(plan: string, now: Date): Result<boolean, ListingClosedError> {
     if (this.#state.intent === 'closed') return err({ type: 'ListingClosed' });
     if (this.#state.plan === plan) return ok(false);
-    this.#state = { ...this.#state, plan, contentHash: undefined };
+    const listingType = listingTypeOfPlan(this.#state.portal, plan) ?? this.#state.listingType;
+    this.#state = { ...this.#state, plan, listingType, contentHash: undefined };
     this.requestSync(now);
     return ok(true);
   }

@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import { unwrap, unwrapErr } from '../../shared/testing';
 
-import { PORTAL_CATALOG, isPortalId, portalPublishes, type PortalId } from './portal';
+import {
+  PORTAL_CATALOG,
+  isPortalId,
+  listingTypeOfPlan,
+  portalPublishes,
+  requestedPlan,
+  type PortalId,
+} from './portal';
 import { PortalAccount, type PortalConnection } from './portal-account';
 
 const AT = new Date('2026-10-05T12:00:00Z');
@@ -37,8 +44,28 @@ describe('portal catalog', () => {
     expect(PORTAL_CATALOG.zonaprop).toMatchObject({ listingScope: 'property', choosesPlan: true });
     expect(PORTAL_CATALOG.mercadolibre).toMatchObject({
       listingScope: 'operation',
-      choosesPlan: false,
+      choosesPlan: true,
     });
+  });
+
+  it('chooses the MercadoLibre listing type as its plan', () => {
+    expect(listingTypeOfPlan('mercadolibre', 'silver')).toBe('simple');
+    expect(listingTypeOfPlan('mercadolibre', 'gold')).toBe('featured');
+    expect(listingTypeOfPlan('mercadolibre', 'gold_premium')).toBe('featured');
+    expect(listingTypeOfPlan('mercadolibre', undefined)).toBeUndefined();
+    // En Zonaprop el plan no define simple o destacado.
+    expect(listingTypeOfPlan('zonaprop', 'HOME')).toBeUndefined();
+    expect(requestedPlan('mercadolibre', { plan: undefined, listingType: 'simple' })).toBe(
+      'silver',
+    );
+    expect(requestedPlan('mercadolibre', { plan: undefined, listingType: 'featured' })).toBe(
+      undefined,
+    );
+    expect(requestedPlan('mercadolibre', { plan: 'gold', listingType: 'simple' })).toBe('gold');
+    expect(requestedPlan('zonaprop', { plan: undefined, listingType: 'simple' })).toBeUndefined();
+    // Reactivar un aviso pausado consume crédito solo en Zonaprop.
+    expect(PORTAL_CATALOG.mercadolibre.resumeConsumesCredit).toBe(false);
+    expect(PORTAL_CATALOG.zonaprop.resumeConsumesCredit).toBe(true);
   });
 
   it('recognizes only known portals', () => {

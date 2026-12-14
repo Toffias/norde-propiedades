@@ -2,6 +2,7 @@ import type { Result } from '../../../shared';
 import type { PortalId } from '../../domain/portal';
 import type { PortalUnavailableError } from './portal-authorizer';
 import type { PortalCredentialsMissingError } from './portal-connector';
+import type { RemoteListingOfOtherAccountError } from './portal-listing-catalog';
 
 /**
  * Lo que la gente hizo con un aviso en el portal: visitas y contactos de los últimos días, y las
@@ -30,5 +31,10 @@ export interface PortalListingStatsReader {
     readonly externalId: string;
     readonly endingAt: Date;
     readonly days: number;
-  }): Promise<Result<PortalListingStats, PortalUnavailableError | PortalCredentialsMissingError>>;
+  }): Promise<
+    Result<
+      PortalListingStats,
+      PortalUnavailableError | PortalCredentialsMissingError | RemoteListingOfOtherAccountError
+    >
+  >;
 }

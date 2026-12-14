@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { CachedPortalCredits } from './cached-portal-credits';
 
 const CREDITS: readonly PortalCredit[] = [
-  { plan: 'SIMPLE', available: 40, contracted: 50, publishes: 'property' },
+  { plan: 'SIMPLE', available: 40, unlimited: false, contracted: 50, publishes: 'property' },
 ];
 const INPUT = { portal: 'zonaprop', externalAccountId: '17310373' } as const;
 

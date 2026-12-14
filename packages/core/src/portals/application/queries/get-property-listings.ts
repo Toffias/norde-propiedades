@@ -37,9 +37,16 @@ export class GetPropertyListings {
       portals: accounts
         .filter((a) => a.canPublish && portalPublishes(a.portal, 'property'))
         .map((a) => {
-          const { listingScope, choosesPlan, linksExisting, unitsAsListings } =
+          const { listingScope, choosesPlan, defaultPlan, linksExisting, unitsAsListings } =
             PORTAL_CATALOG[a.portal];
-          return { portal: a.portal, listingScope, choosesPlan, linksExisting, unitsAsListings };
+          return {
+            portal: a.portal,
+            listingScope,
+            choosesPlan,
+            defaultPlan,
+            linksExisting,
+            unitsAsListings,
+          };
         }),
       canPublish,
     });

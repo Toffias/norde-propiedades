@@ -309,6 +309,7 @@ function ListingsPanel({
                     linksExisting={option.linksExisting}
                     isAvailable={isAvailable}
                     plans={option.choosesPlan ? (plans[portal] ?? NO_PLANS) : undefined}
+                    defaultPlan={option.defaultPlan}
                     onActed={onActed}
                   />
                 );
@@ -354,6 +355,7 @@ function publishingOf(portal: PortalValue, view: PropertyListingsView): PortalPu
     portal,
     listingScope: whole ? 'property' : 'operation',
     choosesPlan: whole,
+    defaultPlan: undefined,
     linksExisting: false,
     unitsAsListings: false,
   };
@@ -370,26 +372,42 @@ function plansFor(
   return plans?.ok ? plans.credits.filter((c) => c.publishes === kind) : [];
 }
 
+/** Si al plan le queda cupo (o no tiene límite). */
+function hasCredits(credit: PortalCreditView): boolean {
+  return credit.unlimited || credit.available > 0;
+}
+
+/**
+ * Los planes de la cuenta con lo que queda de cada uno. Uno sin cupo se muestra deshabilitado, salvo
+ * el que ya tiene el aviso.
+ */
 function PlanSelect({
   plans,
   value,
+  current,
   onChange,
   disabled,
 }: {
   readonly plans: readonly PortalCreditView[];
   readonly value: string | undefined;
+  /** El plan con que ya está el aviso: se puede dejar aunque no le quede cupo. */
+  readonly current?: string | undefined;
   readonly onChange: (plan: string) => void;
   readonly disabled: boolean;
 }) {
   return (
     <Select value={value ?? ''} onValueChange={onChange} disabled={disabled}>
-      <SelectTrigger className="w-[220px]" aria-label="Plan del aviso">
+      <SelectTrigger className="w-[240px]" aria-label="Plan del aviso">
         <SelectValue placeholder="Elegí el plan" />
       </SelectTrigger>
       <SelectContent>
         {plans.map((credit) => (
-          <SelectItem key={credit.plan} value={credit.plan} disabled={credit.available <= 0}>
-            {planLabel(credit.plan)} · {creditsLabel(credit.available)}
+          <SelectItem
+            key={credit.plan}
+            value={credit.plan}
+            disabled={!hasCredits(credit) && credit.plan !== current}
+          >
+            {planLabel(credit.plan)} · {creditsLabel(credit)}
           </SelectItem>
         ))}
       </SelectContent>
@@ -397,9 +415,10 @@ function PlanSelect({
   );
 }
 
-function creditsLabel(available: number): string {
-  if (available <= 0) return 'sin créditos';
-  return available === 1 ? '1 crédito' : `${String(available)} créditos`;
+function creditsLabel(credit: PortalCreditView): string {
+  if (credit.unlimited) return 'sin límite';
+  if (credit.available <= 0) return 'no te quedan';
+  return credit.available === 1 ? 'queda 1' : `quedan ${String(credit.available)}`;
 }
 
 function ListingRow({
@@ -414,6 +433,7 @@ function ListingRow({
   linksExisting,
   isAvailable,
   plans,
+  defaultPlan,
   onActed,
 }: {
   readonly owner: ListingOwner;
@@ -432,6 +452,8 @@ function ListingRow({
   readonly isAvailable: boolean;
   /** Solo en los portales con plan. */
   readonly plans: PortalCreditsResult | undefined;
+  /** El plan que se propone para un aviso nuevo, si el portal tiene uno (MercadoLibre: Plata). */
+  readonly defaultPlan: string | undefined;
   readonly onActed: () => void;
 }) {
   const [busy, startTransition] = useTransition();
@@ -441,8 +463,10 @@ function ListingRow({
   // El aviso de un emprendimiento no elige simple o destacado: lo da el paquete o el plan.
   const choosesType = !choosesPlan && owner.kind === 'property';
   const offeredPlans = plansFor(plans, owner.kind);
-  // Sin plan elegido de antemano: cada plan consume créditos distintos, lo decide quien publica.
-  const [plan, setPlan] = useState<string | undefined>(listing?.plan);
+  // El plan del aviso o, para uno nuevo, el del portal si le queda cupo (MercadoLibre: Plata). Sin
+  // plan por defecto (Zonaprop), lo decide quien publica: cada plan consume créditos distintos.
+  const proposed = offeredPlans.find((p) => p.plan === defaultPlan && hasCredits(p))?.plan;
+  const [plan, setPlan] = useState<string | undefined>(listing?.plan ?? proposed);
   const [confirming, setConfirming] = useState(false);
   const [linking, setLinking] = useState(false);
   // Los avisos que el portal ya tiene online de esta propiedad (los publicó otro sistema): se
@@ -512,8 +536,7 @@ function ListingRow({
     listingType: type,
     ...chosen,
   };
-  const planAvailable =
-    !choosesPlan || offeredPlans.some((p) => p.plan === plan && p.available > 0);
+  const planAvailable = !choosesPlan || offeredPlans.some((p) => p.plan === plan && hasCredits(p));
   const confirmed =
     canPublish &&
     publishes &&
@@ -542,7 +565,7 @@ function ListingRow({
           <span className="text-sm text-muted-foreground">
             {listing.plan !== undefined
               ? `Plan ${planLabel(listing.plan)}`
-              : choosesType
+              : owner.kind === 'property'
                 ? LISTING_TYPE_LABELS[listing.listingType]
                 : undefined}
           </span>
@@ -801,6 +824,7 @@ function ListingRow({
                   <PlanSelect
                     plans={offeredPlans}
                     value={plan}
+                    current={listing.plan}
                     onChange={setPlan}
                     disabled={busy}
                   />

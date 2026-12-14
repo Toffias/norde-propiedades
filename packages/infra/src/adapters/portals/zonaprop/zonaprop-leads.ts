@@ -216,7 +216,14 @@ export class ZonapropLeads implements PortalLeadSource, PortalLeadNotifications 
         limit: 1,
         remoteId,
       });
-      if (listing.isErr()) return err(listing.error);
+      if (listing.isErr()) {
+        // Zonaprop no informa avisos de otra cuenta: es una lectura que no se pudo hacer.
+        return err(
+          listing.error.type === 'RemoteListingOfOtherAccount'
+            ? { type: 'PortalUnavailable' }
+            : listing.error,
+        );
+      }
       if (this.#references.size >= MAX_REFERENCES) this.#references.clear();
       // Un aviso que ya no está online no tiene resumen: se recuerda sin clave.
       this.#references.set(remoteId, listing.value.items[0]?.reference);

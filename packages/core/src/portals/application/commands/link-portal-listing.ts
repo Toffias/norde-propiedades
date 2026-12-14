@@ -11,13 +11,16 @@ import {
 } from '../../../shared';
 import { LinkPortalListingInputSchema, type LinkPortalListingInput } from '../../contracts';
 import { Listing, type ListingOwner } from '../../domain/listing';
-import { PORTAL_CATALOG } from '../../domain/portal';
+import { PORTAL_CATALOG, requestedPlan } from '../../domain/portal';
 import type { PlanRequiredError } from '../listing-plan';
 import { contentFingerprint, listingAuditTarget, listingAuditValue } from '../listing-support';
 import type { ListingSourceReader } from '../ports/listing-source';
 import type { PortalNotConfiguredError, PortalUnavailableError } from '../ports/portal-authorizer';
 import type { PortalSyncError } from '../ports/portal-connector';
-import type { PortalListingCatalog } from '../ports/portal-listing-catalog';
+import type {
+  PortalListingCatalog,
+  RemoteListingOfOtherAccountError,
+} from '../ports/portal-listing-catalog';
 import type { PortalsUnitOfWork } from '../ports/portals-transaction';
 import { parseInput, type ValidationFailedError } from '../portals-input';
 import type {
@@ -59,6 +62,7 @@ export type LinkPortalListingError =
   | ListingPropertyNotFoundError
   | UnitPublishedWithDevelopmentError
   | RemoteListingNotFoundError
+  | RemoteListingOfOtherAccountError
   | RemoteListingIsDevelopmentError
   | RemoteListingOperationUnknownError
   | OperationNotOfferedError
@@ -149,7 +153,13 @@ export class LinkPortalListing {
         return err({ type: 'RemoteListingAlreadyLinked', owner: linked.owner });
       }
     }
-    const plan = remote.plan ?? parsed.value.plan;
+    // El plan que informa el portal; si no, el elegido; si no, el de un aviso simple (ML: Plata).
+    const plan =
+      remote.plan ??
+      requestedPlan(portal, {
+        plan: parsed.value.plan,
+        listingType: remote.listingType ?? 'simple',
+      });
     if (definition.choosesPlan && plan === undefined) return err({ type: 'PlanRequired' });
 
     // Una publicación dada de baja de la misma propiedad se reutiliza: hay una sola por portal.

@@ -42,7 +42,7 @@ function withPortals(
 }
 
 const PORTALS =
-  'Portales: mercadolibre (propiedades, un aviso por operación), mercadolibre_developments (emprendimientos en ML) y zonaprop (un aviso por propiedad, con plan).';
+  'Portales: mercadolibre (propiedades, un aviso por operación, con plan: silver, gold o gold_premium), mercadolibre_developments (emprendimientos en ML) y zonaprop (un aviso por propiedad, con plan).';
 const ASYNC =
   'Se procesa en segundo plano: leé el resultado con get_property_listings (o get_development_listings); si falla, el motivo queda en lastError.';
 const LISTING_ID =
@@ -112,7 +112,7 @@ export const PORTAL_TOOLS: readonly McpTool[] = [
   defineTool({
     name: 'publish_property',
     title: 'Publicar una propiedad en un portal',
-    description: `Publica una propiedad en un portal, o la vuelve a publicar. En MercadoLibre elegí la operación (sale, rent, temporary_rent) y simple o featured (destacado); en Zonaprop, el plan (get_portal_credits). Consume créditos del portal: confirmalo con el usuario. Si el portal ya tiene online avisos de la propiedad que publicó otro sistema (ListingAlreadyOnPortal), mostráselos al usuario y ofrecé vincular uno (link_listing); mandá allowDuplicate: true solo si el usuario decide publicar un aviso adicional, o si no se pudieron revisar (ListingsCheckUnavailable) y decide publicar igual. ${PORTALS} ${ASYNC}`,
+    description: `Publica una propiedad en un portal, o la vuelve a publicar. En MercadoLibre elegí la operación (sale, rent, temporary_rent) y el plan (silver = Plata, gold = Oro, gold_premium = Oro Premium; sin plan, silver); en Zonaprop, el plan. Los planes con cupo salen de get_portal_credits. Consume créditos del portal: confirmalo con el usuario. Si el portal ya tiene online avisos de la propiedad que publicó otro sistema (ListingAlreadyOnPortal), mostráselos al usuario y ofrecé vincular uno (link_listing); mandá allowDuplicate: true solo si el usuario decide publicar un aviso adicional, o si no se pudieron revisar (ListingsCheckUnavailable) y decide publicar igual. ${PORTALS} ${ASYNC}`,
     input: RequestPublicationInputSchema,
     run: (input, context) =>
       withPortals(context, (portals) => portals.requestPublication.execute(input, context.actor)),
@@ -163,7 +163,7 @@ export const PORTAL_TOOLS: readonly McpTool[] = [
   defineTool({
     name: 'change_listing_type',
     title: 'Cambiar un aviso a simple o destacado',
-    description: `Cambia un aviso de MercadoLibre entre simple y featured (destacado). ${LISTING_ID} ${ASYNC}`,
+    description: `Ya no aplica a las propiedades: en MercadoLibre y Zonaprop el tipo lo da el plan (usá change_listing_plan). Devuelve ListingTypeFixed. ${LISTING_ID} ${ASYNC}`,
     input: ChangeListingTypeInputSchema,
     run: (input, context) =>
       withPortals(context, (portals) => portals.changeListingType.execute(input, context.actor)),
@@ -171,7 +171,7 @@ export const PORTAL_TOOLS: readonly McpTool[] = [
   defineTool({
     name: 'change_listing_plan',
     title: 'Cambiar el plan de un aviso',
-    description: `Cambia el plan de un aviso de Zonaprop (SIMPLE, HOME…; los disponibles salen de get_portal_credits). ${LISTING_ID} ${ASYNC}`,
+    description: `Cambia el plan de un aviso: en Zonaprop SIMPLE, HOME…; en MercadoLibre silver, gold o gold_premium (destacarlo o pasarlo a simple). Los disponibles salen de get_portal_credits. ${LISTING_ID} ${ASYNC}`,
     input: ChangeListingPlanInputSchema,
     run: (input, context) =>
       withPortals(context, (portals) => portals.changeListingPlan.execute(input, context.actor)),

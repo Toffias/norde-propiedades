@@ -1,4 +1,5 @@
 import type {
+  RemoteListingOfOtherAccountError,
   ListingOperation,
   PortalId,
   PortalListingCatalog,
@@ -133,7 +134,9 @@ function toRemote(item: Item): RemoteListing {
     title: titleOf(item),
     operation: operationOf(item),
     listingType: listingTypeOf(item.listing_type_id),
-    plan: undefined,
+    // El plan es el tipo de aviso de ML, como está (`silver`, `gold`, `gold_premium`, o el
+    // `gold_special` de Tokko): así no se cambia hasta que se elija otro (ADR 0062).
+    plan: item.listing_type_id ?? undefined,
     location: location === '' ? undefined : location,
     permalink: item.permalink ?? undefined,
     // Tokko publica las unidades sueltas: cada aviso es de una propiedad.
@@ -162,15 +165,20 @@ export class MercadoLibreListingCatalog implements PortalListingCatalog {
     readonly offset: number;
     readonly limit: number;
     readonly remoteId?: string;
-  }): Promise<Result<PageSlice<RemoteListing>, CatalogError>> {
+  }): Promise<Result<PageSlice<RemoteListing>, CatalogError | RemoteListingOfOtherAccountError>> {
     const { portal, externalAccountId } = input;
     if (input.remoteId !== undefined) {
-      const items = await this.#items(portal, [input.remoteId]);
-      if (items.isErr()) return err(items.error);
-      // Solo un aviso de la cuenta, y que todavía se pueda tomar.
-      const own = items.value.filter(
-        (item) => item.seller_id === externalAccountId && LINKABLE_STATUSES.has(item.status),
-      );
+      const found = await this.#one(portal, input.remoteId);
+      if (found.isErr()) return err(found.error);
+      // De otra cuenta: ML no lo deja leer (403) o lo lee con otro vendedor (#321).
+      if (
+        found.value === 'forbidden' ||
+        (found.value && found.value.seller_id !== externalAccountId)
+      ) {
+        return err({ type: 'RemoteListingOfOtherAccount' });
+      }
+      // Solo un aviso que todavía se pueda tomar.
+      const own = found.value && LINKABLE_STATUSES.has(found.value.status) ? [found.value] : [];
       return ok({ items: own.map(toRemote), total: own.length });
     }
 
@@ -364,6 +372,25 @@ export class MercadoLibreListingCatalog implements PortalListingCatalog {
       }
     }
     return ok(items);
+  }
+
+  /** Un aviso por su ID: `undefined` si no existe, `forbidden` si ML no lo deja leer (otra cuenta). */
+  async #one(
+    portal: PortalId,
+    id: string,
+  ): Promise<Result<Item | 'forbidden' | undefined, CatalogError>> {
+    const read = await this.#api.get(portal, bulkItemsPath([id]));
+    if (read.isErr()) return err(catalogError(read.error));
+    const parsed = BulkItemsSchema.safeParse(read.value);
+    if (!parsed.success) {
+      this.#api.unexpected(portal, ML_BULK_ITEMS_PATH);
+      return err({ type: 'PortalUnavailable' });
+    }
+    const entry = parsed.data.find((e) => e.id === id);
+    if (entry?.status_code === 403) return ok('forbidden');
+    if (entry?.status_code !== 200) return ok(undefined);
+    const item = ItemSchema.safeParse(entry.body);
+    return ok(item.success && item.data.id === id ? item.data : undefined);
   }
 
   /** Los avisos con esos IDs, en el orden pedido. Los que ML no encuentra no están. */

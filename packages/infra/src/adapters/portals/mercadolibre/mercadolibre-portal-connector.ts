@@ -43,8 +43,9 @@ import {
   itemStateDetails,
 } from './mercadolibre-item-state';
 import {
-  ML_LISTING_TYPES,
   ML_MAX_TITLE,
+  hasListingType,
+  listingTypeIdOf,
   categoryOf,
   listingAttributes,
   itemPermalink,
@@ -52,7 +53,6 @@ import {
   listingPrice,
   listingProblems,
   listingTitle,
-  listingTypeOf,
   type MlAttribute,
   sellerContact,
 } from './mercadolibre-listing';
@@ -230,6 +230,42 @@ const OwnedItemSchema = z.object({
   seller_custom_field: z.string().nullable(),
   permalink: z.string().nullish(),
 });
+/** Con qué tipo se crea el aviso y, si hace falta, a cuál se destaca después. */
+interface Exposure {
+  readonly createAs: string;
+  readonly featureAs: string | undefined;
+}
+
+const PublicationPacksSchema = z.array(
+  z
+    .object({
+      package_type: z.string().nullish(),
+      listing_details: z
+        .array(
+          z
+            .object({
+              listing_type_id: z.string(),
+              remaining_listings: z.number().nullish(),
+            })
+            .loose(),
+        )
+        .nullish(),
+    })
+    .loose(),
+);
+
+const LISTING_TYPE_NAMES: Readonly<Record<string, string>> = {
+  silver: 'Plata',
+  gold: 'Oro',
+  gold_premium: 'Oro Premium',
+};
+
+/** El motivo, en castellano, cuando ML no deja pasar un aviso a otro tipo (#320). */
+function listingTypeRejected(listingTypeId: string): string {
+  const name = LISTING_TYPE_NAMES[listingTypeId] ?? listingTypeId;
+  return `MercadoLibre no dejó pasar el aviso a ${name}: revisá que la cuenta tenga cupo de ese plan en sus paquetes. El aviso sigue publicado como estaba.`;
+}
+
 const DevelopmentPacksSchema = z.array(
   z
     .object({
@@ -331,8 +367,10 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     if (existing.value.created !== undefined) {
       return ok({ ...existing.value.created, contentPending: true });
     }
+    const exposure = await this.#exposure(portal, user.value, listingTypeIdOf(content));
+    if (exposure.isErr()) return err(exposure.error);
     if (existing.value.closedId !== undefined) {
-      const relisted = await this.#relist(portal, existing.value.closedId, content);
+      const relisted = await this.#relist(portal, existing.value.closedId, content, exposure.value);
       if (relisted.isErr()) return err(relisted.error);
       if (relisted.value !== undefined) return ok(relisted.value);
     }
@@ -340,6 +378,7 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     if (store.isErr()) return err(store.error);
     const created = await this.#call(portal, 'POST', '/items', {
       ...draft.value,
+      listing_type_id: exposure.value.createAs,
       official_store_id: store.value,
     });
     if (created.isErr()) return err(created.error);
@@ -358,11 +397,12 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
       description: draft.value.description.plain_text,
       pictures: listingPictures(content.source),
     });
+    const featured = await this.#feature(portal, parsed.data.id, exposure.value);
     return ok({
       ...awaitingState(parsed.data),
       externalId: parsed.data.id,
       permalink: parsed.data.permalink ?? itemPermalink(parsed.data.id),
-      ...(confirmed ? {} : { contentPending: true }),
+      ...(confirmed && featured ? {} : { contentPending: true }),
     });
   }
 
@@ -517,13 +557,21 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
         htmlToText(content.source.description),
       );
       if (description.isErr()) return err(description.error);
-      // Se compara simple contra destacado: un aviso vinculado de Tokko en `gold` o `gold_special`
-      // ya es destacado y no se pasa a `gold_premium` (otro costo y otro cupo).
-      if (listingTypeOf(item.data.listing_type_id) !== content.listingType) {
+      // Con plan, el tipo de aviso tiene que ser ese (ADR 0062). Sin plan (un aviso de antes), se
+      // compara simple contra destacado: uno vinculado de Tokko en `gold` o `gold_special` ya es
+      // destacado y no se pasa a `gold_premium` (otro costo y otro cupo).
+      if (!hasListingType(item.data.listing_type_id, content)) {
+        const listingTypeId = listingTypeIdOf(content);
         const upgraded = await this.#call(portal, 'POST', `${path}/listing_type`, {
-          id: ML_LISTING_TYPES[content.listingType],
+          id: listingTypeId,
         });
-        if (upgraded.isErr()) return err(upgraded.error);
+        if (upgraded.isErr()) {
+          return err(
+            upgraded.error.type === 'PortalRejected'
+              ? { type: 'PortalRejected', reason: listingTypeRejected(listingTypeId) }
+              : upgraded.error,
+          );
+        }
       }
     }
 
@@ -627,7 +675,7 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
       available_quantity: 1,
       buying_mode: 'classified',
       condition: 'not_specified',
-      listing_type_id: ML_LISTING_TYPES[content.listingType],
+      listing_type_id: listingTypeIdOf(content),
       channels: ['marketplace'],
       description: { plain_text: htmlToText(content.source.description) },
     });
@@ -937,6 +985,60 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     return ok(stores[0] ?? null);
   }
 
+  /**
+   * Con qué tipo se crea el aviso para que termine con el plan pedido (ADR 0062). Plata, o un plan
+   * con cupo en un paquete de publicaciones (los mixtos traen Oro u Oro Premium para el alta): se
+   * crea directo. Un destaque que solo está en un paquete de destaques no sirve para el alta: se
+   * crea en Plata y después se destaca, como pide la guía de paquetes de inmuebles.
+   */
+  async #exposure(
+    portal: PortalId,
+    userId: string,
+    listingTypeId: string,
+  ): Promise<Result<Exposure, PortalSyncError>> {
+    if (listingTypeId === 'silver') return ok({ createAs: listingTypeId, featureAs: undefined });
+    const query = new URLSearchParams({ package_content: 'publications', status: 'active' });
+    const packsPath = `/users/${encodeURIComponent(userId)}/classifieds_promotion_packs?${query.toString()}`;
+    const packs = await this.#call(portal, 'GET', packsPath);
+    if (packs.isErr()) return err(packs.error);
+    const parsed = PublicationPacksSchema.safeParse(packs.value);
+    if (!parsed.success) return this.#unexpected(portal, '/classifieds_promotion_packs');
+    const direct = parsed.data.some((pack) =>
+      (pack.listing_details ?? []).some(
+        (d) =>
+          d.listing_type_id === listingTypeId &&
+          (pack.package_type === 'unlimited' ||
+            d.remaining_listings === null ||
+            d.remaining_listings === undefined ||
+            d.remaining_listings > 0),
+      ),
+    );
+    return ok(
+      direct
+        ? { createAs: listingTypeId, featureAs: undefined }
+        : { createAs: 'silver', featureAs: listingTypeId },
+    );
+  }
+
+  /**
+   * Destaca el aviso recién creado en Plata, si el plan lo pide. Si ML no lo deja, el aviso queda
+   * publicado en Plata y con el contenido pendiente: la próxima sincronización vuelve a pedir el
+   * tipo y, si ML sigue sin dejarlo, muestra el motivo. Devuelve si quedó como se pidió.
+   */
+  async #feature(portal: PortalId, externalId: string, exposure: Exposure): Promise<boolean> {
+    if (exposure.featureAs === undefined) return true;
+    const path = `/items/${encodeURIComponent(externalId)}/listing_type`;
+    const featured = await this.#call(portal, 'POST', path, { id: exposure.featureAs });
+    if (featured.isErr()) {
+      this.options.logger.warn(
+        { portal, externalId, listingType: exposure.featureAs, error: featured.error.type },
+        'MercadoLibre did not feature the new listing',
+      );
+      return false;
+    }
+    return true;
+  }
+
   /** El tipo de aviso de un paquete de emprendimientos activo y con cupo. */
   async #developmentListingType(
     portal: PortalId,
@@ -970,6 +1072,7 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
     portal: PortalId,
     closedId: string,
     content: PropertyListingContent,
+    exposure: Exposure,
   ): Promise<Result<PortalCreatedListing | undefined, PortalSyncError>> {
     const price = listingPrice(content);
     if (price === undefined) return ok(undefined);
@@ -981,7 +1084,7 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
       {
         price: price.price,
         quantity: 1,
-        listing_type_id: ML_LISTING_TYPES[content.listingType],
+        listing_type_id: exposure.createAs,
       },
       undefined,
     );
@@ -1022,11 +1125,12 @@ export class MercadoLibrePortalConnector implements PortalConnector, MercadoLibr
         'MercadoLibre relisted listing kept its old content',
       );
     }
+    const featured = await this.#feature(portal, externalId, exposure);
     return ok({
       ...awaitingState(parsed.data),
       externalId,
       permalink: parsed.data.permalink ?? itemPermalink(externalId),
-      ...(description.isErr() ? { contentPending: true } : {}),
+      ...(description.isErr() || !featured ? { contentPending: true } : {}),
     });
   }
 

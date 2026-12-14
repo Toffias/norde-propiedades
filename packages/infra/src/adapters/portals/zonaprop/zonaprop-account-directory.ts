@@ -116,6 +116,7 @@ export class ZonapropAccountDirectory implements PortalAccountDirectory {
       (result.value?.disponibles ?? []).map((d) => ({
         plan: d.planDePublicacion,
         available: d.cantidadDisponible,
+        unlimited: false,
         contracted: d.cantidadContratado ?? undefined,
         // Los planes de emprendimientos de Zonaprop empiezan con `DESARROLLOS_`.
         publishes: d.planDePublicacion.startsWith('DESARROLLOS_') ? 'development' : 'property',

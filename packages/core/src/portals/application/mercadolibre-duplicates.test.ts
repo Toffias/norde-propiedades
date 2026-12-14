@@ -176,6 +176,7 @@ describe('RequestPublication on MercadoLibre with listings Tokko has online', ()
         portal: 'mercadolibre',
         operation: 'sale',
         listingType: 'simple',
+        plan: 'silver',
         externalId: null,
         allowDuplicate: true,
       },

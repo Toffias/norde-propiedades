@@ -154,9 +154,15 @@ describe('GetPortalCredits', () => {
     const { credits, directory } = await connected();
 
     expect(unwrap(await credits.execute({ portal: 'zonaprop' }, PUBLISHER))).toEqual([
-      { plan: 'SIMPLE', available: 40, contracted: 50, publishes: 'property' },
-      { plan: 'HOME', available: 0, contracted: 5, publishes: 'property' },
-      { plan: 'DESARROLLOS_HOME', available: 2, contracted: 2, publishes: 'development' },
+      { plan: 'SIMPLE', available: 40, unlimited: false, contracted: 50, publishes: 'property' },
+      { plan: 'HOME', available: 0, unlimited: false, contracted: 5, publishes: 'property' },
+      {
+        plan: 'DESARROLLOS_HOME',
+        available: 2,
+        unlimited: false,
+        contracted: 2,
+        publishes: 'development',
+      },
     ]);
     expect(directory.creditReads).toEqual([{ portal: 'zonaprop', externalAccountId: '17310373' }]);
   });
@@ -185,11 +191,11 @@ describe('GetPortalCredits', () => {
     });
   });
 
-  it('only reads portals connected by their account code', async () => {
+  it('only reads portals whose listings choose a plan', async () => {
     const { credits } = setup();
-    expect(unwrapErr(await credits.execute({ portal: 'mercadolibre' }, ADMIN))).toEqual({
-      type: 'WrongConnectionMethod',
-    });
+    expect(
+      unwrapErr(await credits.execute({ portal: 'mercadolibre_developments' }, ADMIN)).type,
+    ).toBe('ValidationFailed');
   });
 
   it('requires a portals permission', async () => {

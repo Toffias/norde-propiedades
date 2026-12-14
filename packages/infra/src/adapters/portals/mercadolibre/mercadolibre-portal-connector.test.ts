@@ -362,15 +362,85 @@ describe('MercadoLibrePortalConnector.create', () => {
     });
   });
 
-  it('publishes a featured listing as gold_premium', async () => {
+  it('publishes with the plan as its type when a publications package has quota of it', async () => {
+    const [me, search, paused, brands] = NOT_CREATED;
     const { connector, requests } = setup([
-      ...NOT_CREATED,
-      () => Response.json(CREATED, { status: 201 }),
+      ...[me, search, paused].flatMap((r) => (r ? [r] : [])),
+      // Un paquete mixto: trae cupo de Oro para el alta (ADR 0062).
+      () =>
+        Response.json([
+          {
+            package_type: 'rotary',
+            listing_details: [
+              { listing_type_id: 'silver', remaining_listings: 10 },
+              { listing_type_id: 'gold', remaining_listings: 2 },
+            ],
+          },
+        ]),
+      ...(brands ? [brands] : []),
+      () => Response.json({ ...CREATED, listing_type_id: 'gold' }, { status: 201 }),
       ...STORED,
     ]);
-    unwrap(await connector.create('mercadolibre', { ...CONTENT, listingType: 'featured' }));
-    expect(requests[4]?.body).toMatchObject({ listing_type_id: 'gold_premium' });
-    expect(requests).toHaveLength(7);
+    unwrap(
+      await connector.create('mercadolibre', { ...CONTENT, listingType: 'featured', plan: 'gold' }),
+    );
+    expect(requests[3]?.path).toBe('/users/534776711/classifieds_promotion_packs');
+    expect(requests[3]?.query).toContain('package_content=publications');
+    expect(requests[5]?.body).toMatchObject({ listing_type_id: 'gold' });
+    expect(requests).toHaveLength(8);
+  });
+
+  it('publishes as silver and then features it when only an upgrades package has the plan', async () => {
+    const [me, search, paused, brands] = NOT_CREATED;
+    const { connector, requests } = setup([
+      ...[me, search, paused].flatMap((r) => (r ? [r] : [])),
+      () =>
+        Response.json([
+          {
+            package_type: 'rotary',
+            listing_details: [{ listing_type_id: 'silver', remaining_listings: 59 }],
+          },
+        ]),
+      ...(brands ? [brands] : []),
+      () => Response.json(CREATED, { status: 201 }),
+      ...STORED,
+      () => Response.json({ id: 'gold' }),
+    ]);
+    const created = unwrap(
+      await connector.create('mercadolibre', { ...CONTENT, listingType: 'featured', plan: 'gold' }),
+    );
+    expect(requests[5]?.body).toMatchObject({ listing_type_id: 'silver' });
+    expect(requests[8]).toMatchObject({
+      method: 'POST',
+      path: '/items/MLA3879350706/listing_type',
+      body: { id: 'gold' },
+    });
+    expect(created.contentPending).toBeUndefined();
+  });
+
+  it('leaves the content pending when MercadoLibre does not feature the new listing', async () => {
+    const [me, search, paused, brands] = NOT_CREATED;
+    const { connector } = setup([
+      ...[me, search, paused].flatMap((r) => (r ? [r] : [])),
+      () => Response.json([]),
+      ...(brands ? [brands] : []),
+      () => Response.json(CREATED, { status: 201 }),
+      ...STORED,
+      () =>
+        Response.json(
+          {
+            message: 'Is not possible to upgrade item',
+            error: 'listing_type_id.invalid',
+            status: 400,
+            cause: [],
+          },
+          { status: 400 },
+        ),
+    ]);
+    const created = unwrap(
+      await connector.create('mercadolibre', { ...CONTENT, listingType: 'featured', plan: 'gold' }),
+    );
+    expect(created).toMatchObject({ externalId: 'MLA3879350706', contentPending: true });
   });
 
   it('cuts the title to the length of the category, and to 200 when ML does not say it', async () => {
@@ -1127,6 +1197,57 @@ describe('MercadoLibrePortalConnector.update', () => {
       expect(requests.map((r) => r.path)).not.toContain('/items/MLA3879350706/listing_type');
     },
   );
+
+  it('tells gold from gold premium when the listing has a plan', async () => {
+    const { connector, requests } = setup([
+      () => Response.json({ ...ACTIVE_ITEM, listing_type_id: 'gold_premium' }),
+      () => Response.json(ACTIVE_ITEM),
+      () => Response.json({ text: '', plain_text: 'Luminoso' }),
+      () => Response.json(ACTIVE_ITEM),
+    ]);
+    unwrap(
+      await connector.update('mercadolibre', 'MLA3879350706', {
+        content: { ...CONTENT, listingType: 'featured', plan: 'gold' },
+        contentChanged: true,
+        picturesChanged: true,
+        state: 'active',
+      }),
+    );
+    expect(requests[3]).toMatchObject({
+      method: 'POST',
+      path: '/items/MLA3879350706/listing_type',
+      body: { id: 'gold' },
+    });
+  });
+
+  it('explains in Spanish when MercadoLibre does not change the listing type (#320)', async () => {
+    const { connector } = setup([
+      () => Response.json(ACTIVE_ITEM),
+      () => Response.json(ACTIVE_ITEM),
+      () => Response.json({ text: '', plain_text: 'Luminoso' }),
+      () =>
+        Response.json(
+          {
+            message: 'Is not possible to upgrade item MLA3879350706, new_listing_type_id:[]',
+            error: 'listing_type_id.invalid',
+            status: 400,
+            cause: [],
+          },
+          { status: 400 },
+        ),
+    ]);
+    const result = await connector.update('mercadolibre', 'MLA3879350706', {
+      content: { ...CONTENT, listingType: 'featured', plan: 'gold_premium' },
+      contentChanged: true,
+      picturesChanged: true,
+      state: 'active',
+    });
+    const error = unwrapErr(result);
+    expect(error.type).toBe('PortalRejected');
+    expect(error.type === 'PortalRejected' ? error.reason : '').toContain(
+      'MercadoLibre no dejó pasar el aviso a Oro Premium',
+    );
+  });
 
   it('creates the description when the listing has none', async () => {
     const { connector, requests } = setup([

@@ -9,7 +9,7 @@ import type { ListingSource } from './ports/listing-source';
 import type { PortalNotConfiguredError, PortalUnavailableError } from './ports/portal-authorizer';
 import type { ValidationFailedError } from './portals-input';
 
-/** El portal pide elegir un plan entre los contratados (Zonaprop). */
+/** El portal pide elegir un plan entre los contratados (Zonaprop, MercadoLibre). */
 export interface PlanRequiredError {
   readonly type: 'PlanRequired';
 }
@@ -101,6 +101,8 @@ export async function checkPlanCredits(
     (c) => c.plan === input.plan && c.publishes === input.publishes,
   );
   if (!credit) return err({ type: 'PlanNotOffered', plan: input.plan });
-  if (credit.available <= 0) return err({ type: 'NoCreditsLeft', plan: input.plan });
+  if (!credit.unlimited && credit.available <= 0) {
+    return err({ type: 'NoCreditsLeft', plan: input.plan });
+  }
   return ok(undefined);
 }

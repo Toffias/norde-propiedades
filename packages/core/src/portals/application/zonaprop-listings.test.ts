@@ -249,13 +249,10 @@ describe('RequestPublication on Zonaprop', () => {
     expect(uow.listings.rows.size).toBe(0);
   });
 
-  it('still asks for the operation and rejects a plan on MercadoLibre', async () => {
+  it('still asks for the operation on MercadoLibre', async () => {
     const { request } = setup();
     const ml = { propertyId: LISTED_PROPERTY_ID, portal: 'mercadolibre' } as const;
     expect(unwrapErr(await request.execute(ml, AGENT)).type).toBe('ValidationFailed');
-    expect(
-      unwrapErr(await request.execute({ ...ml, operation: 'sale', plan: 'SIMPLE' }, AGENT)).type,
-    ).toBe('ValidationFailed');
   });
 });
 
@@ -301,7 +298,7 @@ describe('SyncListing on Zonaprop', () => {
     unwrap(await pause.execute({ listingId }, AGENT));
     unwrap(await sync.execute({ listingId }, PORTAL_SYNC));
     directory.availableCredits = [
-      { plan: 'SIMPLE', available: 0, contracted: 50, publishes: 'property' },
+      { plan: 'SIMPLE', available: 0, unlimited: false, contracted: 50, publishes: 'property' },
     ];
 
     expect(unwrapErr(await resume.execute({ listingId }, AGENT))).toEqual({
@@ -311,7 +308,7 @@ describe('SyncListing on Zonaprop', () => {
     expect(uow.listings.rows.get(listingId)?.intent).toBe('paused');
 
     directory.availableCredits = [
-      { plan: 'SIMPLE', available: 1, contracted: 50, publishes: 'property' },
+      { plan: 'SIMPLE', available: 1, unlimited: false, contracted: 50, publishes: 'property' },
     ];
     unwrap(await resume.execute({ listingId }, AGENT));
     expect(uow.listings.rows.get(listingId)?.intent).toBe('active');
@@ -381,8 +378,8 @@ describe('ChangeListingPlan', () => {
   it('changes the plan, resends the listing and audits it on the property', async () => {
     const { changePlan, uow, directory, listingId } = await published();
     directory.availableCredits = [
-      { plan: 'SIMPLE', available: 40, contracted: 50, publishes: 'property' },
-      { plan: 'HOME', available: 3, contracted: 5, publishes: 'property' },
+      { plan: 'SIMPLE', available: 40, unlimited: false, contracted: 50, publishes: 'property' },
+      { plan: 'HOME', available: 3, unlimited: false, contracted: 5, publishes: 'property' },
     ];
 
     unwrap(await changePlan.execute({ listingId, plan: 'HOME' }, AGENT));

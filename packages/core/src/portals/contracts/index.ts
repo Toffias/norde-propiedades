@@ -118,6 +118,8 @@ export interface PortalAccountsView {
 export interface PortalCreditView {
   readonly plan: string;
   readonly available: number;
+  /** Plan sin cupo (paquete ilimitado): siempre se puede elegir. */
+  readonly unlimited: boolean;
   readonly contracted: number | undefined;
   readonly publishes: ListingOwnerKindValue;
 }
@@ -225,11 +227,11 @@ export type ListingOperationValue = (typeof LISTING_OPERATION_VALUES)[number];
 export const LISTING_SCOPE_VALUES = ['operation', 'property'] as const;
 export type ListingScopeValue = (typeof LISTING_SCOPE_VALUES)[number];
 
-/** El código de un plan del portal (en Zonaprop, `SIMPLE`, `HOME`…). */
+/** El código de un plan del portal (en Zonaprop, `SIMPLE`, `HOME`…; en MercadoLibre, `silver`, `gold`…). */
 export const PortalPlanSchema = z
   .string()
   .trim()
-  .regex(/^[A-Z0-9_]{1,64}$/, 'Ese plan no existe en el portal.');
+  .regex(/^[A-Za-z0-9_]{1,64}$/, 'Ese plan no existe en el portal.');
 
 /**
  * Publicar una propiedad en un portal (o volver a publicarla). En los portales con un aviso por
@@ -307,6 +309,8 @@ export interface PortalPublishingView {
   readonly portal: PortalValue;
   readonly listingScope: ListingScopeValue;
   readonly choosesPlan: boolean;
+  /** El plan que se propone para un aviso nuevo (MercadoLibre: Plata). Sin él, se elige. */
+  readonly defaultPlan: string | undefined;
   /** Si se puede vincular un aviso que ya está online (lo publicó Tokko). */
   readonly linksExisting: boolean;
   /** Si una unidad de un emprendimiento puede tener su propio aviso (MercadoLibre). */

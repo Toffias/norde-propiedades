@@ -173,6 +173,10 @@ export {
   type ZonapropPortalConnectorOptions,
 } from './adapters/portals/zonaprop/zonaprop-portal-connector';
 export { PortalConnectorsByProvider } from './adapters/portals/portal-connectors';
+export {
+  PortalAccountDirectoriesByProvider,
+  type PortalPlanCredits,
+} from './adapters/portals/portal-account-directories';
 export { PortalLeadSourcesByProvider } from './adapters/portals/portal-lead-sources';
 export { PortalListingCatalogsByProvider } from './adapters/portals/portal-listing-catalogs';
 export { PortalListingStatesByProvider } from './adapters/portals/portal-listing-states';

@@ -15,6 +15,7 @@ import {
   listingSource,
 } from '../testing';
 import { ChangeListingType } from './commands/change-listing-type';
+import { ChangeListingPlan } from './commands/change-listing-plan';
 import { PauseListing } from './commands/pause-listing';
 import { RequestAllListingsSync } from './commands/request-all-listings-sync';
 import { RequestListingSync } from './commands/request-listing-sync';
@@ -73,6 +74,7 @@ function setup() {
     resume: new ResumeListing({ uow, directory: new FakePortalAccountDirectory(), clock }),
     unpublish: new UnpublishListing({ uow, clock }),
     changeType: new ChangeListingType({ uow, clock }),
+    changePlan: new ChangeListingPlan({ uow, directory: new FakePortalAccountDirectory(), clock }),
     resync: new ResyncListing(deps),
     list: new GetPropertyListings(deps),
   };
@@ -88,18 +90,40 @@ async function published() {
 }
 
 describe('RequestPublication', () => {
+  it('publishes a simple MercadoLibre listing as silver, and asks which plan features it', async () => {
+    const { request, uow } = setup();
+    const { listingId } = unwrap(await request.execute(SALE, AGENT));
+    expect(uow.listings.rows.get(listingId)).toMatchObject({
+      plan: 'silver',
+      listingType: 'simple',
+    });
+
+    const other = setup();
+    expect(
+      unwrapErr(await other.request.execute({ ...SALE, listingType: 'featured' }, AGENT)),
+    ).toEqual({ type: 'PlanRequired' });
+  });
+
+  it('does not publish with a plan the account has no quota for', async () => {
+    const { request, uow } = setup();
+    expect(unwrapErr(await request.execute({ ...SALE, plan: 'gold_premium' }, AGENT))).toEqual({
+      type: 'NoCreditsLeft',
+      plan: 'gold_premium',
+    });
+    expect(uow.listings.rows.size).toBe(0);
+  });
+
   it('creates a pending listing, asks for the job and audits it on the property', async () => {
     const { request, uow } = setup();
 
-    const { listingId } = unwrap(
-      await request.execute({ ...SALE, listingType: 'featured' }, AGENT),
-    );
+    const { listingId } = unwrap(await request.execute({ ...SALE, plan: 'gold' }, AGENT));
 
     expect(uow.listings.rows.get(listingId)).toMatchObject({
       portal: 'mercadolibre',
       owner: { kind: 'property', id: LISTED_PROPERTY_ID },
       operation: 'sale',
       listingType: 'featured',
+      plan: 'gold',
       status: 'pending',
       intent: 'active',
     });
@@ -122,6 +146,7 @@ describe('RequestPublication', () => {
               portal: 'mercadolibre',
               operation: 'sale',
               listingType: 'featured',
+              plan: 'gold',
               externalId: null,
             },
           },
@@ -668,15 +693,34 @@ describe('team actions on a listing', () => {
     expect(row?.externalId).toBeDefined();
   });
 
-  it('changes the type and sends it again', async () => {
-    const { changeType, sync, connector, listingId, uow } = await published();
-    unwrap(await changeType.execute({ listingId, listingType: 'featured' }, AGENT));
+  it('does not switch simple or featured on MercadoLibre: the plan decides it', async () => {
+    const { changeType, listingId } = await published();
+    expect(
+      unwrapErr(await changeType.execute({ listingId, listingType: 'featured' }, AGENT)),
+    ).toEqual({ type: 'ListingTypeFixed' });
+  });
+
+  it('changes the plan, featuring the listing, and sends it again', async () => {
+    const { changePlan, sync, connector, listingId, uow } = await published();
+    unwrap(await changePlan.execute({ listingId, plan: 'gold' }, AGENT));
     expect(uow.audit.entries.at(-1)).toMatchObject({
-      action: 'property.portal_type_changed',
-      changes: { [`listings.${listingId}.listingType`]: { before: 'simple', after: 'featured' } },
+      action: 'property.portal_plan_changed',
+      changes: { [`listings.${listingId}.plan`]: { before: 'silver', after: 'gold' } },
+    });
+    expect(uow.listings.rows.get(listingId)).toMatchObject({
+      plan: 'gold',
+      listingType: 'featured',
     });
     unwrap(await sync.execute({ listingId }, PORTAL_SYNC));
-    expect(connector.calls[0]?.content?.listingType).toBe('featured');
+    expect(connector.calls[0]?.content).toMatchObject({ plan: 'gold', listingType: 'featured' });
+  });
+
+  it('does not change to a plan without quota left', async () => {
+    const { changePlan, listingId, uow } = await published();
+    expect(unwrapErr(await changePlan.execute({ listingId, plan: 'gold_premium' }, AGENT))).toEqual(
+      { type: 'NoCreditsLeft', plan: 'gold_premium' },
+    );
+    expect(uow.listings.rows.get(listingId)?.plan).toBe('silver');
   });
 
   it('asks for a sync and to read the portal, without changing data', async () => {
@@ -789,7 +833,7 @@ describe('GetPropertyListings', () => {
     const view = unwrap(await list.execute({ propertyId: LISTED_PROPERTY_ID }, AGENT));
     expect(view).toMatchObject({
       canPublish: true,
-      portals: [{ portal: 'mercadolibre', listingScope: 'operation', choosesPlan: false }],
+      portals: [{ portal: 'mercadolibre', listingScope: 'operation', choosesPlan: true }],
       listings: [{ id: listingId, status: 'published', permalink: 'https://ml.test/MLA1' }],
     });
   });

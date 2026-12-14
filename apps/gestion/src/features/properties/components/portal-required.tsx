@@ -42,6 +42,15 @@ export function descriptionIsEnough(html: string): boolean {
   return text.length >= MIN_PROPERTY_DESCRIPTION_LENGTH;
 }
 
+/** La marca "(obligatorio)" en rojo de un dato que un portal exige. */
+export function RequiredMark() {
+  return (
+    <span className="font-normal text-destructive" title="Lo exigen los portales">
+      (obligatorio)
+    </span>
+  );
+}
+
 /** El rótulo de un campo, con "(obligatorio)" en rojo a la derecha si un portal lo exige. */
 export function RequiredLabel({
   children,
@@ -56,9 +65,7 @@ export function RequiredLabel({
       {required && (
         <>
           {' '}
-          <span className="font-normal text-destructive" title="Lo exigen los portales">
-            (obligatorio)
-          </span>
+          <RequiredMark />
         </>
       )}
     </>

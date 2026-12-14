@@ -130,7 +130,12 @@ export function Facts({
   columns = 2,
   className,
 }: {
-  readonly items: readonly { readonly label: string; readonly value: ReactNode }[];
+  readonly items: readonly {
+    readonly label: string;
+    readonly value: ReactNode;
+    /** Una marca después del rótulo, como "(obligatorio)" en un dato que falta. */
+    readonly mark?: ReactNode;
+  }[];
   readonly columns?: 2 | 3;
   /** Por ejemplo, para repartir las filas en el alto de la tarjeta. */
   readonly className?: string;
@@ -146,7 +151,10 @@ export function Facts({
     >
       {items.map((item) => (
         <div key={item.label} className="flex min-w-0 flex-col gap-0.5">
-          <dt className="text-xs text-muted-foreground">{item.label}</dt>
+          <dt className="text-xs text-muted-foreground">
+            {item.label}
+            {item.mark !== undefined && <> {item.mark}</>}
+          </dt>
           <dd className="text-sm font-medium break-words tabular-nums">{item.value}</dd>
         </div>
       ))}

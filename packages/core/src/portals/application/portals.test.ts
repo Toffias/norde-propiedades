@@ -5,9 +5,11 @@ import { FixedClock, unwrap, unwrapErr } from '../../shared/testing';
 import type { ListingSnapshot } from '../domain/listing';
 import {
   FakePortalAuthorizer,
+  FakePortalConnector,
   InMemoryPortalListingCounter,
   InMemoryPortalsUnitOfWork,
 } from '../testing';
+import { CloseAccountListings } from './commands/close-account-listings';
 import { ConnectPortalAccount } from './commands/connect-portal-account';
 import { DisconnectPortalAccount } from './commands/disconnect-portal-account';
 import { SetPortalAccountEnabled } from './commands/set-portal-account-enabled';
@@ -15,6 +17,7 @@ import { StartPortalConnection } from './commands/start-portal-connection';
 import { ListPortalAccounts } from './queries/list-portal-accounts';
 
 const ADMIN = Actor.user('admin-1', ['portals:*']);
+const SYNC = Actor.system('portal-sync', ['portals:sync']);
 const PUBLISHER = Actor.user('agent-1', ['portals:publish']);
 const NOBODY = Actor.user('agent-2', ['properties:read']);
 const NOW = '2026-10-05T12:00:00.000Z';
@@ -23,12 +26,15 @@ function setup() {
   const uow = new InMemoryPortalsUnitOfWork();
   const authorizer = new FakePortalAuthorizer();
   const clock = new FixedClock(NOW);
+  const connector = new FakePortalConnector();
   return {
     uow,
     authorizer,
+    connector,
+    closeListings: new CloseAccountListings({ uow, connector, clock }),
     start: new StartPortalConnection({ authorizer }),
     connect: new ConnectPortalAccount({ uow, authorizer, clock }),
-    disconnect: new DisconnectPortalAccount({ uow }),
+    disconnect: new DisconnectPortalAccount({ uow, clock }),
     setEnabled: new SetPortalAccountEnabled({ uow }),
     list: new ListPortalAccounts({
       accounts: uow.accounts,
@@ -284,9 +290,183 @@ describe('DisconnectPortalAccount', () => {
     expect(uow.audit.entries).toHaveLength(0);
   });
 
+  it('returns that it disconnected right away', async () => {
+    const { disconnect } = await connected();
+    expect(unwrap(await disconnect.execute({ portal: 'mercadolibre' }, ADMIN))).toBe(
+      'disconnected',
+    );
+  });
+
+  it('with closeListings keeps the account connected, disables it and asks to close them', async () => {
+    const { disconnect, setEnabled, uow } = await connected();
+    unwrap(await setEnabled.execute({ portal: 'mercadolibre', enabled: true }, ADMIN));
+    const row = listingRow(1, {});
+    uow.listings.rows.set(row.id, row);
+
+    const outcome = unwrap(
+      await disconnect.execute({ portal: 'mercadolibre', closeListings: true }, ADMIN),
+    );
+
+    expect(outcome).toBe('closing_listings');
+    const account = uow.accounts.rows.get('mercadolibre');
+    expect(account?.isEnabled).toBe(false);
+    expect(account?.connection?.externalAccountId).toBe('123456789');
+    expect(uow.credentials.stored.has('mercadolibre')).toBe(true);
+    // La publicación no se toca hasta que el job cierre el aviso.
+    expect(uow.listings.rows.get(row.id)?.status).toBe('published');
+    expect(uow.events.published.at(-1)).toMatchObject({
+      type: 'portals.account_closing_requested',
+      aggregateId: 'mercadolibre',
+      payload: { portal: 'mercadolibre' },
+    });
+    expect(uow.audit.entries.at(-1)).toMatchObject({
+      action: 'portal_account.closing_requested',
+      actorId: 'admin-1',
+      entityId: 'mercadolibre',
+      changes: { isEnabled: { before: true, after: false } },
+    });
+  });
+
+  it('with closeListings fails when the account is not connected', async () => {
+    const { disconnect, uow } = setup();
+    expect(
+      unwrapErr(await disconnect.execute({ portal: 'mercadolibre', closeListings: true }, ADMIN)),
+    ).toEqual({ type: 'PortalNotConnected' });
+    expect(uow.events.published).toHaveLength(0);
+    expect(uow.audit.entries).toHaveLength(0);
+  });
+
   it('requires portals:manage', async () => {
     const { disconnect } = await connected();
     expect(unwrapErr(await disconnect.execute({ portal: 'mercadolibre' }, PUBLISHER))).toEqual({
+      type: 'Forbidden',
+    });
+  });
+});
+
+describe('CloseAccountListings', () => {
+  async function closing() {
+    const s = await connected();
+    unwrap(await s.disconnect.execute({ portal: 'mercadolibre', closeListings: true }, ADMIN));
+    return s;
+  }
+
+  it('closes every live listing of the account on the portal and then disconnects it', async () => {
+    const { closeListings, connector, uow } = await closing();
+    const published = listingRow(1, {});
+    const paused = listingRow(2, { status: 'paused', intent: 'paused' });
+    const failed = listingRow(3, { status: 'error', lastError: 'Falta la superficie.' });
+    const closed = listingRow(4, { status: 'unpublished', intent: 'closed' });
+    const otherAccount = listingRow(5, { portal: 'mercadolibre_developments' });
+    for (const row of [published, paused, failed, closed, otherAccount]) {
+      uow.listings.rows.set(row.id, row);
+    }
+
+    const outcome = unwrap(await closeListings.execute({ portal: 'mercadolibre' }, SYNC));
+
+    expect(outcome).toEqual({ closed: 3, failed: 0, retry: 0, disconnected: true });
+    expect(connector.calls).toEqual([
+      { method: 'close', externalId: 'MLA1', kind: 'property' },
+      { method: 'close', externalId: 'MLA2', kind: 'property' },
+      { method: 'close', externalId: 'MLA3', kind: 'property' },
+    ]);
+    for (const row of [published, paused, failed]) {
+      expect(uow.listings.rows.get(row.id)).toMatchObject({
+        status: 'unpublished',
+        intent: 'closed',
+      });
+    }
+    expect(uow.listings.rows.get(otherAccount.id)?.status).toBe('published');
+    expect(uow.accounts.rows.get('mercadolibre')?.connection).toBeUndefined();
+    expect(uow.credentials.stored.has('mercadolibre')).toBe(false);
+    // Cada baja queda en el historial de la propiedad, y la desconexión, en el de la cuenta.
+    expect(uow.audit.entries.filter((e) => e.action === 'property.portal_unpublished')).toEqual([
+      expect.objectContaining({
+        actorId: 'system:portal-sync',
+        entityId: published.owner.id,
+        changes: expect.objectContaining({
+          [`listings.${published.id}.status`]: { before: 'published', after: 'unpublished' },
+        }) as unknown,
+      }),
+      expect.objectContaining({ entityId: paused.owner.id }),
+      expect.objectContaining({ entityId: failed.owner.id }),
+    ]);
+    expect(uow.audit.entries.at(-1)).toMatchObject({
+      action: 'portal_account.disconnected',
+      actorId: 'system:portal-sync',
+      entityId: 'mercadolibre',
+    });
+  });
+
+  it('keeps the account connected when the portal rejects closing a listing', async () => {
+    const { closeListings, connector, uow } = await closing();
+    const ok1 = listingRow(1, {});
+    const rejected = listingRow(2, {});
+    for (const row of [ok1, rejected]) uow.listings.rows.set(row.id, row);
+    connector.closeFailures.set('MLA2', { type: 'PortalRejected', reason: 'Está en revisión.' });
+
+    const outcome = unwrap(await closeListings.execute({ portal: 'mercadolibre' }, SYNC));
+
+    expect(outcome).toEqual({ closed: 1, failed: 1, retry: 0, disconnected: false });
+    expect(uow.listings.rows.get(ok1.id)?.status).toBe('unpublished');
+    expect(uow.listings.rows.get(rejected.id)).toMatchObject({
+      status: 'error',
+      lastError: 'Está en revisión.',
+    });
+    expect(uow.accounts.rows.get('mercadolibre')?.connection).toBeDefined();
+    expect(uow.credentials.stored.has('mercadolibre')).toBe(true);
+  });
+
+  it('leaves the listing untouched when the portal does not answer, for the job to retry', async () => {
+    const { closeListings, connector, uow } = await closing();
+    const row = listingRow(1, {});
+    uow.listings.rows.set(row.id, row);
+    connector.closeFailures.set('MLA1', { type: 'PortalUnavailable' });
+
+    const outcome = unwrap(await closeListings.execute({ portal: 'mercadolibre' }, SYNC));
+
+    expect(outcome).toEqual({ closed: 0, failed: 0, retry: 1, disconnected: false });
+    expect(uow.listings.rows.get(row.id)).toEqual(row);
+    expect(uow.accounts.rows.get('mercadolibre')?.connection).toBeDefined();
+
+    // El reintento, con el portal de vuelta, termina el trabajo.
+    connector.closeFailures.clear();
+    expect(unwrap(await closeListings.execute({ portal: 'mercadolibre' }, SYNC))).toEqual({
+      closed: 1,
+      failed: 0,
+      retry: 0,
+      disconnected: true,
+    });
+  });
+
+  it('disconnects an account without live listings', async () => {
+    const { closeListings, connector, uow } = await closing();
+    expect(unwrap(await closeListings.execute({ portal: 'mercadolibre' }, SYNC))).toEqual({
+      closed: 0,
+      failed: 0,
+      retry: 0,
+      disconnected: true,
+    });
+    expect(connector.calls).toHaveLength(0);
+    expect(uow.accounts.rows.get('mercadolibre')?.connection).toBeUndefined();
+  });
+
+  it('does nothing when the account is already disconnected', async () => {
+    const { closeListings, connector, uow } = setup();
+    const row = listingRow(1, {});
+    uow.listings.rows.set(row.id, row);
+    expect(unwrap(await closeListings.execute({ portal: 'mercadolibre' }, SYNC))).toEqual({
+      closed: 0,
+      failed: 0,
+      retry: 0,
+      disconnected: false,
+    });
+    expect(connector.calls).toHaveLength(0);
+  });
+
+  it('requires portals:sync', async () => {
+    const { closeListings } = await closing();
+    expect(unwrapErr(await closeListings.execute({ portal: 'mercadolibre' }, NOBODY))).toEqual({
       type: 'Forbidden',
     });
   });

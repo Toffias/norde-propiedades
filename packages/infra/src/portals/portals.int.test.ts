@@ -45,7 +45,7 @@ function setup() {
       directory: new FakePortalAccountDirectory(),
       clock,
     }),
-    disconnect: new DisconnectPortalAccount({ uow }),
+    disconnect: new DisconnectPortalAccount({ uow, clock }),
     accounts: new DrizzlePortalAccountRepository(db, clock),
     credentials: new DrizzlePortalCredentialStore(db, cipher),
   };

@@ -20,7 +20,7 @@ function setup() {
     uow,
     directory,
     connect: new ConnectPortalAccountWithCode({ uow, directory, clock: new FixedClock(NOW) }),
-    disconnect: new DisconnectPortalAccount({ uow }),
+    disconnect: new DisconnectPortalAccount({ uow, clock: new FixedClock(NOW) }),
     credits: new GetPortalCredits({ accounts: uow.accounts, directory }),
   };
 }

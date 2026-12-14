@@ -503,6 +503,8 @@ export class FakePortalConnector implements PortalConnector {
   createdState: AwaitingListingStatus | undefined;
   /** `create` deja el aviso creado pero sin confirmar su contenido (un envío falló). */
   createdContentPending = false;
+  /** Los avisos (por su ID en el portal) que `close` no puede cerrar, y con qué error. */
+  readonly closeFailures = new Map<string, PortalSyncError>();
   #next = 0;
 
   problems() {
@@ -559,7 +561,8 @@ export class FakePortalConnector implements PortalConnector {
     kind: ListingOwnerKind,
   ): Promise<Result<void, PortalSyncError>> {
     this.calls.push({ method: 'close', externalId, kind });
-    if (this.failWith) return Promise.resolve(err(this.failWith));
+    const failure = this.failWith ?? this.closeFailures.get(externalId);
+    if (failure) return Promise.resolve(err(failure));
     return Promise.resolve(ok(undefined));
   }
 }

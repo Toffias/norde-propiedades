@@ -10,6 +10,7 @@ import {
   ChangeListingPlanInputSchema,
   ChangeListingTypeInputSchema,
   ConnectPortalAccountWithCodeInputSchema,
+  DisconnectPortalAccountInputSchema,
   ListingIdInputSchema,
   PortalInputSchema,
   RequestPublicationInputSchema,
@@ -17,6 +18,7 @@ import {
   type ChangeListingPlanInput,
   type ChangeListingTypeInput,
   type ConnectPortalAccountWithCodeInput,
+  type DisconnectPortalAccountInput,
   type ListingIdInput,
   type PortalInput,
   type RequestPublicationInput,
@@ -68,11 +70,13 @@ export async function connectPortalAccountWithCodeAction(
   return ACTION_OK;
 }
 
-export async function disconnectPortalAccountAction(input: PortalInput): Promise<ActionResult> {
+export async function disconnectPortalAccountAction(
+  input: DisconnectPortalAccountInput,
+): Promise<ActionResult> {
   const { actor } = await requireSession();
   const portals = getContainer().portals;
   if (!portals) return actionFailed(HIDDEN);
-  const parsed = PortalInputSchema.safeParse(input);
+  const parsed = DisconnectPortalAccountInputSchema.safeParse(input);
   if (!parsed.success) return actionFailed(INVALID);
 
   const result = await portals.disconnectAccount.execute(parsed.data, actor);

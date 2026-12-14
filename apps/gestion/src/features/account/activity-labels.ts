@@ -90,6 +90,8 @@ const ACTION_LABELS: Readonly<Record<string, string>> = {
   ...DEVELOPMENT_HISTORY_ACTION_LABELS,
   ...APPRAISAL_HISTORY_ACTION_LABELS,
   ...OTHER_ACTION_LABELS,
+  'portal_account.closing_requested':
+    'pidió cerrar los avisos de una cuenta de portal y desconectarla',
 };
 
 /** Para las acciones sin texto propio: "creó" + "una sucursal". */

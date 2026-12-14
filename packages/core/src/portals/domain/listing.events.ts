@@ -42,3 +42,12 @@ export type PortalLeadsArrived = DomainEvent<
   'portals.leads_arrived',
   { readonly portal: PortalId }
 >;
+
+/**
+ * Se pidió desconectar la cuenta cerrando antes sus avisos en el portal: un job los cierra y, si
+ * cierra todos, desconecta la cuenta.
+ */
+export type PortalAccountClosingRequested = DomainEvent<
+  'portals.account_closing_requested',
+  { readonly portal: PortalId }
+>;

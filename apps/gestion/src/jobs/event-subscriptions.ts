@@ -37,6 +37,7 @@ import type {
 import {
   PORTALS,
   PORTAL_CATALOG,
+  type CloseAccountListings,
   type ObserveCreatedListing,
   type PullPortalLeads,
   type ReconcileListing,
@@ -694,6 +695,8 @@ export interface PortalJobs {
   /** La conciliación de un aviso que el portal avisó que cambió. */
   readonly reconcileOne: Pick<ReconcileListing, 'execute'>;
   readonly observeCreated: Pick<ObserveCreatedListing, 'execute'>;
+  /** Cierra los avisos de una cuenta que se pidió desconectar, y después la desconecta. */
+  readonly closeAccountListings: Pick<CloseAccountListings, 'execute'>;
   /** `system:portal-sync`: sincroniza y lee la propiedad, su sucursal y Mi empresa. */
   readonly actor: Actor;
 }
@@ -712,7 +715,7 @@ const UnitPayloadSchema = z.object({
   developmentIds: z.array(z.uuid()).default([]),
 });
 const DevelopmentPayloadSchema = z.object({ developmentId: z.uuid() });
-const LeadsPayloadSchema = z.object({ portal: z.enum(PORTALS) });
+const PortalPayloadSchema = z.object({ portal: z.enum(PORTALS) });
 const SettingsSectionPayloadSchema = z.object({ section: z.string() });
 /**
  * Las secciones de Mi empresa que entran en los avisos: la URL de la ficha en la web (general) y el
@@ -967,13 +970,39 @@ function portalSubscriptions(jobs: PortalJobs, logger: Logger): EventSubscriptio
       },
     },
     {
+      // Se pidió desconectar una cuenta cerrando sus avisos: se cierran y después se desconecta.
+      eventType: 'portals.account_closing_requested',
+      name: 'close-account-listings',
+      handle: async (event) => {
+        const { portal } = PortalPayloadSchema.parse(event.payload);
+        const result = await jobs.closeAccountListings.execute({ portal }, jobs.actor);
+        if (result.isErr()) {
+          logger.error(
+            { eventId: event.id, error: result.error },
+            'Account listings close skipped',
+          );
+          return;
+        }
+        const details = { eventId: event.id, portal, ...result.value };
+        // El portal no respondió con algún aviso: la cola reintenta (los cerrados ya no están vivos).
+        if (result.value.retry > 0) {
+          throw new Error(`Portal unavailable while closing ${portal} listings`);
+        }
+        if (result.value.failed > 0) {
+          logger.error(details, 'Portal rejected closing some listings: account kept connected');
+          return;
+        }
+        logger.info(details, 'Account listings closed and account disconnected');
+      },
+    },
+    {
       // El portal avisó que llegó un contacto: se leen sus contactos (no lo que trajo el aviso).
       eventType: 'portals.leads_arrived',
       name: 'pull-portal-leads',
       // El aviso del portal no viene firmado: una ráfaga se junta en una lectura por minuto.
       throttleSeconds: 60,
       handle: async (event) => {
-        const { portal } = LeadsPayloadSchema.parse(event.payload);
+        const { portal } = PortalPayloadSchema.parse(event.payload);
         const result = await jobs.pullLeads.execute({ portal }, jobs.actor);
         if (result.isErr()) {
           logger.error({ eventId: event.id, error: result.error }, 'Portal leads pull failed');

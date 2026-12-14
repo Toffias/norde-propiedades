@@ -52,6 +52,15 @@ export type ConnectPortalAccountWithCodeInput = z.input<
 export const PortalInputSchema = z.object({ portal: PortalSchema });
 export type PortalInput = z.input<typeof PortalInputSchema>;
 
+/**
+ * Desconectar una cuenta. Con `closeListings`, antes se cierran en el portal los avisos vivos de
+ * la cuenta (en segundo plano) y recién después se desconecta.
+ */
+export const DisconnectPortalAccountInputSchema = PortalInputSchema.extend({
+  closeListings: z.boolean().default(false),
+});
+export type DisconnectPortalAccountInput = z.input<typeof DisconnectPortalAccountInputSchema>;
+
 export const PORTAL_PROVIDER_VALUES = ['mercadolibre', 'zonaprop'] as const;
 
 /**

@@ -76,7 +76,13 @@ export {
 export {
   DisconnectPortalAccount,
   type DisconnectPortalAccountError,
+  type DisconnectPortalAccountOutcome,
 } from './application/commands/disconnect-portal-account';
+export {
+  CloseAccountListings,
+  type CloseAccountListingsError,
+  type CloseAccountListingsOutcome,
+} from './application/commands/close-account-listings';
 export {
   SetPortalAccountEnabled,
   type SetPortalAccountEnabledError,
@@ -130,6 +136,7 @@ export type {
   ListingEvent,
   ListingSyncFailed,
   ListingSyncRequested,
+  PortalAccountClosingRequested,
   PortalLeadsArrived,
 } from './domain/listing.events';
 export type { ListingRepository } from './domain/portals.repository';

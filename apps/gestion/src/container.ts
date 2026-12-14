@@ -426,6 +426,7 @@ import {
   ChangeListingType,
   ConnectPortalAccount,
   ConnectPortalAccountWithCode,
+  CloseAccountListings,
   DisconnectPortalAccount,
   GetDevelopmentListings,
   GetPortalCredits,
@@ -1000,7 +1001,7 @@ function createPortalsUseCases(
     startConnection: new StartPortalConnection({ authorizer }),
     connectAccount: new ConnectPortalAccount({ uow, authorizer, clock }),
     connectAccountWithCode: new ConnectPortalAccountWithCode({ uow, directory, clock }),
-    disconnectAccount: new DisconnectPortalAccount({ uow }),
+    disconnectAccount: new DisconnectPortalAccount({ uow, clock }),
     setAccountEnabled: new SetPortalAccountEnabled({ uow }),
     getPropertyListings: new GetPropertyListings({ uow }),
     requestPublication: new RequestPublication({
@@ -2477,6 +2478,11 @@ function createJobsRuntime(env: Env, logger: Logger): JobsRuntime {
       clock,
     }),
     reconcileOne: new ReconcileListing({ uow: portals.uow, reader: portals.states, clock }),
+    closeAccountListings: new CloseAccountListings({
+      uow: portals.uow,
+      connector: portals.connector,
+      clock,
+    }),
     actor: PORTAL_SYNC_ACTOR,
   };
   // La migración desde Tokko (#17): sin API key, sus jobs fallan con un error claro.

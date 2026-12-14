@@ -1032,6 +1032,7 @@ describe('portal subscriptions', () => {
     outcome: 'synced' | 'retry' = 'synced',
     reconciled: 'changed' | 'unavailable' = 'changed',
     unitDevelopmentId?: string,
+    closing: { failed: number; retry: number } = { failed: 0, retry: 0 },
   ) {
     const calls: unknown[] = [];
     const subscriptions = eventSubscriptions({
@@ -1099,6 +1100,13 @@ describe('portal subscriptions', () => {
                 ? ok('changed' as const)
                 : err({ type: 'PortalUnavailable' as const }),
             );
+          },
+        },
+        closeAccountListings: {
+          execute: (input, by) => {
+            calls.push(['close-account-listings', input, by.id]);
+            const done = closing.failed === 0 && closing.retry === 0;
+            return Promise.resolve(ok({ closed: 2, ...closing, disconnected: done }));
           },
         },
         reconcileOne: {
@@ -1281,6 +1289,40 @@ describe('portal subscriptions', () => {
     ]);
   });
 
+  it('closes the listings of an account asked to be disconnected', async () => {
+    const { find, calls } = portalSetup();
+    await find('portals.account_closing_requested.close-account-listings').handle({
+      ...event,
+      type: 'portals.account_closing_requested',
+      payload: { portal: 'mercadolibre' },
+    });
+    expect(calls).toEqual([
+      ['close-account-listings', { portal: 'mercadolibre' }, 'system:portal-sync'],
+    ]);
+  });
+
+  it('retries closing the account listings when the portal did not answer', async () => {
+    const { find } = portalSetup('synced', 'changed', undefined, { failed: 0, retry: 1 });
+    await expect(
+      find('portals.account_closing_requested.close-account-listings').handle({
+        ...event,
+        type: 'portals.account_closing_requested',
+        payload: { portal: 'mercadolibre' },
+      }),
+    ).rejects.toThrow('Portal unavailable while closing mercadolibre listings');
+  });
+
+  it('does not retry when the portal rejected closing some listings', async () => {
+    const { find } = portalSetup('synced', 'changed', undefined, { failed: 1, retry: 0 });
+    await expect(
+      find('portals.account_closing_requested.close-account-listings').handle({
+        ...event,
+        type: 'portals.account_closing_requested',
+        payload: { portal: 'mercadolibre' },
+      }),
+    ).resolves.toBeUndefined();
+  });
+
   it('gathers a burst of portal notices into one read per minute', () => {
     const { find } = portalSetup();
     expect(find('portals.leads_arrived.pull-portal-leads').throttleSeconds).toBe(60);
@@ -1300,6 +1342,7 @@ describe('reconcilePortalListings', () => {
           sync: { execute: unused },
           propertySummaries: { execute: unused },
           observeCreated: { execute: unused },
+          closeAccountListings: { execute: unused },
           reconcileOne: { execute: unused },
           reconcile: { execute: unused },
           pullLeads: {
@@ -1331,6 +1374,7 @@ describe('reconcilePortalListings', () => {
           propertySummaries: { execute: unused },
           pullLeads: { execute: unused },
           observeCreated: { execute: unused },
+          closeAccountListings: { execute: unused },
           reconcileOne: { execute: unused },
           reconcile: {
             execute: (input, by) => {
@@ -1383,6 +1427,7 @@ describe('reconcilePortalListings partial', () => {
         propertySummaries: { execute: unused },
         pullLeads: { execute: unused },
         observeCreated: { execute: unused },
+        closeAccountListings: { execute: unused },
         reconcileOne: { execute: unused },
         reconcile: {
           execute: (input) =>

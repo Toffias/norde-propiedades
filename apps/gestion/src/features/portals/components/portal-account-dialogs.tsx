@@ -2,6 +2,7 @@
 
 import type { PortalAccountView } from '@norde/core/portals/contracts';
 import { Button } from '@norde/ui/components/button';
+import { Checkbox } from '@norde/ui/components/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -14,7 +15,7 @@ import { Input } from '@norde/ui/components/input';
 import { Label } from '@norde/ui/components/label';
 import { toast } from '@norde/ui/components/sonner';
 import { Loader2Icon, PlugIcon, UnplugIcon } from 'lucide-react';
-import { useState, useTransition } from 'react';
+import { useId, useState, useTransition } from 'react';
 
 import { runAction } from '../../../lib/action-result';
 import { FormAlert } from '../../shared/components/form-alert';
@@ -104,6 +105,14 @@ export function AccountCodeDialog({
   );
 }
 
+/** Los avisos vivos de la cuenta en el portal (publicados, pausados o con error). */
+function liveListings(account: PortalAccountView): number {
+  return Object.values(account.linked).reduce(
+    (total, counts) => total + counts.published + counts.paused + counts.error,
+    0,
+  );
+}
+
 export function DisconnectDialog({
   account,
   open,
@@ -115,22 +124,37 @@ export function DisconnectDialog({
 }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | undefined>();
+  const [closeListings, setCloseListings] = useState(false);
+  const closeId = useId();
+  const label = PORTAL_LABELS[account.portal];
+  // Solo MercadoLibre ofrece cerrar los avisos al desconectar.
+  const live = account.connection === 'oauth' ? liveListings(account) : 0;
+  const closing = live > 0 && closeListings;
 
   function close(next: boolean) {
-    if (!next) setError(undefined);
+    if (!next) {
+      setError(undefined);
+      setCloseListings(false);
+    }
     onOpenChange(next);
   }
 
   function confirm() {
     startTransition(async () => {
       const message = await runAction(() =>
-        disconnectPortalAccountAction({ portal: account.portal }),
+        disconnectPortalAccountAction({ portal: account.portal, closeListings: closing }),
       );
       if (message !== undefined) {
         setError(message);
         return;
       }
-      toast.success('Cuenta desconectada');
+      if (closing) {
+        toast.success('Cerrando los avisos', {
+          description: `Cuando ${label} confirme el cierre de todos, la cuenta se desconecta.`,
+        });
+      } else {
+        toast.success('Cuenta desconectada');
+      }
       close(false);
     });
   }
@@ -139,23 +163,52 @@ export function DisconnectDialog({
     <Dialog open={open} onOpenChange={close}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle icon={UnplugIcon}>Desconectar {PORTAL_LABELS[account.portal]}</DialogTitle>
+          <DialogTitle icon={UnplugIcon}>Desconectar {label}</DialogTitle>
           <DialogDescription>
             {account.connection === 'account_code' ? (
               <>
-                Norde deja de usar la inmobiliaria {account.accountName} en{' '}
-                {PORTAL_LABELS[account.portal]}. Los avisos que ya están publicados no se tocan.
-                Para volver a publicar, hay que conectarla de nuevo.
+                Norde deja de usar la inmobiliaria {account.accountName} en {label}. Los avisos que
+                ya están publicados no se tocan. Para volver a publicar, hay que conectarla de
+                nuevo.
               </>
             ) : (
               <>
                 Norde deja de tener acceso a la cuenta {account.accountName} y se borran sus
-                credenciales. Los avisos que ya están en MercadoLibre no se tocan. Para volver a
-                publicar, hay que conectarla de nuevo.
+                credenciales. Para volver a publicar, hay que conectarla de nuevo.
               </>
             )}
           </DialogDescription>
         </DialogHeader>
+        {live > 0 && (
+          <div className="flex flex-col gap-3 rounded-md border p-3">
+            <p className="text-sm">
+              {live === 1
+                ? `Hay 1 aviso publicado en ${label} con esta cuenta.`
+                : `Hay ${String(live)} avisos publicados en ${label} con esta cuenta.`}{' '}
+              ¿Querés cerrarlos en {label}?
+            </p>
+            <div className="flex items-start gap-2">
+              <Checkbox
+                id={closeId}
+                checked={closeListings}
+                disabled={pending}
+                onCheckedChange={(checked) => {
+                  setCloseListings(checked === true);
+                }}
+              />
+              <div className="flex flex-col gap-1">
+                <Label htmlFor={closeId} className="font-normal">
+                  {live === 1 ? 'Cerrar el aviso' : `Cerrar los ${String(live)} avisos`} en {label}
+                </Label>
+                <p className="text-muted-foreground text-xs">
+                  {closeListings
+                    ? `Se dan de baja en ${label} y no se pueden reactivar: para volver a publicarlos hay que hacer un aviso nuevo. Las propiedades no cambian en Norde. La cuenta se desconecta cuando ${label} confirma el cierre de todos.`
+                    : `Si no los cerrás, quedan publicados en ${label} y Norde deja de actualizarlos.`}
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
         <FormAlert message={error} />
         <DialogFooter>
           <Button
@@ -169,7 +222,7 @@ export function DisconnectDialog({
           </Button>
           <Button type="button" variant="destructive" disabled={pending} onClick={confirm}>
             {pending && <Loader2Icon className="h-4 w-4 animate-spin" />}
-            Desconectar
+            {closing ? 'Cerrar avisos y desconectar' : 'Desconectar'}
           </Button>
         </DialogFooter>
       </DialogContent>

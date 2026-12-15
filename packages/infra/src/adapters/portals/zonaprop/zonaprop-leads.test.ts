@@ -8,7 +8,7 @@ import type { InfraLogger } from '../../../shared/logger';
 import { ZonapropApi } from './zonaprop-api';
 import { ZonapropLeads } from './zonaprop-leads';
 
-// Respuestas con la forma de `/v2/inmobiliarias/{codigo}/mensajes` y de la configuración de
+// Respuestas con la forma de `/v1` y `/v2/inmobiliarias/{codigo}/mensajes` y de la configuración de
 // callbacks, con datos inventados.
 const TOKEN = { access_token: 'tok-1234', token_type: 'bearer', expires_in: 3600 }; // gitleaks:allow
 const MESSAGES = {
@@ -137,12 +137,17 @@ const RECENT = {
 
 describe('ZonapropLeads.recent', () => {
   it('reads a page of contacts since the date, in Buenos Aires time', async () => {
-    const { leads, requests } = setup([json(TOKEN), json(MESSAGES)]);
+    const { leads, requests } = setup([json(TOKEN), json(MESSAGES), json(MESSAGES)]);
 
     const page = unwrap(await leads.recent(RECENT));
 
-    const url = requests.at(-1)?.url;
-    expect(url?.pathname).toBe('/v2/inmobiliarias/17310373/mensajes');
+    const lists = requests.slice(-2).map((request) => request.url);
+    expect(lists.map((list) => list.pathname)).toEqual([
+      '/v2/inmobiliarias/17310373/mensajes',
+      '/v1/inmobiliarias/17310373/mensajes',
+    ]);
+    expect(lists[0]?.search).toBe(lists[1]?.search);
+    const url = lists.at(-1);
     expect(url?.searchParams.get('fromDate')).toBe('20261014');
     expect(url?.searchParams.get('pageable.page')).toBe('1');
     expect(url?.searchParams.get('pageable.size')).toBe('100');
@@ -201,14 +206,20 @@ describe('ZonapropLeads.recent', () => {
   });
 
   it('reads the internal key of a listing it does not manage only once', async () => {
-    const { leads, catalog } = setup([json(TOKEN), json(MESSAGES), json(MESSAGES)]);
+    const { leads, catalog } = setup([
+      json(TOKEN),
+      json(MESSAGES),
+      json(MESSAGES),
+      json(MESSAGES),
+      json(MESSAGES),
+    ]);
     unwrap(await leads.recent(RECENT));
     unwrap(await leads.recent(RECENT));
     expect(catalog.calls).toEqual(['50044230']);
   });
 
   it('never logs the contact data', async () => {
-    const { leads, logs } = setup([json(TOKEN), json(MESSAGES)]);
+    const { leads, logs } = setup([json(TOKEN), json(MESSAGES), json(MESSAGES)]);
     unwrap(await leads.recent(RECENT));
     const text = logs.join('\n');
     expect(text).not.toContain('juli@example.test');
@@ -223,7 +234,7 @@ describe('ZonapropLeads.recent', () => {
         { idMensaje: 11, idContactoAccion: 1, fecha: 1793712023 },
       ],
     };
-    const { leads } = setup([json(TOKEN), json(epoch)]);
+    const { leads } = setup([json(TOKEN), json(epoch), json(epoch)]);
 
     const page = unwrap(await leads.recent(RECENT));
 
@@ -234,13 +245,96 @@ describe('ZonapropLeads.recent', () => {
   });
 
   it('reads no contacts (204) as an empty page', async () => {
-    const { leads } = setup([json(TOKEN), () => new Response(null, { status: 204 })]);
-    expect(unwrap(await leads.recent(RECENT))).toEqual({ items: [], total: 0 });
+    const { leads } = setup([
+      json(TOKEN),
+      () => new Response(null, { status: 204 }),
+      () => new Response(null, { status: 204 }),
+    ]);
+    expect(unwrap(await leads.recent(RECENT))).toEqual({ items: [], total: 0, read: 0 });
   });
 
   it('reports a portal that does not answer', async () => {
     const { leads } = setup([json(TOKEN), () => new Response('down', { status: 502 })]);
     expect(unwrapErr(await leads.recent(RECENT))).toEqual({ type: 'PortalUnavailable' });
+  });
+});
+
+describe('ZonapropLeads.recent with several messages from one person', () => {
+  // Lo que respondió el sandbox: `/v2` deja un registro por persona y aviso, con el último mensaje y
+  // el ID de la última acción; `/v1` trae cada contacto, a veces sin el nombre.
+  const person = {
+    idAvisoNavplat: 60948399,
+    codigoAviso: '0192000000007000800000000000a001',
+    email: 'ana@example.test',
+    telefono: '1144445555',
+  };
+  const second = {
+    ...person,
+    id: 668,
+    idMensaje: 412,
+    idContactoAccion: 1,
+    nombre: 'Ana',
+    textoMensaje: '¿Aceptan mascotas?',
+  };
+  const first = {
+    ...second,
+    idMensaje: 411,
+    nombre: '',
+    email: 'Ana@Example.test',
+    textoMensaje: '¿Sigue disponible?',
+  };
+  const sawPhone = {
+    ...person,
+    id: 669,
+    idMensaje: null,
+    idContactoAccion: 6,
+    nombre: '',
+    textoMensaje: null,
+  };
+  const latest = { ...second, id: 669, idContactoAccion: 6 };
+
+  it('brings every message, with the name the full list leaves out', async () => {
+    const { leads } = setup([
+      json(TOKEN),
+      json({ total: 1, content: [latest] }),
+      json({ total: 3, content: [second, sawPhone, first] }),
+    ]);
+
+    const page = unwrap(await leads.recent(RECENT));
+
+    expect(page.items.map((l) => [l.externalId, l.kind, l.name, l.message])).toEqual([
+      ['412', 'message', 'Ana', '¿Aceptan mascotas?'],
+      ['669', 'contact_data', 'Ana', undefined],
+      ['411', 'message', 'Ana', '¿Sigue disponible?'],
+    ]);
+    expect(page).toMatchObject({ total: 3, read: 3 });
+  });
+
+  it('keeps a contact that only the list of latest messages has', async () => {
+    const other = { id: 811, idMensaje: null, idContactoAccion: 10, email: 'leo@example.test' };
+    const { leads } = setup([
+      json(TOKEN),
+      json({ total: 2, content: [latest, other] }),
+      json({ total: 1, content: [second] }),
+    ]);
+
+    const page = unwrap(await leads.recent(RECENT));
+
+    expect(page.items.map((l) => l.externalId)).toEqual(['412', '811']);
+    expect(page).toMatchObject({ total: 2, read: 2 });
+  });
+
+  it('still brings the latest messages when the full list fails', async () => {
+    const { leads, logs } = setup([
+      json(TOKEN),
+      json({ total: 1, content: [latest] }),
+      () => new Response('down', { status: 502 }),
+    ]);
+
+    const page = unwrap(await leads.recent(RECENT));
+
+    expect(page.items.map((l) => l.externalId)).toEqual(['412']);
+    expect(logs.join('\n')).toContain('Zonaprop full message list not read');
   });
 });
 

@@ -185,8 +185,8 @@ export class ZonapropSupportReader implements ZonapropSupport {
     readonly agencyCode: string;
   }): Promise<Result<Readonly<Record<string, PortalProbe>>, PortalCredentialsMissingError>> {
     const agency = `/v1/inmobiliarias/${encodeURIComponent(input.agencyCode)}`;
-    // Los contactos de toda la inmobiliaria, tal como los pide la lectura que llena la bandeja:
-    // los mensajes de un aviso salen de otro endpoint, y pueden no coincidir.
+    // Los contactos de toda la inmobiliaria, tal como los pide la lectura que llena la bandeja: la
+    // lista con todos los mensajes y la que deja el último de cada persona por aviso.
     const since = new Date(this.options.clock.now().getTime() - LEADS_LOOKBACK_DAYS * DAY_MS);
     const inbox = new URLSearchParams({
       fromDate: fromDate(since),
@@ -199,7 +199,8 @@ export class ZonapropSupportReader implements ZonapropSupport {
       reputation: { path: `${agency}/reputacion` },
       callbacks: { path: '/v1/configuracion/callbacks' },
       agencies: { path: '/v1/inmobiliarias', people: true },
-      inbox: {
+      inbox: { path: `${agency}/mensajes?${inbox.toString()}`, people: true },
+      inboxLatest: {
         path: `/v2/inmobiliarias/${encodeURIComponent(input.agencyCode)}/mensajes?${inbox.toString()}`,
         people: true,
       },

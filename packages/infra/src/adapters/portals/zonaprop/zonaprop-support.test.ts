@@ -302,6 +302,7 @@ describe('ZonapropSupportReader.probeAccount', () => {
       `${AGENCY}/reputacion`,
       '/v1/configuracion/callbacks',
       '/v1/inmobiliarias',
+      `${AGENCY}/mensajes`,
       '/v2/inmobiliarias/17310373/mensajes',
     ]);
     expect(probes).toEqual({
@@ -327,13 +328,14 @@ describe('ZonapropSupportReader.probeAccount', () => {
         },
       },
       inbox: { status: 404, body: undefined },
+      inboxLatest: { status: 404, body: undefined },
     });
   });
 
   it('reads the contacts as the inbox does, and tells placeholders and invalid data apart', async () => {
     const message = { codigoAviso: 'A1', idContactoAccion: 6, idMensaje: null };
     const { support, sent } = setup({
-      '/v2/inmobiliarias/17310373/mensajes': () =>
+      [`${AGENCY}/mensajes`]: () =>
         Response.json({
           total: 3,
           content: [

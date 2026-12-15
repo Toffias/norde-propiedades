@@ -3,6 +3,7 @@ import type {
   PortalCredentialsMissingError,
   ZonapropAdProbes,
   ZonapropAdRef,
+  ZonapropCallbackTarget,
   ZonapropSupport,
   ZonapropTestLeadEvent,
 } from '@norde/core/portals';
@@ -15,7 +16,7 @@ import type { ZonapropApi } from './zonaprop-api';
  * están cargadas sin exponerlas (Ley 25.326).
  */
 const CONTACT_KEY =
-  /^(e-?mail|mail\w*|telefono\w*|celular\w*|phone\w*|whatsapp\w*|contact(name|email|phone|message)|dni|cuit|cuil|documento\w*|authorizationheadervalue|password)$/i;
+  /^(e-?mail\w*|mail\w*|telefono\w*|celular\w*|phone\w*|whatsapp\w*|contact(name|email|phone|message)|dni|cuit|cuil|documento\w*|authorizationheadervalue|password)$/i;
 /**
  * En las respuestas sobre personas (mensajes de interesados, usuarios, inmobiliarias), también
  * el nombre y el texto que escribieron.
@@ -25,12 +26,32 @@ const PERSON_KEY = /^(nombre\w*|apellido\w*|textomensaje|mensaje)$/i;
 const HIDDEN = '[oculto]';
 const DESCRIPTION_KEY = /^descripcion$/i;
 
+const EMAIL = /[^\s@"'<>()[\],;:]+@[^\s@"'<>()[\],;:]+\.[a-z]{2,}/gi;
+const SIGNED_URL = /^https?:\/\/\S+\?\S+$/i;
+/** Zonaprop nombra el teléfono en sus avisos ("El numero de telefono 549… es invalido"). */
+const PHONE_MENTION = /tel[eé]fono|celular|whatsapp|phone/i;
+const PHONE_DIGITS = /\+?\d[\d\s().-]{6,}\d/g;
+
+/**
+ * Un texto sin los datos personales que trae adentro: los emails, los teléfonos de un mensaje que
+ * habla de un teléfono, y los parámetros de una URL (la firma de las fotos en S3).
+ */
+function withoutPersonalText(text: string): string {
+  if (SIGNED_URL.test(text)) return `${text.slice(0, text.indexOf('?'))}?${HIDDEN}`;
+  const withoutEmails = text.replace(EMAIL, HIDDEN);
+  return PHONE_MENTION.test(withoutEmails)
+    ? withoutEmails.replace(PHONE_DIGITS, HIDDEN)
+    : withoutEmails;
+}
+
 /**
  * El cuerpo sin datos personales ni secretos: cada valor cargado de una clave de contacto pasa a
- * `[oculto]` (con `people`, también nombres y textos) y la descripción del aviso pasa a su largo.
+ * `[oculto]` (con `people`, también nombres y textos), la descripción del aviso pasa a su largo y
+ * de los demás textos se ocultan los emails, los teléfonos y las firmas de las URLs.
  */
 export function withoutPersonalData(value: unknown, people = false): unknown {
   if (Array.isArray(value)) return value.map((item) => withoutPersonalData(item, people));
+  if (typeof value === 'string') return withoutPersonalText(value);
   if (value === null || typeof value !== 'object') return value;
   return Object.fromEntries(
     Object.entries(value).map(([key, item]) => {
@@ -93,6 +114,12 @@ const TEST_CONTACT = {
   contactMessage: 'Consulta de prueba generada desde el panel de Norde (sandbox).',
 } as const;
 
+/** Los eventos de contacto, como los devuelve Zonaprop en la configuración de callbacks. */
+const LEAD_SUBSCRIPTIONS = [
+  'EVENTOS_CALLBACK_SUB_CONTACTO',
+  'EVENTOS_CALLBACK_SUB_CONTACTO_MENSAJE',
+] as const;
+
 const MESSAGES_PAGE_SIZE = 20;
 
 /**
@@ -154,12 +181,20 @@ export class ZonapropSupportReader implements ZonapropSupport {
     readonly agencyCode: string;
     readonly code: string;
     readonly event: ZonapropTestLeadEvent;
+    readonly target: ZonapropCallbackTarget;
   }): Promise<Result<PortalProbe, PortalCredentialsMissingError>> {
     const response = await this.options.api.probe('POST', '/v1/callbacks/generacion/evento', {
       tipoDeEvento: input.event,
       codigoInmobiliaria: input.agencyCode,
       codigoAviso: input.code,
       ...TEST_CONTACT,
+      configuracionCallback: {
+        url: input.target.url,
+        authorizationHeaderKey: input.target.headerName,
+        authorizationHeaderValue: input.target.headerValue,
+        lenguajeCallbackBody: 'ES',
+        subscriptions: LEAD_SUBSCRIPTIONS,
+      },
     });
     if (response.isErr()) return err({ type: 'PortalCredentialsMissing' });
     return ok({ ...response.value, body: withoutPersonalData(response.value.body, true) });

@@ -11,6 +11,11 @@ const ADMIN = Actor.user('admin-1', ['portals:manage']);
 const PUBLISHER = Actor.user('agent-1', ['portals:publish', 'portals:read']);
 const NOW = new Date('2026-12-14T20:00:00.000Z');
 const AGENCY = '17310373';
+const TARGET = {
+  url: 'https://gestion.norde.test/api/webhooks/portals/zonaprop',
+  headerName: 'x-norde-token',
+  headerValue: 'callback-token',
+};
 
 function listingRow(n: number, overrides: Partial<ListingSnapshot> = {}): ListingSnapshot {
   return {
@@ -63,7 +68,8 @@ function setup(options: { connected?: boolean; sandbox?: boolean } = {}) {
     uow,
     support,
     diagnose: new DiagnoseZonaprop(deps),
-    testLead: new SendZonapropTestLead(deps),
+    testLead: new SendZonapropTestLead({ ...deps, target: TARGET }),
+    testLeadWithoutTarget: new SendZonapropTestLead({ ...deps, target: undefined }),
   };
 }
 
@@ -199,7 +205,7 @@ describe('SendZonapropTestLead', () => {
     const view = unwrap(await testLead.execute({ listingId: row.id }, ADMIN));
 
     expect(support.testLeads).toEqual([
-      { agencyCode: AGENCY, code: row.externalId, event: 'CONTACTO_MENSAJE' },
+      { agencyCode: AGENCY, code: row.externalId, event: 'CONTACTO_MENSAJE', target: TARGET },
     ]);
     expect(view).toEqual({
       code: row.externalId,
@@ -212,7 +218,7 @@ describe('SendZonapropTestLead', () => {
     const { support, testLead } = setup();
     unwrap(await testLead.execute({ code: 'NAP8633936', event: 'CONTACTO' }, ADMIN));
     expect(support.testLeads).toEqual([
-      { agencyCode: AGENCY, code: 'NAP8633936', event: 'CONTACTO' },
+      { agencyCode: AGENCY, code: 'NAP8633936', event: 'CONTACTO', target: TARGET },
     ]);
   });
 
@@ -220,6 +226,14 @@ describe('SendZonapropTestLead', () => {
     const { support, testLead } = setup({ sandbox: false });
     expect(unwrapErr(await testLead.execute({ code: 'NAP8633936' }, ADMIN))).toEqual({
       type: 'PortalNotSandbox',
+    });
+    expect(support.testLeads).toEqual([]);
+  });
+
+  it('needs the callback token configured on the server', async () => {
+    const { support, testLeadWithoutTarget } = setup();
+    expect(unwrapErr(await testLeadWithoutTarget.execute({ code: 'A1' }, ADMIN))).toEqual({
+      type: 'PortalNotConfigured',
     });
     expect(support.testLeads).toEqual([]);
   });

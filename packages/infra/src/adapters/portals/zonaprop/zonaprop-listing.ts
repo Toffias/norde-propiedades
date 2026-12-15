@@ -6,6 +6,7 @@ import type {
   ListingSourcePhoto,
   PropertyListingContent,
 } from '@norde/core/portals';
+import { Phone } from '@norde/core/shared';
 import { z } from 'zod';
 
 // Traducción pura de una publicación al aviso de la API de Open Navent (Zonaprop). Los IDs salen
@@ -169,13 +170,24 @@ export function listingPrices(content: PropertyListingContent) {
     }));
 }
 
+/**
+ * El teléfono como lo pide Zonaprop: en formato nacional, con el 0 del área (`011 4567-8975` en su
+ * documentación). El internacional (`+54911…`) lo marca como inválido (`WARN-0104`). Un celular va
+ * sin el 15, como en MercadoLibre. Un número que no es de Argentina va tal cual.
+ */
+export function publisherPhone(e164: string): string {
+  const parts = Phone.argentineParts(e164);
+  if (parts === undefined) return e164;
+  return `0${parts.areaCode} ${parts.number.slice(0, -4)}-${parts.number.slice(-4)}`;
+}
+
 /** Quién publica: la inmobiliaria y el contacto de la sucursal. */
 export function listingPublisher(contact: ListingSourceContact, agencyCode: string) {
   return {
     codigoInmobiliaria: agencyCode,
     nombreDeContacto: contact.name,
     ...(contact.email === undefined ? {} : { emailDeContacto: contact.email }),
-    ...(contact.phone === undefined ? {} : { telefonoDeContacto: contact.phone }),
+    ...(contact.phone === undefined ? {} : { telefonoDeContacto: publisherPhone(contact.phone) }),
   };
 }
 

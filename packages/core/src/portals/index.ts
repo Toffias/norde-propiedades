@@ -196,6 +196,7 @@ export {
 } from './application/commands/change-listing-type';
 export {
   PORTAL_LEAD_KINDS,
+  isLeadPlaceholder,
   leadInquiry,
   type PortalLead,
   type PortalLeadInquiry,

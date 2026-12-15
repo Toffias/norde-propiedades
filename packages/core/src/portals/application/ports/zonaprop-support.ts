@@ -45,7 +45,7 @@ export interface ZonapropSupport {
     readonly ads: readonly ZonapropAdRef[];
   }): Promise<Result<readonly ZonapropAdProbes[], PortalCredentialsMissingError>>;
 
-  /** El estado de la cuenta: créditos, calidad, reputación, callbacks y asociación a Norde. */
+  /** El estado de la cuenta: créditos, calidad, reputación, callbacks, asociación y contactos. */
   probeAccount(input: {
     readonly agencyCode: string;
   }): Promise<Result<Readonly<Record<string, PortalProbe>>, PortalCredentialsMissingError>>;

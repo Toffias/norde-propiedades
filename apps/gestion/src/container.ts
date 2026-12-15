@@ -940,7 +940,7 @@ function createPortalServices(
     mercadoLibreConnector,
     traffic,
     diagnostics: new MercadoLibreListingDiagnostics({ tokens, ...mlHttp }),
-    zonapropSupport: new ZonapropSupportReader({ api: zonaprop }),
+    zonapropSupport: new ZonapropSupportReader({ api: zonaprop, clock }),
     // Sandbox o producción, por la URL de la API de Zonaprop: el sandbox no tiene páginas públicas.
     environments: new ConfiguredPortalEnvironments({ zonapropBaseUrl: zonapropConfig?.baseUrl }),
     states,

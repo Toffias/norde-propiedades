@@ -413,7 +413,8 @@ describe('ZonapropSupportReader.sendTestLead', () => {
           contactName: 'Prueba Norde',
           contactEmail: 'prueba@example.com',
           contactPhone: '1100000000',
-          contactMessage: 'Consulta de prueba generada desde el panel de Norde (sandbox).',
+          contactMessage:
+            'Consulta de prueba generada desde el panel de Norde (sandbox), 14/12/26, 09:00:00.',
           configuracionCallback: {
             url: TARGET.url,
             authorizationHeaderKey: 'x-norde-token',

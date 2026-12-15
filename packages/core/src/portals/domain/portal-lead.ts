@@ -61,10 +61,14 @@ const KIND_MESSAGES: Readonly<Record<PortalLeadKind, string>> = {
 /** Los portales mandan "–" o "ANONYMOUS" cuando no hay dato. */
 const PLACEHOLDERS = new Set(['', '-', '–', '—', 'anonymous', 'anonimo', 'anónimo']);
 
+/** Si el portal mandó un relleno en lugar del dato: un contacto así se toma como sin ese dato. */
+export function isLeadPlaceholder(value: string): boolean {
+  return PLACEHOLDERS.has(value.trim().toLowerCase());
+}
+
 function meaningful(value: string | undefined): string | undefined {
-  const trimmed = value?.trim();
-  if (trimmed === undefined) return undefined;
-  return PLACEHOLDERS.has(trimmed.toLowerCase()) ? undefined : trimmed;
+  if (value === undefined || isLeadPlaceholder(value)) return undefined;
+  return value.trim();
 }
 
 /** Lo que entra a la bandeja de una consulta del portal. */

@@ -1,15 +1,18 @@
-import type {
-  PortalProbe,
-  PortalCredentialsMissingError,
-  ZonapropAdProbes,
-  ZonapropAdRef,
-  ZonapropCallbackTarget,
-  ZonapropSupport,
-  ZonapropTestLeadEvent,
+import {
+  LEADS_LOOKBACK_DAYS,
+  isLeadPlaceholder,
+  type PortalProbe,
+  type PortalCredentialsMissingError,
+  type ZonapropAdProbes,
+  type ZonapropAdRef,
+  type ZonapropCallbackTarget,
+  type ZonapropSupport,
+  type ZonapropTestLeadEvent,
 } from '@norde/core/portals';
-import { err, ok, type Result } from '@norde/core/shared';
+import { Email, Phone, err, ok, type Clock, type Result } from '@norde/core/shared';
 
 import type { ZonapropApi } from './zonaprop-api';
+import { fromDate } from './zonaprop-leads';
 
 /**
  * Las claves con datos de contacto o secretos: su valor se reemplaza por `[oculto]`, para ver si
@@ -24,6 +27,23 @@ const CONTACT_KEY =
 const PERSON_KEY = /^(nombre\w*|apellido\w*|textomensaje|mensaje)$/i;
 
 const HIDDEN = '[oculto]';
+const EMAIL_KEY = /^e-?mail$/i;
+const PHONE_KEY = /^telefono$/i;
+
+/**
+ * El dato de un contacto, oculto pero con lo que decide si entra a la bandeja: si es un relleno del
+ * portal ("ANONYMOUS", "–", que no es un dato personal) o un email o un teléfono que no es válido.
+ */
+function hiddenPersonValue(key: string, value: unknown): unknown {
+  if (isBlank(value)) return value;
+  if (typeof value !== 'string') return HIDDEN;
+  if (isLeadPlaceholder(value)) return `[relleno: ${value.trim()}]`;
+  const invalid =
+    (EMAIL_KEY.test(key) && Email.create(value).isErr()) ||
+    (PHONE_KEY.test(key) && Phone.create(value).isErr());
+  return invalid ? '[oculto, no es válido]' : HIDDEN;
+}
+
 const DESCRIPTION_KEY = /^descripcion$/i;
 
 const EMAIL = /[^\s@"'<>()[\],;:]+@[^\s@"'<>()[\],;:]+\.[a-z]{2,}/gi;
@@ -46,7 +66,8 @@ function withoutPersonalText(text: string): string {
 
 /**
  * El cuerpo sin datos personales ni secretos: cada valor cargado de una clave de contacto pasa a
- * `[oculto]` (con `people`, también nombres y textos), la descripción del aviso pasa a su largo y
+ * `[oculto]` (con `people`, también nombres y textos, y dice si es un relleno del portal o un dato
+ * que no es válido), la descripción del aviso pasa a su largo y
  * de los demás textos se ocultan los emails, los teléfonos y las firmas de las URLs.
  */
 export function withoutPersonalData(value: unknown, people = false): unknown {
@@ -55,9 +76,10 @@ export function withoutPersonalData(value: unknown, people = false): unknown {
   if (value === null || typeof value !== 'object') return value;
   return Object.fromEntries(
     Object.entries(value).map(([key, item]) => {
-      if (CONTACT_KEY.test(key) || (people && PERSON_KEY.test(key))) {
-        return [key, isBlank(item) ? item : HIDDEN];
+      if (people && (CONTACT_KEY.test(key) || PERSON_KEY.test(key))) {
+        return [key, hiddenPersonValue(key, item)];
       }
+      if (CONTACT_KEY.test(key)) return [key, isBlank(item) ? item : HIDDEN];
       if (DESCRIPTION_KEY.test(key) && typeof item === 'string') {
         return [key, { length: item.length }];
       }
@@ -121,6 +143,9 @@ const LEAD_SUBSCRIPTIONS = [
 ] as const;
 
 const MESSAGES_PAGE_SIZE = 20;
+/** La misma página que lee la bandeja (`PullPortalLeads`). */
+const INBOX_PAGE_SIZE = 100;
+const DAY_MS = 86_400_000;
 
 /**
  * Lecturas de soporte de la API de Zonaprop (Open Navent) para diagnosticar la integración: cada
@@ -128,7 +153,7 @@ const MESSAGES_PAGE_SIZE = 20;
  * endpoint que falla no corta los demás: su status lo explica.
  */
 export class ZonapropSupportReader implements ZonapropSupport {
-  constructor(private readonly options: { readonly api: ZonapropApi }) {}
+  constructor(private readonly options: { readonly api: ZonapropApi; readonly clock: Clock }) {}
 
   async probeAds(input: {
     readonly agencyCode: string;
@@ -147,12 +172,24 @@ export class ZonapropSupportReader implements ZonapropSupport {
     readonly agencyCode: string;
   }): Promise<Result<Readonly<Record<string, PortalProbe>>, PortalCredentialsMissingError>> {
     const agency = `/v1/inmobiliarias/${encodeURIComponent(input.agencyCode)}`;
+    // Los contactos de toda la inmobiliaria, tal como los pide la lectura que llena la bandeja:
+    // los mensajes de un aviso salen de otro endpoint, y pueden no coincidir.
+    const since = new Date(this.options.clock.now().getTime() - LEADS_LOOKBACK_DAYS * DAY_MS);
+    const inbox = new URLSearchParams({
+      fromDate: fromDate(since),
+      'pageable.page': '0',
+      'pageable.size': String(INBOX_PAGE_SIZE),
+    });
     const probes = await this.#probeAll({
       availability: { path: `${agency}/disponibilidad` },
       quality: { path: `${agency}/calidad` },
       reputation: { path: `${agency}/reputacion` },
       callbacks: { path: '/v1/configuracion/callbacks' },
       agencies: { path: '/v1/inmobiliarias', people: true },
+      inbox: {
+        path: `/v2/inmobiliarias/${encodeURIComponent(input.agencyCode)}/mensajes?${inbox.toString()}`,
+        people: true,
+      },
     });
     if (probes.isErr()) return err(probes.error);
     const agencies = probes.value.agencies;

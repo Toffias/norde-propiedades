@@ -55,7 +55,7 @@ function blank(value: string | null | undefined): string | undefined {
 }
 
 /** `yyyyMMdd`, el formato de `fromDate`, en la fecha de Buenos Aires. */
-function fromDate(date: Date): string {
+export function fromDate(date: Date): string {
   const local = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/Argentina/Buenos_Aires',
     year: 'numeric',

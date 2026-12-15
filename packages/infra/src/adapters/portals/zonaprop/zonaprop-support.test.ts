@@ -66,7 +66,14 @@ function setup(
     userAgent: 'NordeGestion/test',
     fetch: (input, init) => fakeFetch(input, init),
   });
-  return { support: new ZonapropSupportReader({ api }), sent, logins: () => logins };
+  return {
+    support: new ZonapropSupportReader({
+      api,
+      clock: { now: () => new Date('2026-12-14T12:00:00Z') },
+    }),
+    sent,
+    logins: () => logins,
+  };
 }
 
 describe('ZonapropSupportReader.probeAds', () => {
@@ -295,6 +302,7 @@ describe('ZonapropSupportReader.probeAccount', () => {
       `${AGENCY}/reputacion`,
       '/v1/configuracion/callbacks',
       '/v1/inmobiliarias',
+      '/v2/inmobiliarias/17310373/mensajes',
     ]);
     expect(probes).toEqual({
       availability: {
@@ -317,6 +325,49 @@ describe('ZonapropSupportReader.probeAccount', () => {
           agencyListed: true,
           response: [{ codigoInmobiliaria: '17310373', nombre: '[oculto]', email: '[oculto]' }],
         },
+      },
+      inbox: { status: 404, body: undefined },
+    });
+  });
+
+  it('reads the contacts as the inbox does, and tells placeholders and invalid data apart', async () => {
+    const message = { codigoAviso: 'A1', idContactoAccion: 6, idMensaje: null };
+    const { support, sent } = setup({
+      '/v2/inmobiliarias/17310373/mensajes': () =>
+        Response.json({
+          total: 3,
+          content: [
+            { ...message, id: 1, nombre: 'ANONYMOUS', email: '–', telefono: '' },
+            { ...message, id: 2, nombre: 'Ana', email: 'ana', telefono: '123' },
+            { ...message, id: 3, nombre: 'Ana', email: 'ana@example.com', telefono: '1144445555' },
+          ],
+        }),
+    });
+
+    const probes = unwrap(await support.probeAccount({ agencyCode: '17310373' }));
+
+    expect(sent.at(-1)?.search).toBe('?fromDate=20261212&pageable.page=0&pageable.size=100');
+    expect(probes.inbox).toEqual({
+      status: 200,
+      body: {
+        total: 3,
+        content: [
+          {
+            ...message,
+            id: 1,
+            nombre: '[relleno: ANONYMOUS]',
+            email: '[relleno: –]',
+            telefono: '',
+          },
+          {
+            ...message,
+            id: 2,
+            nombre: '[oculto]',
+            email: '[oculto, no es válido]',
+            telefono: '[oculto, no es válido]',
+          },
+          { ...message, id: 3, nombre: '[oculto]', email: '[oculto]', telefono: '[oculto]' },
+        ],
       },
     });
   });

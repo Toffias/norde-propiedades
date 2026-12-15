@@ -73,6 +73,16 @@ function containsCode(value: unknown, code: string): boolean {
   return false;
 }
 
+/** Si el endpoint respondió bien (2xx): solo así su cuerpo dice algo de la cuenta. */
+function isSuccess(probe: PortalProbe): boolean {
+  return (
+    probe.stage === undefined &&
+    typeof probe.status === 'number' &&
+    probe.status >= 200 &&
+    probe.status < 300
+  );
+}
+
 const RESOURCES = { property: 'avisos', development: 'desarrollos' } as const;
 
 /** Los datos de contacto ficticios de una consulta de prueba en el sandbox. */
@@ -127,10 +137,14 @@ export class ZonapropSupportReader implements ZonapropSupport {
             agencies: {
               status: agencies.status,
               body: {
-                // Si Zonaprop todavía tiene la inmobiliaria asociada a la integración de Norde.
-                agencyListed: containsCode(agencies.body, input.agencyCode),
+                // Si Zonaprop todavía tiene la inmobiliaria asociada a la integración de Norde;
+                // `null` si la lista no se pudo leer.
+                agencyListed: isSuccess(agencies)
+                  ? containsCode(agencies.body, input.agencyCode)
+                  : null,
                 response: agencies.body,
               },
+              ...(agencies.stage === undefined ? {} : { stage: agencies.stage }),
             },
           }),
     });
@@ -148,10 +162,7 @@ export class ZonapropSupportReader implements ZonapropSupport {
       ...TEST_CONTACT,
     });
     if (response.isErr()) return err({ type: 'PortalCredentialsMissing' });
-    return ok({
-      status: response.value.status,
-      body: withoutPersonalData(response.value.body, true),
-    });
+    return ok({ ...response.value, body: withoutPersonalData(response.value.body, true) });
   }
 
   /** Qué leer de un aviso: el aviso, su estado, su calidad, su desempeño y sus mensajes. */
@@ -178,16 +189,30 @@ export class ZonapropSupportReader implements ZonapropSupport {
     };
   }
 
-  /** Corre las lecturas de a una (el sandbox es lento), en el orden en que se piden. */
+  /**
+   * Corre las lecturas de a una (el sandbox es lento), en el orden en que se piden. Si falla el
+   * login, las que faltan repiten esa respuesta sin volver a intentarlo: con Zonaprop caído, cada
+   * intento es un error más en los logs.
+   */
   async #probeAll(
     requests: Readonly<
       Record<string, { readonly path: string; readonly media?: boolean; readonly people?: boolean }>
     >,
   ): Promise<Result<Record<string, PortalProbe>, PortalCredentialsMissingError>> {
     const probes: Record<string, PortalProbe> = {};
+    let loginFailure: PortalProbe | undefined;
     for (const [name, request] of Object.entries(requests)) {
+      if (loginFailure) {
+        probes[name] = loginFailure;
+        continue;
+      }
       const response = await this.options.api.probe('GET', request.path);
       if (response.isErr()) return err({ type: 'PortalCredentialsMissing' });
+      if (response.value.stage === 'login') {
+        loginFailure = response.value;
+        probes[name] = loginFailure;
+        continue;
+      }
       const body = withoutPersonalData(response.value.body, request.people === true);
       probes[name] = {
         status: response.value.status,

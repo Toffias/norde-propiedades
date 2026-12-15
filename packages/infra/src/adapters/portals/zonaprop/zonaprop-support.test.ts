@@ -18,8 +18,13 @@ interface Sent {
   readonly body: unknown;
 }
 
-function setup(responses: Record<string, () => Response>, configured = true) {
+function setup(
+  responses: Record<string, () => Response>,
+  configured = true,
+  login: () => Response = () => Response.json(TOKEN),
+) {
   const sent: Sent[] = [];
+  let logins = 0;
   const logger: InfraLogger = {
     info: () => undefined,
     warn: () => undefined,
@@ -27,7 +32,10 @@ function setup(responses: Record<string, () => Response>, configured = true) {
   };
   const fakeFetch: typeof fetch = (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input.toString());
-    if (url.pathname === '/v1/application/login') return Promise.resolve(Response.json(TOKEN));
+    if (url.pathname === '/v1/application/login') {
+      logins += 1;
+      return Promise.resolve(login());
+    }
     const raw = typeof init?.body === 'string' ? init.body : undefined;
     url.searchParams.delete('access_token');
     sent.push({
@@ -42,14 +50,18 @@ function setup(responses: Record<string, () => Response>, configured = true) {
   };
   const api = new ZonapropApi({
     config: configured
-      ? { baseUrl: 'https://api-zp-sandbox-open.test', clientId: 'NordeCRM', clientSecret: 'x' }
+      ? {
+          baseUrl: 'https://api-zp-sandbox-open.test',
+          clientId: 'NordeCRM',
+          clientSecret: 'secret-9876', // gitleaks:allow
+        }
       : undefined,
     logger,
     now: () => Date.parse('2026-12-14T12:00:00Z'),
     userAgent: 'NordeGestion/test',
     fetch: (input, init) => fakeFetch(input, init),
   });
-  return { support: new ZonapropSupportReader({ api }), sent };
+  return { support: new ZonapropSupportReader({ api }), sent, logins: () => logins };
 }
 
 describe('ZonapropSupportReader.probeAds', () => {
@@ -181,6 +193,74 @@ describe('ZonapropSupportReader.probeAds', () => {
   });
 });
 
+describe('ZonapropSupportReader when the login fails', () => {
+  const down = () => new Response('<html>Web server is down</html>', { status: 521 });
+
+  it('returns the login status and body on every probe, after a single login', async () => {
+    const { support, sent, logins } = setup({}, true, down);
+    const [ad] = unwrap(
+      await support.probeAds({ agencyCode: '17310373', ads: [{ code: 'A1', kind: 'property' }] }),
+    );
+    const failed = {
+      status: 521,
+      body: { text: '<html>Web server is down</html>' },
+      stage: 'login',
+    };
+    expect(ad?.probes).toEqual({
+      listing: failed,
+      status: failed,
+      quality: failed,
+      discovery: failed,
+      performance: failed,
+      messages: failed,
+    });
+    expect(logins()).toBe(1);
+    expect(sent).toEqual([]);
+  });
+
+  it('hides the integrator credentials if the login answer repeats them', async () => {
+    const { support } = setup({}, true, () =>
+      Response.json(
+        { error: 'invalid_client', message: 'client NordeCRM with secret secret-9876' }, // gitleaks:allow
+        { status: 401 },
+      ),
+    );
+    const probes = unwrap(await support.probeAccount({ agencyCode: '17310373' }));
+    expect(probes.availability).toEqual({
+      status: 401,
+      body: { error: 'invalid_client', message: 'client [integrador] with secret [secreto]' },
+      stage: 'login',
+    });
+  });
+
+  it('does not say the agency is unlinked when the list could not be read', async () => {
+    const { support } = setup({}, true, down);
+    const probes = unwrap(await support.probeAccount({ agencyCode: '17310373' }));
+    expect(probes.agencies).toEqual({
+      status: 521,
+      body: { agencyListed: null, response: { text: '<html>Web server is down</html>' } },
+      stage: 'login',
+    });
+  });
+
+  it('says why the test lead was not sent', async () => {
+    const { support, sent } = setup({}, true, down);
+    const response = unwrap(
+      await support.sendTestLead({ agencyCode: '17310373', code: 'A1', event: 'CONTACTO' }),
+    );
+    expect(response).toMatchObject({ status: 521, stage: 'login' });
+    expect(sent).toEqual([]);
+  });
+
+  it('reports a network failure on the login as unreachable', async () => {
+    const { support } = setup({}, true, () => {
+      throw new TypeError('fetch failed');
+    });
+    const probes = unwrap(await support.probeAccount({ agencyCode: '17310373' }));
+    expect(probes.quality).toEqual({ status: 'unreachable', body: undefined, stage: 'login' });
+  });
+});
+
 describe('ZonapropSupportReader.probeAccount', () => {
   it('reads credits, quality, reputation, callbacks and whether the agency is still linked', async () => {
     const { support, sent } = setup({
@@ -235,6 +315,12 @@ describe('ZonapropSupportReader.probeAccount', () => {
     const { support } = setup({ '/v1/inmobiliarias': () => Response.json([]) });
     const probes = unwrap(await support.probeAccount({ agencyCode: '17310373' }));
     expect(probes.agencies?.body).toEqual({ agencyListed: false, response: [] });
+  });
+
+  it('does not say the agency is unlinked when Zonaprop answers the list with an error', async () => {
+    const { support } = setup({ '/v1/inmobiliarias': () => Response.json({}, { status: 500 }) });
+    const probes = unwrap(await support.probeAccount({ agencyCode: '17310373' }));
+    expect(probes.agencies?.body).toEqual({ agencyListed: null, response: {} });
   });
 });
 

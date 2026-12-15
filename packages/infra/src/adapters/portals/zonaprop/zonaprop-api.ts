@@ -11,19 +11,32 @@ export function zonapropEnvironment(baseUrl: string): 'production' | 'sandbox' {
   return new URL(baseUrl).hostname.includes('sandbox') ? 'sandbox' : 'production';
 }
 
-/** Una respuesta cruda de la API para soporte: su status y su cuerpo, sin el token. */
+/**
+ * Una respuesta cruda de la API para soporte: su status y su cuerpo, sin el token ni las
+ * credenciales. `stage: 'login'`: falló el login, así que el endpoint no se llegó a pedir; el
+ * status y el cuerpo son los del login.
+ */
 export interface ZonapropProbeResponse {
   readonly status: number | 'unreachable';
   readonly body: unknown;
+  readonly stage?: 'login';
 }
 
-/** Reemplaza el token en cada texto del cuerpo: Open Navent lo repite en algunos errores. */
-function withoutToken(value: unknown, token: string): unknown {
-  if (typeof value === 'string') return value.replaceAll(token, '[token]');
-  if (Array.isArray(value)) return value.map((item) => withoutToken(item, token));
+/**
+ * Reemplaza los secretos en cada texto del cuerpo: Open Navent repite en algunos errores el token
+ * que recibió, y el login recibe el id y el secreto del integrador.
+ */
+function withoutSecrets(value: unknown, secrets: Readonly<Record<string, string>>): unknown {
+  if (typeof value === 'string') {
+    return Object.entries(secrets).reduce(
+      (text, [label, secret]) => (secret === '' ? text : text.replaceAll(secret, `[${label}]`)),
+      value,
+    );
+  }
+  if (Array.isArray(value)) return value.map((item) => withoutSecrets(item, secrets));
   if (value !== null && typeof value === 'object') {
     return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [key, withoutToken(item, token)]),
+      Object.entries(value).map(([key, item]) => [key, withoutSecrets(item, secrets)]),
     );
   }
   return value;
@@ -72,6 +85,12 @@ const TokenResponseSchema = z.object({
 interface AccessToken {
   readonly value: string;
   readonly expiresAt: number;
+}
+
+/** Un login fallido: el error para las llamadas comunes y lo que respondió, para el soporte. */
+interface LoginFailure {
+  readonly error: ZonapropApiError;
+  readonly response: ZonapropProbeResponse;
 }
 
 const ErrorBodySchema = z.object({
@@ -175,7 +194,7 @@ const EXPIRY_MARGIN_MS = 5 * 60_000;
 export class ZonapropApi {
   readonly #fetch: typeof fetch;
   #token: AccessToken | undefined;
-  #login: Promise<Result<AccessToken, ZonapropApiError>> | undefined;
+  #login: Promise<Result<AccessToken, LoginFailure>> | undefined;
 
   constructor(private readonly options: ZonapropApiOptions) {
     this.#fetch = options.fetch ?? fetch;
@@ -205,7 +224,8 @@ export class ZonapropApi {
   /**
    * Lectura de soporte: el status y el cuerpo crudos de un `GET` (o del `POST` que genera un evento
    * de prueba en el sandbox), sin el token. No valida ni interpreta la respuesta, y no loguea su
-   * cuerpo. Solo falla sin credenciales; si Zonaprop no responde, el status es `unreachable`.
+   * cuerpo. Solo falla sin credenciales; si Zonaprop no responde, el status es `unreachable`. Si
+   * falla el login, devuelve su status y su cuerpo con `stage: 'login'`.
    */
   async probe(
     method: 'GET' | 'POST',
@@ -213,7 +233,7 @@ export class ZonapropApi {
     body?: unknown,
   ): Promise<Result<ZonapropProbeResponse, { readonly type: 'not_configured' }>> {
     const first = await this.#probeOnce(method, path, body);
-    if (first.isOk() && first.value.status === 401) {
+    if (first.isOk() && first.value.status === 401 && first.value.stage === undefined) {
       this.#token = undefined;
       return this.#probeOnce(method, path, body);
     }
@@ -228,11 +248,7 @@ export class ZonapropApi {
     const { config } = this.options;
     if (!config) return err({ type: 'not_configured' });
     const token = await this.#accessToken();
-    if (token.isErr()) {
-      return token.error.type === 'not_configured'
-        ? err({ type: 'not_configured' })
-        : ok({ status: 'unreachable', body: undefined });
-    }
+    if (token.isErr()) return ok({ ...token.error.response, stage: 'login' });
     const url = new URL(path, config.baseUrl);
     url.searchParams.set('access_token', token.value.value);
     const response = await this.#send(url, {
@@ -246,7 +262,7 @@ export class ZonapropApi {
     if (response.isErr()) return ok({ status: 'unreachable', body: undefined });
     const { status } = response.value;
     const raw = await jsonOrText(response.value);
-    return ok({ status, body: withoutToken(raw, token.value.value) });
+    return ok({ status, body: withoutSecrets(raw, { token: token.value.value }) });
   }
 
   /** `DELETE` (poner offline un aviso). */
@@ -290,7 +306,7 @@ export class ZonapropApi {
     const { config, logger } = this.options;
     if (!config) return err({ type: 'not_configured' });
     const token = await this.#accessToken();
-    if (token.isErr()) return err(token.error);
+    if (token.isErr()) return err(token.error.error);
 
     const url = new URL(path, config.baseUrl);
     url.searchParams.set('access_token', token.value.value);
@@ -343,7 +359,7 @@ export class ZonapropApi {
   }
 
   /** El token vigente, o uno nuevo. Pedidos simultáneos comparten el mismo login. */
-  async #accessToken(): Promise<Result<AccessToken, ZonapropApiError>> {
+  async #accessToken(): Promise<Result<AccessToken, LoginFailure>> {
     const token = this.#token;
     if (token && token.expiresAt - EXPIRY_MARGIN_MS > this.options.now()) return ok(token);
     this.#login ??= this.#requestToken().finally(() => {
@@ -354,9 +370,26 @@ export class ZonapropApi {
     return result;
   }
 
-  async #requestToken(): Promise<Result<AccessToken, ZonapropApiError>> {
+  async #requestToken(): Promise<Result<AccessToken, LoginFailure>> {
     const { config, logger, now } = this.options;
-    if (!config) return err({ type: 'not_configured' });
+    if (!config) {
+      return err({
+        error: { type: 'not_configured' },
+        response: { status: 'unreachable', body: undefined },
+      });
+    }
+    const secrets = { secreto: config.clientSecret, integrador: config.clientId };
+    const failure = async (
+      error: ZonapropApiError,
+      response: Response,
+    ): Promise<Result<AccessToken, LoginFailure>> =>
+      err({
+        error,
+        response: {
+          status: response.status,
+          body: withoutSecrets(await jsonOrText(response), secrets),
+        },
+      });
     const url = new URL('/v1/application/login', config.baseUrl);
     url.search = new URLSearchParams({
       grant_type: 'client_credentials',
@@ -368,21 +401,29 @@ export class ZonapropApi {
       method: 'POST',
       headers: { Accept: 'application/json' },
     });
-    if (response.isErr()) return err(response.error);
+    if (response.isErr()) {
+      return err({
+        error: response.error,
+        response: { status: 'unreachable', body: undefined },
+      });
+    }
     const { status } = response.value;
     if (status === 400 || status === 401 || status === 403) {
       logger.error(
         { endpoint: url.pathname, status },
         'Zonaprop rejected the integrator credentials',
       );
-      return err({ type: 'not_configured' });
+      return failure({ type: 'not_configured' }, response.value);
     }
     if (!response.value.ok) {
       logger.error({ endpoint: url.pathname, status }, 'Zonaprop login failed');
-      return err({ type: 'unavailable' });
+      return failure({ type: 'unavailable' }, response.value);
     }
     const body = await this.#parse(response.value, TokenResponseSchema, url.pathname);
-    if (body.isErr()) return err(body.error);
+    if (body.isErr()) {
+      // El cuerpo ya se leyó al validarlo, y si es válido trae un token: no se devuelve.
+      return err({ error: body.error, response: { status, body: undefined } });
+    }
     return ok({
       value: body.value.access_token,
       expiresAt: now() + body.value.expires_in * 1000,

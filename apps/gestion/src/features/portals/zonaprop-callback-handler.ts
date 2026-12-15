@@ -22,6 +22,8 @@ const CallbackBodySchema = z.object({
 });
 
 export interface ZonapropCallbackHandlerOptions {
+  /** Registra el aviso y lo que se contestó (Actividad de Zonaprop). */
+  readonly capture?: (started: number, body: unknown, response?: Response) => void;
   /** El valor que Zonaprop manda en `header`: lo eligió Norde al activar los avisos. */
   readonly token: string;
   readonly header: string;
@@ -51,7 +53,8 @@ export function createZonapropCallbackHandler(
 ): (request: Request) => Promise<Response> {
   const allow = createRateLimiter(options.ratePerMinute, options.now);
 
-  return async (request) => {
+  /** `authorized` recibe el cuerpo solo si el aviso trae el token de Norde. */
+  async function handle(request: Request, authorized: (body: unknown) => void) {
     const ip = clientIp(request);
     if (!allow(ip)) return Response.json({ error: 'too many requests' }, { status: 429 });
 
@@ -70,6 +73,7 @@ export function createZonapropCallbackHandler(
     } catch {
       return Response.json({ error: 'invalid json' }, { status: 400 });
     }
+    authorized(payload);
     const body = CallbackBodySchema.safeParse(payload);
     if (!body.success) return Response.json({ error: 'invalid body' }, { status: 400 });
 
@@ -83,5 +87,19 @@ export function createZonapropCallbackHandler(
       return Response.json({ error: 'internal error' }, { status: 500 });
     }
     return Response.json({ received: true }, { status: 200 });
+  }
+
+  return async (request) => {
+    const started = options.now();
+    let body: unknown;
+    let response: Response | undefined;
+    try {
+      response = await handle(request, (value) => {
+        body = value;
+      });
+      return response;
+    } finally {
+      if (response?.status !== 429) options.capture?.(started, body, response);
+    }
   };
 }

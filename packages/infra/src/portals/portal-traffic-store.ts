@@ -1,9 +1,10 @@
 import { and, count, desc, eq, gte, isNull, or, sql } from 'drizzle-orm';
 
 import { createMercadoLibreTraffic } from '../adapters/portals/mercadolibre/mercadolibre-traffic';
+import { createZonapropTraffic } from '../adapters/portals/zonaprop/zonaprop-traffic';
 import type { Database } from '../db/client';
-import { mercadoLibreTraffic as log } from '../db/schema';
-import { ML_TRAFFIC_RETENTION_DAYS } from '../jobs/platform-housekeeping';
+import { mercadoLibreTraffic, zonapropTraffic } from '../db/schema';
+import { PORTAL_TRAFFIC_RETENTION_DAYS } from '../jobs/platform-housekeeping';
 import type { InfraLogger } from '../shared/logger';
 
 export interface TrafficFilter {
@@ -14,17 +15,13 @@ export interface TrafficFilter {
 }
 
 /** Solo el servidor del panel consulta el historial. Los cuerpos se leen al abrir el detalle. */
-export function mercadoLibreTrafficStore(db: Database, logger: InfraLogger) {
-  const capture = createMercadoLibreTraffic(async (row) => {
-    await db.insert(log).values(row);
-  }, logger);
+function trafficList(db: Database, log: typeof mercadoLibreTraffic) {
   return {
-    ...capture,
     list: async ({ q, kind, page, selected }: TrafficFilter) => {
       const pageSize = 25;
       const recent = gte(
         log.occurredAt,
-        new Date(Date.now() - ML_TRAFFIC_RETENTION_DAYS * 86_400_000),
+        new Date(Date.now() - PORTAL_TRAFFIC_RETENTION_DAYS * 86_400_000),
       );
       const failure = or(isNull(log.status), gte(log.status, 400));
       const filter = and(
@@ -83,8 +80,24 @@ export function mercadoLibreTrafficStore(db: Database, logger: InfraLogger) {
         total: summary[0]?.total ?? 0,
         errors: summary[0]?.errors ?? 0,
         webhooks: summary[0]?.webhooks ?? 0,
-        days: ML_TRAFFIC_RETENTION_DAYS,
+        days: PORTAL_TRAFFIC_RETENTION_DAYS,
       };
     },
   };
+}
+
+/** La captura de Mercado Libre, para sus clientes HTTP y su webhook, y su historial. */
+export function mercadoLibreTrafficStore(db: Database, logger: InfraLogger) {
+  const capture = createMercadoLibreTraffic(async (row) => {
+    await db.insert(mercadoLibreTraffic).values(row);
+  }, logger);
+  return { ...capture, ...trafficList(db, mercadoLibreTraffic) };
+}
+
+/** La captura de Zonaprop, para su cliente HTTP y su webhook, y su historial. */
+export function zonapropTrafficStore(db: Database, logger: InfraLogger) {
+  const capture = createZonapropTraffic(async (row) => {
+    await db.insert(zonapropTraffic).values(row);
+  }, logger);
+  return { ...capture, ...trafficList(db, zonapropTraffic) };
 }

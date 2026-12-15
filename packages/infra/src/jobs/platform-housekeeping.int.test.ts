@@ -38,7 +38,13 @@ describe('purgePlatformTables', () => {
 
     const result = await purgePlatformTables(db, NOW);
 
-    expect(result).toEqual({ outbox: 1, idempotencyKeys: 1, errorLogs: 0, mercadoLibreTraffic: 0 });
+    expect(result).toEqual({
+      outbox: 1,
+      idempotencyKeys: 1,
+      errorLogs: 0,
+      mercadoLibreTraffic: 0,
+      zonapropTraffic: 0,
+    });
     const left = await db.select({ id: outbox.id }).from(outbox);
     expect(left.map((row) => row.id).sort()).toEqual([recentPublished, oldPending].sort());
     expect(left.map((row) => row.id)).not.toContain(oldPublished);

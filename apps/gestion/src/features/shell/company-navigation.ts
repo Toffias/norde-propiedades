@@ -41,6 +41,7 @@ export const COMPANY_GROUPS: readonly CompanyGroup[] = [
     sections: [
       { label: 'Portales', href: '/mi-empresa/portales' },
       { label: 'Actividad de Mercado Libre', href: '/mi-empresa/actividad-mercadolibre' },
+      { label: 'Actividad de Zonaprop', href: '/mi-empresa/actividad-zonaprop' },
       { label: 'Ficha y PDF', href: '/mi-empresa/ficha-pdf' },
     ],
   },

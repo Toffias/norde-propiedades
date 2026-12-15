@@ -16,24 +16,32 @@ import {
 import { authorship, bytea, timestamps } from './columns';
 import { coreSchema } from './core-schema';
 
-/** Registro técnico acotado. Los cuerpos ya vienen depurados antes de persistirlos. */
-export const mercadoLibreTraffic = coreSchema.table(
-  'mercadolibre_traffic',
-  {
-    id: uuid('id').defaultRandom().primaryKey(),
-    occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
-    direction: text('direction').notNull(),
-    method: text('method').notNull(),
-    path: text('path').notNull(),
-    status: integer('status'),
-    durationMs: integer('duration_ms').notNull(),
-    requestId: text('request_id'),
-    references: text('refs').notNull(),
-    request: text('request').notNull(),
-    response: text('response').notNull(),
-  },
-  (row) => [index('ml_traffic_time_idx').on(row.occurredAt, row.id)],
-);
+/**
+ * Lo enviado y recibido de un portal: registro técnico acotado, con una tabla por portal. Los
+ * cuerpos ya vienen depurados antes de persistirlos.
+ */
+function portalTraffic(name: string, timeIndex: string) {
+  return coreSchema.table(
+    name,
+    {
+      id: uuid('id').defaultRandom().primaryKey(),
+      occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
+      direction: text('direction').notNull(),
+      method: text('method').notNull(),
+      path: text('path').notNull(),
+      status: integer('status'),
+      durationMs: integer('duration_ms').notNull(),
+      requestId: text('request_id'),
+      references: text('refs').notNull(),
+      request: text('request').notNull(),
+      response: text('response').notNull(),
+    },
+    (row) => [index(timeIndex).on(row.occurredAt, row.id)],
+  );
+}
+
+export const mercadoLibreTraffic = portalTraffic('mercadolibre_traffic', 'ml_traffic_time_idx');
+export const zonapropTraffic = portalTraffic('zonaprop_traffic', 'zonaprop_traffic_time_idx');
 
 /** Cuenta de Norde en cada portal. */
 export const portalAccounts = coreSchema.table('portal_accounts', {

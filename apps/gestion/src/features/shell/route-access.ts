@@ -51,6 +51,9 @@ const PANEL_ROUTES: Readonly<Record<string, AccessRule>> = {
   '/difusion': (context) => context.portalsEnabled && PORTALS(context),
 };
 
+const PORTAL_TRAFFIC: AccessRule = ({ portalsEnabled, can }) =>
+  portalsEnabled && can('system-health:read') && can('portals:manage');
+
 /** Las secciones de "Mi empresa". */
 const COMPANY_ROUTES: Readonly<Record<string, AccessRule>> = {
   '/mi-empresa/general': SETTINGS_READ,
@@ -59,8 +62,8 @@ const COMPANY_ROUTES: Readonly<Record<string, AccessRule>> = {
   '/mi-empresa/marca-de-agua': SETTINGS_READ,
   '/mi-empresa/codigos': SETTINGS_READ,
   '/mi-empresa/portales': (context) => SETTINGS_READ(context) || PORTALS(context),
-  '/mi-empresa/actividad-mercadolibre': ({ portalsEnabled, can }) =>
-    portalsEnabled && can('system-health:read') && can('portals:manage'),
+  '/mi-empresa/actividad-mercadolibre': PORTAL_TRAFFIC,
+  '/mi-empresa/actividad-zonaprop': PORTAL_TRAFFIC,
   '/mi-empresa/ficha-pdf': SETTINGS_READ,
   '/mi-empresa/propiedades': anyOf('properties:read', 'settings:read'),
   '/mi-empresa/ubicaciones': PROPERTIES_READ,

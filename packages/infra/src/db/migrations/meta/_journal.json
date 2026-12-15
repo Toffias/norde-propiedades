@@ -589,6 +589,13 @@
       "when": 1797222165653,
       "tag": "0083_mercadolibre_silver_plan",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1797355464988,
+      "tag": "0084_zonaprop_traffic",
+      "breakpoints": true
     }
   ]
 }

@@ -16,6 +16,8 @@ function zonapropCallbackHandler(token: string) {
     token,
     header: ZONAPROP_CALLBACK_HEADER,
     ratePerMinute: RATE_PER_MINUTE,
+    capture: (started, body, response) =>
+      getContainer().portals?.recordZonapropCallback(started, body, response),
     notify: async () => {
       const portals = getContainer().portals;
       if (!portals) throw new Error('Portals are disabled but the Zonaprop callback is configured');

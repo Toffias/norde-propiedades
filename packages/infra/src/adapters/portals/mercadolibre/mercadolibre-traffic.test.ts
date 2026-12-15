@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { createMercadoLibreTraffic, type MercadoLibreExchange } from './mercadolibre-traffic';
+import type { PortalExchange } from '../portal-traffic';
+
+import { createMercadoLibreTraffic } from './mercadolibre-traffic';
 
 function setup(transport: typeof fetch) {
-  const rows: MercadoLibreExchange[] = [];
+  const rows: PortalExchange[] = [];
   const logger = { warn: vi.fn(), info: vi.fn(), error: vi.fn() };
   const traffic = createMercadoLibreTraffic(
     (row) => {

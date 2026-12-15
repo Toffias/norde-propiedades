@@ -23,6 +23,7 @@ const MESSAGE = JSON.stringify({
 
 function setup(options: { ratePerMinute?: number; fail?: boolean } = {}) {
   let notified = 0;
+  const captured: { readonly body: unknown; readonly status: number | undefined }[] = [];
   const clock = { now: 0 };
   const handle = createZonapropCallbackHandler({
     token: TOKEN,
@@ -30,6 +31,7 @@ function setup(options: { ratePerMinute?: number; fail?: boolean } = {}) {
     ratePerMinute: options.ratePerMinute ?? 120,
     logger: pino({ level: 'silent' }),
     now: () => clock.now,
+    capture: (_started, body, response) => captured.push({ body, status: response?.status }),
     notify: () => {
       notified += 1;
       return Promise.resolve(options.fail ? err({ type: 'ValidationFailed' }) : ok(undefined));
@@ -48,7 +50,7 @@ function setup(options: { ratePerMinute?: number; fail?: boolean } = {}) {
         body,
       }),
     );
-  return { post, notified: () => notified };
+  return { post, captured, notified: () => notified };
 }
 
 describe('Zonaprop callback', () => {
@@ -102,5 +104,16 @@ describe('Zonaprop callback', () => {
   it('answers 500 so Zonaprop retries when it cannot be processed', async () => {
     const { post } = setup({ fail: true });
     expect((await post(MESSAGE)).status).toBe(500);
+  });
+
+  it('records each callback with its answer, and the body only when the token is right', async () => {
+    const { post, captured } = setup({ ratePerMinute: 2 });
+    await post(MESSAGE);
+    await post(MESSAGE, 'short');
+    await post(MESSAGE);
+    expect(captured).toEqual([
+      { body: JSON.parse(MESSAGE) as unknown, status: 200 },
+      { body: undefined, status: 401 },
+    ]);
   });
 });

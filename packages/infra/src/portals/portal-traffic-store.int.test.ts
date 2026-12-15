@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { useTestDatabase } from '../../test/database';
-import { mercadoLibreTraffic } from '../db/schema';
+import { mercadoLibreTraffic, zonapropTraffic } from '../db/schema';
 import { purgePlatformTables } from '../jobs/platform-housekeeping';
-import { mercadoLibreTrafficStore } from './mercadolibre-traffic-store';
+import { mercadoLibreTrafficStore, zonapropTrafficStore } from './portal-traffic-store';
 
 const db = useTestDatabase();
 describe('Mercado Libre history', () => {
@@ -55,5 +55,35 @@ describe('Mercado Libre history', () => {
     expect((await store.list({ ...input, kind: 'webhook' })).total).toBe(1);
     expect((await store.list({ ...input, page: 2 })).rows).toEqual([]);
     expect((await purgePlatformTables(db, new Date())).mercadoLibreTraffic).toBe(1);
+  });
+});
+
+describe('Zonaprop history', () => {
+  it('keeps its own history, searches by listing code and purges old traffic', async () => {
+    const logger = { warn: vi.fn(), info: vi.fn(), error: vi.fn() };
+    const store = zonapropTrafficStore(db, logger);
+    await db.insert(zonapropTraffic).values({
+      method: 'PUT',
+      path: '/v1/inmobiliarias/123/avisos/abc',
+      direction: 'api',
+      status: 400,
+      request: '{}',
+      response: '{}',
+      durationMs: 43,
+      references: 'abc P0004',
+      occurredAt: new Date(Date.now() - 15 * 86_400_000),
+    });
+    store.webhook(
+      Date.now(),
+      { tipoEvento: 'CONTACTO', referencia: 'P0004' },
+      Response.json({ received: true }),
+    );
+    const input = { q: 'p0004', page: 1, kind: '', selected: '' };
+    await vi.waitFor(async () => {
+      expect(await store.list(input)).toMatchObject({ total: 1, webhooks: 1, errors: 0 });
+    });
+    expect((await mercadoLibreTrafficStore(db, logger).list(input)).total).toBe(0);
+    expect((await purgePlatformTables(db, new Date())).zonapropTraffic).toBe(1);
+    expect((await store.list(input)).total).toBe(1);
   });
 });

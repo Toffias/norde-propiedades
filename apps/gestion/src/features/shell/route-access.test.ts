@@ -18,14 +18,16 @@ function context(
 }
 
 describe('allowedPaths', () => {
-  it('limits Mercado Libre traffic to portal administrators with system diagnostics enabled', () => {
-    const path = '/mi-empresa/actividad-mercadolibre';
-    const admin = ['system-health:read', 'portals:manage'];
-    expect(allowedPaths(context(admin))).toContain(path);
-    expect(allowedPaths(context(['portals:manage']))).not.toContain(path);
-    expect(allowedPaths(context(['system-health:read']))).not.toContain(path);
-    expect(allowedPaths(context(admin, { portalsEnabled: false }))).not.toContain(path);
-  });
+  it.each(['/mi-empresa/actividad-mercadolibre', '/mi-empresa/actividad-zonaprop'])(
+    'limits %s to portal administrators with system diagnostics enabled',
+    (path) => {
+      const admin = ['system-health:read', 'portals:manage'];
+      expect(allowedPaths(context(admin))).toContain(path);
+      expect(allowedPaths(context(['portals:manage']))).not.toContain(path);
+      expect(allowedPaths(context(['system-health:read']))).not.toContain(path);
+      expect(allowedPaths(context(admin, { portalsEnabled: false }))).not.toContain(path);
+    },
+  );
   it('always lets in to Inicio, and nothing else without permissions', () => {
     expect(allowedPaths(context([]))).toEqual(['/']);
   });

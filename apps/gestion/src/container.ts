@@ -586,6 +586,7 @@ import {
   MercadoLibrePortalConnector,
   MercadoLibreTokens,
   mercadoLibreTrafficStore,
+  zonapropTrafficStore,
   PortalConnectorsByProvider,
   PortalLeadSourcesByProvider,
   PortalListingCatalogsByProvider,
@@ -859,8 +860,10 @@ function createPortalServices(
   const mlHttp = { fetch: traffic.fetch, logger };
   const authorizer = new MercadoLibreAuthorizer({ app: mercadoLibreApp(env), clock, ...mlHttp });
   const zonapropConfig = zonapropApi(env);
+  const zonapropTraffic = zonapropTrafficStore(db, logger);
   const zonaprop = new ZonapropApi({
     config: zonapropConfig,
+    fetch: zonapropTraffic.fetch,
     logger,
     now: () => clock.now().getTime(),
     userAgent: `NordeGestion/1.0${env.MAIL_FROM_ADDRESS ? ` (${env.MAIL_FROM_ADDRESS})` : ''}`,
@@ -939,6 +942,7 @@ function createPortalServices(
     mercadoLibre,
     mercadoLibreConnector,
     traffic,
+    zonapropTraffic,
     diagnostics: new MercadoLibreListingDiagnostics({ tokens, ...mlHttp }),
     zonapropSupport: new ZonapropSupportReader({ api: zonaprop, clock }),
     // Sandbox o producción, por la URL de la API de Zonaprop: el sandbox no tiene páginas públicas.
@@ -990,6 +994,8 @@ function createPortalsUseCases(
   return {
     recordMercadoLibreWebhook: services.traffic.webhook,
     listMercadoLibreTraffic: services.traffic.list,
+    recordZonapropCallback: services.zonapropTraffic.webhook,
+    listZonapropTraffic: services.zonapropTraffic.list,
     listAccounts: new ListPortalAccounts({
       accounts,
       counter: new DrizzlePortalListingCountsQuery(db),

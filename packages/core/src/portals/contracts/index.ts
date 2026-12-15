@@ -254,6 +254,8 @@ export type DiagnoseZonapropInput = z.input<typeof DiagnoseZonapropInputSchema>;
 export interface PortalProbeView {
   readonly status: number | 'unreachable';
   readonly body: unknown;
+  /** Falló el login: el status y el cuerpo son los del login, no los del endpoint. */
+  readonly stage?: 'login';
 }
 
 /** Lo que Zonaprop dice de un aviso, endpoint por endpoint. */

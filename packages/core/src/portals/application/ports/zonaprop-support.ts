@@ -4,11 +4,13 @@ import type { PortalCredentialsMissingError } from './portal-connector';
 
 /**
  * Una lectura de soporte: el status HTTP que dio el portal y su cuerpo, ya sin token, sin secretos
- * y sin datos personales. `unreachable`: el portal no respondió.
+ * y sin datos personales. `unreachable`: el portal no respondió. `stage: 'login'`: falló el login,
+ * así que el endpoint no se llegó a pedir; el status y el cuerpo son los del login.
  */
 export interface PortalProbe {
   readonly status: number | 'unreachable';
   readonly body: unknown;
+  readonly stage?: 'login';
 }
 
 /** Un aviso de Zonaprop, por su código (`codigoAviso`) y su tipo. */

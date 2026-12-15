@@ -3,6 +3,7 @@ import { canSeePortals } from '../portals-access';
 import type { LinkedListingCountsView, PortalAccountsView } from '../../contracts';
 import { PORTAL_CATALOG, type ListingOwnerKind } from '../../domain/portal';
 import type { PortalAccountRepository } from '../../domain/portals.repository';
+import type { PortalEnvironmentReader } from '../ports/portal-environment';
 import type { PortalListingCount, PortalListingCounter } from '../ports/portal-listing-counts';
 
 export type ListPortalAccountsError = ForbiddenError;
@@ -13,6 +14,7 @@ export class ListPortalAccounts {
     private readonly deps: {
       readonly accounts: PortalAccountRepository;
       readonly counter: PortalListingCounter;
+      readonly environments: PortalEnvironmentReader;
     },
   ) {}
 
@@ -43,6 +45,7 @@ export class ListPortalAccounts {
           isEnabled: account.canPublish,
           isConnected: connection !== undefined,
           needsReconnect: account.needsReconnect,
+          environment: this.deps.environments.environmentOf(portal),
           accountName: connection?.accountName,
           externalAccountId: connection?.externalAccountId,
           connectedAt: connection?.connectedAt,

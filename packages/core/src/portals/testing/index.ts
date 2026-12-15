@@ -66,6 +66,17 @@ import type {
   PortalListingStatsReader,
 } from '../application/ports/portal-listing-stats';
 import type { PortalPackage, PortalPackageReader } from '../application/ports/portal-packages';
+import type {
+  PortalEnvironment,
+  PortalEnvironmentReader,
+} from '../application/ports/portal-environment';
+import type {
+  PortalProbe,
+  ZonapropAdProbes,
+  ZonapropAdRef,
+  ZonapropSupport,
+  ZonapropTestLeadEvent,
+} from '../application/ports/zonaprop-support';
 import {
   Listing,
   type AwaitingListingStatus,
@@ -916,5 +927,55 @@ export class FakePortalPackageReader implements PortalPackageReader {
     this.reads.push({ ...input });
     if (this.failWith) return Promise.resolve(err(this.failWith));
     return Promise.resolve(ok(this.available));
+  }
+}
+
+/** Ambientes de prueba: todos en producción salvo los que se pongan en `sandbox`. */
+export class FakePortalEnvironments implements PortalEnvironmentReader {
+  constructor(readonly sandbox: Set<PortalId> = new Set()) {}
+
+  environmentOf(portal: PortalId): PortalEnvironment {
+    return this.sandbox.has(portal) ? 'sandbox' : 'production';
+  }
+}
+
+/**
+ * Soporte de Zonaprop de prueba: cada aviso responde con su estado `ONLINE` y la cuenta con sus
+ * créditos. Con `failWith`, falla como sin credenciales.
+ */
+export class FakeZonapropSupport implements ZonapropSupport {
+  failWith: { readonly type: 'PortalCredentialsMissing' } | undefined;
+  readonly adReads: { agencyCode: string; ads: ZonapropAdRef[] }[] = [];
+  readonly accountReads: string[] = [];
+  readonly testLeads: { agencyCode: string; code: string; event: ZonapropTestLeadEvent }[] = [];
+  testLeadResponse: PortalProbe = { status: 201, body: { resultado: 'OK' } };
+
+  probeAds(input: { readonly agencyCode: string; readonly ads: readonly ZonapropAdRef[] }) {
+    this.adReads.push({ agencyCode: input.agencyCode, ads: [...input.ads] });
+    if (this.failWith) return Promise.resolve(err(this.failWith));
+    const probes: ZonapropAdProbes[] = input.ads.map((ad) => ({
+      ...ad,
+      probes: { status: { status: 200, body: { codigoAviso: ad.code, estado: 'ONLINE' } } },
+    }));
+    return Promise.resolve(ok(probes));
+  }
+
+  probeAccount(input: { readonly agencyCode: string }) {
+    this.accountReads.push(input.agencyCode);
+    if (this.failWith) return Promise.resolve(err(this.failWith));
+    const probes: Record<string, PortalProbe> = {
+      availability: { status: 200, body: { disponibles: [{ plan: 'HOME', cantidad: 3 }] } },
+    };
+    return Promise.resolve(ok(probes));
+  }
+
+  sendTestLead(input: {
+    readonly agencyCode: string;
+    readonly code: string;
+    readonly event: ZonapropTestLeadEvent;
+  }) {
+    this.testLeads.push({ ...input });
+    if (this.failWith) return Promise.resolve(err(this.failWith));
+    return Promise.resolve(ok(this.testLeadResponse));
   }
 }

@@ -3,6 +3,32 @@ import { z } from 'zod';
 
 import type { InfraLogger } from '../../../shared/logger';
 
+/**
+ * Si las credenciales apuntan al sandbox de Zonaprop (`api-zp-sandbox-open.navent.com`), cuyos
+ * avisos no se publican en el sitio, o a producción.
+ */
+export function zonapropEnvironment(baseUrl: string): 'production' | 'sandbox' {
+  return new URL(baseUrl).hostname.includes('sandbox') ? 'sandbox' : 'production';
+}
+
+/** Una respuesta cruda de la API para soporte: su status y su cuerpo, sin el token. */
+export interface ZonapropProbeResponse {
+  readonly status: number | 'unreachable';
+  readonly body: unknown;
+}
+
+/** Reemplaza el token en cada texto del cuerpo: Open Navent lo repite en algunos errores. */
+function withoutToken(value: unknown, token: string): unknown {
+  if (typeof value === 'string') return value.replaceAll(token, '[token]');
+  if (Array.isArray(value)) return value.map((item) => withoutToken(item, token));
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, withoutToken(item, token)]),
+    );
+  }
+  return value;
+}
+
 /** Las credenciales de integrador que Zonaprop (Open Navent) le dio a Norde. */
 export interface ZonapropApiConfig {
   /** `https://api-zp-open.navent.com` en producción; el sandbox tiene otra URL. */
@@ -79,6 +105,18 @@ async function jsonOrUndefined(response: Response): Promise<unknown> {
   } catch {
     // Sin cuerpo JSON: el conector arma el motivo con el código HTTP.
     return undefined;
+  }
+}
+
+/** El cuerpo como JSON, o su texto recortado si no lo es (un HTML del balanceador, por ejemplo). */
+async function jsonOrText(response: Response): Promise<unknown> {
+  const text = await response.text().catch(() => '');
+  if (text === '') return undefined;
+  try {
+    // `JSON.parse` devuelve `any`: se pasa como `unknown` y quien lo lee lo trata como dato.
+    return JSON.parse(text) as unknown;
+  } catch {
+    return { text: text.slice(0, 500) };
   }
 }
 
@@ -162,6 +200,53 @@ export class ZonapropApi {
   async send(path: string, body: unknown): Promise<Result<void, ZonapropApiError>> {
     const result = await this.#request('PUT', path, body, null, TIMEOUT_MS);
     return result.isErr() ? err(result.error) : ok(undefined);
+  }
+
+  /**
+   * Lectura de soporte: el status y el cuerpo crudos de un `GET` (o del `POST` que genera un evento
+   * de prueba en el sandbox), sin el token. No valida ni interpreta la respuesta, y no loguea su
+   * cuerpo. Solo falla sin credenciales; si Zonaprop no responde, el status es `unreachable`.
+   */
+  async probe(
+    method: 'GET' | 'POST',
+    path: string,
+    body?: unknown,
+  ): Promise<Result<ZonapropProbeResponse, { readonly type: 'not_configured' }>> {
+    const first = await this.#probeOnce(method, path, body);
+    if (first.isOk() && first.value.status === 401) {
+      this.#token = undefined;
+      return this.#probeOnce(method, path, body);
+    }
+    return first;
+  }
+
+  async #probeOnce(
+    method: 'GET' | 'POST',
+    path: string,
+    body: unknown,
+  ): Promise<Result<ZonapropProbeResponse, { readonly type: 'not_configured' }>> {
+    const { config } = this.options;
+    if (!config) return err({ type: 'not_configured' });
+    const token = await this.#accessToken();
+    if (token.isErr()) {
+      return token.error.type === 'not_configured'
+        ? err({ type: 'not_configured' })
+        : ok({ status: 'unreachable', body: undefined });
+    }
+    const url = new URL(path, config.baseUrl);
+    url.searchParams.set('access_token', token.value.value);
+    const response = await this.#send(url, {
+      method,
+      headers:
+        body === undefined
+          ? { Accept: 'application/json' }
+          : { Accept: 'application/json', 'Content-Type': 'application/json' },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    if (response.isErr()) return ok({ status: 'unreachable', body: undefined });
+    const { status } = response.value;
+    const raw = await jsonOrText(response.value);
+    return ok({ status, body: withoutToken(raw, token.value.value) });
   }
 
   /** `DELETE` (poner offline un aviso). */

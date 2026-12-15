@@ -13,6 +13,7 @@ import {
   LISTED_PROPERTY_ID,
   listingSource,
   remoteListing,
+  FakePortalEnvironments,
 } from '../testing';
 import { ChangeListingPlan } from './commands/change-listing-plan';
 import { PauseListing } from './commands/pause-listing';
@@ -71,7 +72,10 @@ function setup() {
     pause: new PauseListing({ uow, clock }),
     resume: new ResumeListing({ uow, directory, clock }),
     changePlan: new ChangeListingPlan({ uow, directory, clock }),
-    list: new GetPropertyListings({ uow }),
+    list: new GetPropertyListings({
+      uow,
+      environments: new FakePortalEnvironments(new Set(['zonaprop'])),
+    }),
   };
 }
 
@@ -132,6 +136,13 @@ describe('RequestPublication on Zonaprop', () => {
         unitsAsListings: false,
       },
     ]);
+  });
+
+  it('tells the account works against the sandbox, whose listings have no public page', async () => {
+    const { list } = setup();
+    expect(
+      unwrap(await list.execute({ propertyId: LISTED_PROPERTY_ID }, AGENT)).sandboxPortals,
+    ).toEqual(['zonaprop']);
   });
 
   it('requires a plan', async () => {

@@ -329,6 +329,28 @@ export {
 } from './application/queries/diagnose-portal-listings';
 export { ValidateMercadoLibreListing } from './application/queries/validate-mercadolibre-listing';
 export {
+  sandboxPortals,
+  type PortalEnvironment,
+  type PortalEnvironmentReader,
+} from './application/ports/portal-environment';
+export type {
+  PortalProbe,
+  ZonapropAdProbes,
+  ZonapropAdRef,
+  ZonapropSupport,
+  ZonapropTestLeadEvent,
+} from './application/ports/zonaprop-support';
+export {
+  DiagnoseZonaprop,
+  type DiagnoseZonapropError,
+} from './application/queries/diagnose-zonaprop';
+export {
+  SendZonapropTestLead,
+  type ListingNotOnZonapropError,
+  type PortalNotSandboxError,
+  type SendZonapropTestLeadError,
+} from './application/commands/send-zonaprop-test-lead';
+export {
   GetListingStats,
   LISTING_STATS_DAYS,
   type GetListingStatsError,

@@ -33,4 +33,4 @@ Hoy Tokko publica los avisos de Norde en Zonaprop. Al pasar al sistema, republic
 - Antes de vincular en producción hay que **apagar la publicación de Tokko en Zonaprop**: si no, Tokko seguiría modificando los avisos que maneja Norde.
 - Los emprendimientos y sus unidades quedan para la etapa 5.
 - Un aviso cuya clave interna no coincide con ningún código se vincula a mano desde la ficha.
-- El link solo abre en producción: los avisos del sandbox no están en el sitio público.
+- El link solo abre en producción: los avisos del sandbox no están en el sitio público. Con las credenciales del sandbox, el panel no muestra el link: avisa que el aviso de prueba no tiene página pública.

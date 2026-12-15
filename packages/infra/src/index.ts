@@ -182,6 +182,8 @@ export { PortalListingCatalogsByProvider } from './adapters/portals/portal-listi
 export { PortalListingStatesByProvider } from './adapters/portals/portal-listing-states';
 export { CachedPortalCredits } from './adapters/portals/cached-portal-credits';
 export { ZonapropListingStates } from './adapters/portals/zonaprop/zonaprop-listing-states';
+export { ZonapropSupportReader } from './adapters/portals/zonaprop/zonaprop-support';
+export { ConfiguredPortalEnvironments } from './adapters/portals/portal-environments';
 export {
   MercadoLibreListingCatalog,
   type MercadoLibreListingCatalogOptions,

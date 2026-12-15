@@ -3,6 +3,7 @@ import {
   ChangeListingTypeInputSchema,
   DevelopmentListingsInputSchema,
   DiagnosePortalListingsInputSchema,
+  DiagnoseZonapropInputSchema,
   LinkDevelopmentListingInputSchema,
   LinkPortalListingInputSchema,
   ListingIdInputSchema,
@@ -12,6 +13,7 @@ import {
   PropertyListingsInputSchema,
   RequestDevelopmentPublicationInputSchema,
   RequestPublicationInputSchema,
+  SendZonapropTestLeadInputSchema,
   SetPortalAccountEnabledInputSchema,
   ValidateMercadoLibreListingInputSchema,
 } from '@norde/core/portals/contracts';
@@ -54,7 +56,7 @@ export const PORTAL_TOOLS: readonly McpTool[] = [
   defineTool({
     name: 'list_portal_accounts',
     title: 'Ver las cuentas de portales',
-    description: `Las cuentas de portales conectadas: si están activas, cómo se conectaron y cuántos avisos tiene cada una. ${PORTALS} Necesita permiso para administrar portales.`,
+    description: `Las cuentas de portales conectadas: si están activas, cómo se conectaron, cuántos avisos tiene cada una y contra qué ambiente trabajan (environment: production o sandbox; los avisos del sandbox de Zonaprop no se ven en zonaprop.com.ar). ${PORTALS} Necesita permiso para administrar portales.`,
     input: NoInputSchema,
     readOnly: true,
     run: (_input, context) =>
@@ -266,6 +268,25 @@ export const PORTAL_TOOLS: readonly McpTool[] = [
     readOnly: true,
     run: (input, context) =>
       withPortals(context, (portals) => portals.diagnoseListings.execute(input, context.actor)),
+  }),
+  defineTool({
+    name: 'diagnose_zonaprop',
+    title: 'Diagnosticar avisos y cuenta de Zonaprop',
+    description:
+      'Solo lectura: cómo ve Zonaprop hasta 5 avisos y, con includeAccount, la cuenta, leído en vivo de la API de Open Navent. Cada lectura trae su status HTTP y el cuerpo que dio Zonaprop, sin token, sin secretos y sin datos personales (los datos de contacto y, en los mensajes, nombres y textos aparecen como "[oculto]"). Por aviso (`probes`): listing (el aviso como lo guardó Zonaprop: título, precios, ubicación, características, largo de la descripción y cantidad de fotos), status (estado ONLINE/OFFLINE/EN_ESPERA, fechas, errores, warnings, idAvisoNavplat y estado de las imágenes), quality (calidad y validaciones), discovery (ID interno), performance (visitas e interesados) y messages (los mensajes del aviso). Un emprendimiento trae development y status. Por cuenta (`account`): availability (créditos por plan), quality, reputation, callbacks (URL y header configurados) y agencies (agencyListed: si la inmobiliaria sigue asociada a la integración de Norde). `environment` dice si es el sandbox, cuyos avisos no tienen página pública. Pedí los avisos con listingIds (el ID de la publicación del sistema, de get_property_listings o list_portal_publications; trae también `local`, cómo la guarda el sistema) o con codes (el codigoAviso en Zonaprop, por ejemplo el reference de list_remote_listings para un aviso de Tokko; kind development para un emprendimiento). `skipped` dice qué publicaciones no se leyeron y por qué. No modifica nada. Necesita permiso para administrar portales.',
+    input: DiagnoseZonapropInputSchema,
+    readOnly: true,
+    run: (input, context) =>
+      withPortals(context, (portals) => portals.diagnoseZonaprop.execute(input, context.actor)),
+  }),
+  defineTool({
+    name: 'send_zonaprop_test_lead',
+    title: 'Generar una consulta de prueba en Zonaprop (sandbox)',
+    description:
+      'Solo en el sandbox de Zonaprop: pide a Zonaprop que genere una consulta de prueba sobre un aviso de propiedad (event CONTACTO_MENSAJE, por defecto, o CONTACTO), con datos de contacto ficticios ("Prueba Norde", prueba@example.com). Zonaprop la manda al callback configurado ("Recibir las consultas al instante" en Mi empresa → Portales); si llega, entra a la bandeja de consultas como cualquier otra, con un contacto de prueba. Indicá listingId (la publicación del sistema) o code (el codigoAviso). En producción devuelve PortalNotSandbox y no hace nada. Devuelve el status y la respuesta de Zonaprop. Después revisá la bandeja de consultas y diagnose_zonaprop (messages). Necesita permiso para administrar portales.',
+    input: SendZonapropTestLeadInputSchema,
+    run: (input, context) =>
+      withPortals(context, (portals) => portals.sendZonapropTestLead.execute(input, context.actor)),
   }),
   defineTool({
     name: 'validate_mercadolibre_listing',

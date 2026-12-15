@@ -7,6 +7,7 @@ import {
 } from '../../contracts';
 import { PORTAL_CATALOG, portalPublishes } from '../../domain/portal';
 import { toListingView } from '../listing-support';
+import { sandboxPortals, type PortalEnvironmentReader } from '../ports/portal-environment';
 import type { PortalsUnitOfWork } from '../ports/portals-transaction';
 import { parseInput, type ValidationFailedError } from '../portals-input';
 
@@ -17,7 +18,12 @@ export type GetPropertyListingsError = ForbiddenError | ValidationFailedError;
  * se puede publicar. La ve quien publica o quien administra las cuentas.
  */
 export class GetPropertyListings {
-  constructor(private readonly deps: { readonly uow: PortalsUnitOfWork }) {}
+  constructor(
+    private readonly deps: {
+      readonly uow: PortalsUnitOfWork;
+      readonly environments: PortalEnvironmentReader;
+    },
+  ) {}
 
   async execute(
     input: PropertyListingsInput,
@@ -49,6 +55,10 @@ export class GetPropertyListings {
           };
         }),
       canPublish,
+      sandboxPortals: sandboxPortals(
+        this.deps.environments,
+        accounts.map((a) => a.portal),
+      ),
     });
   }
 }

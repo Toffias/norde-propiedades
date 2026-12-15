@@ -134,6 +134,7 @@ function PortalAccountCard({
             <h2 className="flex min-w-0 flex-wrap items-center gap-2 text-base font-bold">
               {PORTAL_LABELS[account.portal]}
               {account.paid && <Badge variant="outline">Pago</Badge>}
+              {account.environment === 'sandbox' && <Badge variant="outline">Sandbox</Badge>}
             </h2>
             <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
               <StatusPill tone={tone}>{label}</StatusPill>
@@ -158,6 +159,12 @@ function PortalAccountCard({
           <p className="line-clamp-2 text-sm text-muted-foreground">
             {PORTAL_DESCRIPTIONS[account.portal]}
           </p>
+          {account.environment === 'sandbox' && (
+            <p className="text-sm text-muted-foreground">
+              Conectado al ambiente de pruebas (sandbox): los avisos se publican solo en el sandbox
+              y no se ven en el sitio del portal.
+            </p>
+          )}
           {account.needsReconnect && (
             <p className="text-sm text-destructive">
               El portal rechazó el acceso de la cuenta: no se sincroniza nada hasta volver a

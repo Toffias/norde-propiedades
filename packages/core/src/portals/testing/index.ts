@@ -75,6 +75,7 @@ import type {
   ZonapropAdProbes,
   ZonapropAdRef,
   ZonapropSupport,
+  ZonapropCallbackTarget,
   ZonapropTestLeadEvent,
 } from '../application/ports/zonaprop-support';
 import {
@@ -947,7 +948,12 @@ export class FakeZonapropSupport implements ZonapropSupport {
   failWith: { readonly type: 'PortalCredentialsMissing' } | undefined;
   readonly adReads: { agencyCode: string; ads: ZonapropAdRef[] }[] = [];
   readonly accountReads: string[] = [];
-  readonly testLeads: { agencyCode: string; code: string; event: ZonapropTestLeadEvent }[] = [];
+  readonly testLeads: {
+    agencyCode: string;
+    code: string;
+    event: ZonapropTestLeadEvent;
+    target: ZonapropCallbackTarget;
+  }[] = [];
   testLeadResponse: PortalProbe = { status: 201, body: { resultado: 'OK' } };
 
   probeAds(input: { readonly agencyCode: string; readonly ads: readonly ZonapropAdRef[] }) {
@@ -973,6 +979,7 @@ export class FakeZonapropSupport implements ZonapropSupport {
     readonly agencyCode: string;
     readonly code: string;
     readonly event: ZonapropTestLeadEvent;
+    readonly target: ZonapropCallbackTarget;
   }) {
     this.testLeads.push({ ...input });
     if (this.failWith) return Promise.resolve(err(this.failWith));

@@ -10,6 +10,11 @@ import { ZonapropSupportReader, withoutPersonalData } from './zonaprop-support';
 // Respuestas con la forma de la API de Open Navent, con datos inventados.
 const TOKEN = { access_token: 'tok-1234', token_type: 'bearer', expires_in: 3600 }; // gitleaks:allow
 const AGENCY = '/v1/inmobiliarias/17310373';
+const TARGET = {
+  url: 'https://appuat.test/api/webhooks/portals/zonaprop',
+  headerName: 'x-norde-token',
+  headerValue: 'callback-token', // gitleaks:allow
+};
 
 interface Sent {
   readonly method: string;
@@ -246,7 +251,12 @@ describe('ZonapropSupportReader when the login fails', () => {
   it('says why the test lead was not sent', async () => {
     const { support, sent } = setup({}, true, down);
     const response = unwrap(
-      await support.sendTestLead({ agencyCode: '17310373', code: 'A1', event: 'CONTACTO' }),
+      await support.sendTestLead({
+        agencyCode: '17310373',
+        code: 'A1',
+        event: 'CONTACTO',
+        target: TARGET,
+      }),
     );
     expect(response).toMatchObject({ status: 521, stage: 'login' });
     expect(sent).toEqual([]);
@@ -332,7 +342,12 @@ describe('ZonapropSupportReader.sendTestLead', () => {
     });
 
     const response = unwrap(
-      await support.sendTestLead({ agencyCode: '17310373', code: 'A1', event: 'CONTACTO' }),
+      await support.sendTestLead({
+        agencyCode: '17310373',
+        code: 'A1',
+        event: 'CONTACTO',
+        target: TARGET,
+      }),
     );
 
     expect(sent).toEqual([
@@ -348,6 +363,16 @@ describe('ZonapropSupportReader.sendTestLead', () => {
           contactEmail: 'prueba@example.com',
           contactPhone: '1100000000',
           contactMessage: 'Consulta de prueba generada desde el panel de Norde (sandbox).',
+          configuracionCallback: {
+            url: TARGET.url,
+            authorizationHeaderKey: 'x-norde-token',
+            authorizationHeaderValue: 'callback-token', // gitleaks:allow
+            lenguajeCallbackBody: 'ES',
+            subscriptions: [
+              'EVENTOS_CALLBACK_SUB_CONTACTO',
+              'EVENTOS_CALLBACK_SUB_CONTACTO_MENSAJE',
+            ],
+          },
         },
       },
     ]);
@@ -364,6 +389,48 @@ describe('withoutPersonalData', () => {
       email: null,
       telefono: '',
       celular: '[oculto]',
+    });
+  });
+});
+
+describe('withoutPersonalData in the answers of the sandbox', () => {
+  it('hides the contact emails of the listing and of the agency users', () => {
+    expect(
+      withoutPersonalData({
+        emailAsesor: 'asesor@example.com',
+        emailDeContacto: 'contacto@example.com',
+        emailsPorRol: { Usuario: ['usuario@example.com'] },
+      }),
+    ).toEqual({
+      emailAsesor: '[oculto]',
+      emailDeContacto: '[oculto]',
+      emailsPorRol: '[oculto]',
+    });
+  });
+
+  it('hides a phone or an email inside a message, and keeps the other numbers', () => {
+    expect(
+      withoutPersonalData([
+        'El numero de telefono 5491100000000 es invalido',
+        'Escribir a persona@example.com',
+        'La inmobiliaria 17310373 no tiene reputacion',
+      ]),
+    ).toEqual([
+      'El numero de telefono [oculto] es invalido',
+      'Escribir a [oculto]',
+      'La inmobiliaria 17310373 no tiene reputacion',
+    ]);
+  });
+
+  it('hides the signature of the photo URLs', () => {
+    expect(
+      withoutPersonalData({
+        urlOrigen: 'https://s3.example.com/a/web-1?X-Amz-Signature=abc&X-Amz-Expires=86400',
+        urlNavplat: 'https://cdn.example.com/avisos/1200x1200/2098408008.jpg',
+      }),
+    ).toEqual({
+      urlOrigen: 'https://s3.example.com/a/web-1?[oculto]',
+      urlNavplat: 'https://cdn.example.com/avisos/1200x1200/2098408008.jpg',
     });
   });
 });

@@ -1016,6 +1016,7 @@ function createPortalsUseCases(
       uow,
       support: zonapropSupport,
       environments,
+      target: zonapropCallbackTarget(env),
     }),
     validateMercadoLibreListing: new ValidateMercadoLibreListing({
       uow,

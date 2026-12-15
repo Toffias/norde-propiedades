@@ -8,9 +8,10 @@ import type { PortalNotConnectedError } from '../../domain/portal-account';
 import type { PortalAccountRepository } from '../../domain/portals.repository';
 import { listingIdOf, type ListingNotFoundError } from '../listing-support';
 import type { PortalCredentialsMissingError } from '../ports/portal-connector';
+import type { PortalNotConfiguredError } from '../ports/portal-authorizer';
 import type { PortalEnvironmentReader } from '../ports/portal-environment';
 import type { PortalsUnitOfWork } from '../ports/portals-transaction';
-import type { ZonapropSupport } from '../ports/zonaprop-support';
+import type { ZonapropCallbackTarget, ZonapropSupport } from '../ports/zonaprop-support';
 import { parseInput, type ValidationFailedError } from '../portals-input';
 
 /** Zonaprop está conectado a producción: ahí una consulta de prueba llegaría como real. */
@@ -27,6 +28,7 @@ export type SendZonapropTestLeadError =
   | ForbiddenError
   | ValidationFailedError
   | PortalNotSandboxError
+  | PortalNotConfiguredError
   | PortalNotConnectedError
   | ListingNotFoundError
   | ListingNotOnZonapropError
@@ -44,6 +46,8 @@ export class SendZonapropTestLead {
       readonly uow: PortalsUnitOfWork;
       readonly support: ZonapropSupport;
       readonly environments: PortalEnvironmentReader;
+      /** A dónde manda Zonaprop las consultas; sin configurar en el servidor, `undefined`. */
+      readonly target: ZonapropCallbackTarget | undefined;
     },
   ) {}
 
@@ -57,6 +61,8 @@ export class SendZonapropTestLead {
     if (this.deps.environments.environmentOf('zonaprop') !== 'sandbox') {
       return err({ type: 'PortalNotSandbox' });
     }
+    const { target } = this.deps;
+    if (target === undefined) return err({ type: 'PortalNotConfigured' });
 
     const connection = (await this.deps.accounts.get('zonaprop')).toSnapshot().connection;
     if (!connection) return err({ type: 'PortalNotConnected' });
@@ -69,6 +75,7 @@ export class SendZonapropTestLead {
       agencyCode: connection.externalAccountId,
       code: code.value,
       event,
+      target,
     });
     if (response.isErr()) return err(response.error);
     return ok({ code: code.value, event, response: response.value });

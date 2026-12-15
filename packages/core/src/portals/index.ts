@@ -338,6 +338,7 @@ export type {
   ZonapropAdProbes,
   ZonapropAdRef,
   ZonapropSupport,
+  ZonapropCallbackTarget,
   ZonapropTestLeadEvent,
 } from './application/ports/zonaprop-support';
 export {

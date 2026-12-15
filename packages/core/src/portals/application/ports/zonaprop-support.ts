@@ -27,6 +27,13 @@ export interface ZonapropAdProbes extends ZonapropAdRef {
 /** Los eventos que el sandbox de Zonaprop puede generar para probar las consultas. */
 export type ZonapropTestLeadEvent = 'CONTACTO' | 'CONTACTO_MENSAJE';
 
+/** A dónde manda Zonaprop las consultas y con qué header las autoriza. */
+export interface ZonapropCallbackTarget {
+  readonly url: string;
+  readonly headerName: string;
+  readonly headerValue: string;
+}
+
 /**
  * Lecturas de soporte de la cuenta de Zonaprop, para diagnosticar la integración sin abrir el sitio
  * (el sandbox no tiene páginas públicas). Solo `sendTestLead` escribe, y solo en el sandbox.
@@ -43,10 +50,14 @@ export interface ZonapropSupport {
     readonly agencyCode: string;
   }): Promise<Result<Readonly<Record<string, PortalProbe>>, PortalCredentialsMissingError>>;
 
-  /** Pide al sandbox una consulta de prueba sobre el aviso, con datos de contacto ficticios. */
+  /**
+   * Pide al sandbox una consulta de prueba sobre el aviso, con datos de contacto ficticios. Zonaprop
+   * exige la configuración de callback en el pedido, aunque la cuenta ya la tenga guardada.
+   */
   sendTestLead(input: {
     readonly agencyCode: string;
     readonly code: string;
     readonly event: ZonapropTestLeadEvent;
+    readonly target: ZonapropCallbackTarget;
   }): Promise<Result<PortalProbe, PortalCredentialsMissingError>>;
 }

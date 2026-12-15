@@ -4,11 +4,12 @@ import type {
   PortalListingCatalog,
   PortalLeadKind,
   PortalLeadNotifications,
+  PortalLeadPage,
   PortalLeadSource,
   PortalNotConfiguredError,
   PortalUnavailableError,
 } from '@norde/core/portals';
-import { err, ok, type PageSlice, type Result } from '@norde/core/shared';
+import { err, ok, type Result } from '@norde/core/shared';
 import { z } from 'zod';
 
 import type { InfraLogger } from '../../../shared/logger';
@@ -29,6 +30,8 @@ const MessageSchema = z.object({
   // El sandbox la manda como epoch (número); la documentación, como texto ISO.
   fecha: z.union([z.string(), z.number()]).nullish(),
 });
+
+type Message = z.infer<typeof MessageSchema>;
 
 const MessagePageSchema = z.object({
   total: z.number().int().nonnegative(),
@@ -113,16 +116,57 @@ function readError(error: ZonapropApiError): PortalNotConfiguredError | PortalUn
     : { type: 'PortalUnavailable' };
 }
 
+/** El ID del contacto: el del mensaje o, si no escribió, el de la acción ("ver teléfono"). */
+function messageId(message: Message): string | undefined {
+  const id = message.idMensaje ?? message.id;
+  return id === undefined || id === null ? undefined : String(id);
+}
+
+/** Si los dos registros son de la misma persona por el mismo aviso. */
+function samePerson(a: Message, b: Message): boolean {
+  const email = blank(a.email)?.toLowerCase();
+  const listing = a.idAvisoNavplat ?? undefined;
+  return (
+    email !== undefined &&
+    email === blank(b.email)?.toLowerCase() &&
+    listing !== undefined &&
+    String(listing) === String(b.idAvisoNavplat)
+  );
+}
+
+/**
+ * Une las dos listas de contactos de la inmobiliaria: `all` trae cada mensaje por separado, pero a
+ * veces sin el nombre; `latest` junta los de una persona por un aviso y deja solo el último. Quedan
+ * todos los mensajes, con lo que les falte completado desde `latest`, y los contactos que estén solo
+ * ahí.
+ */
+function mergeMessages(all: readonly Message[], latest: readonly Message[]): readonly Message[] {
+  const ids = new Set(all.map(messageId));
+  const completed = all.map((message) => {
+    const id = messageId(message);
+    const match =
+      latest.find((m) => id !== undefined && messageId(m) === id) ??
+      latest.find((m) => samePerson(message, m));
+    return {
+      ...message,
+      nombre: blank(message.nombre) ?? match?.nombre,
+      email: blank(message.email) ?? match?.email,
+      telefono: blank(message.telefono) ?? match?.telefono,
+    };
+  });
+  return [...completed, ...latest.filter((m) => !ids.has(messageId(m)))];
+}
+
 function toLead(
-  message: z.infer<typeof MessageSchema>,
+  message: Message,
   references: ReadonlyMap<string, string | undefined>,
 ): PortalLead | undefined {
-  const id = message.idMensaje ?? message.id;
-  if (id === undefined || id === null) return undefined;
+  const id = messageId(message);
+  if (id === undefined) return undefined;
   const code = nordeCode(blank(message.codigoAviso));
   const remoteId = remoteIdOf(message);
   return {
-    externalId: String(id),
+    externalId: id,
     kind: KINDS[message.idContactoAccion ?? 1] ?? 'other',
     receivedAt: receivedAt(message.fecha),
     name: blank(message.nombre),
@@ -137,16 +181,20 @@ function toLead(
 }
 
 /** El aviso en el portal (`idAvisoNavplat`) de un contacto que no es de un aviso de Norde. */
-function remoteIdOf(message: z.infer<typeof MessageSchema>): string | undefined {
+function remoteIdOf(message: Message): string | undefined {
   if (isNordeCode(blank(message.codigoAviso))) return undefined;
   const remoteId = message.idAvisoNavplat;
   return remoteId === undefined || remoteId === null ? undefined : String(remoteId);
 }
 
 /**
- * Los contactos de los avisos de la inmobiliaria en Zonaprop (`/v2/inmobiliarias/{codigo}/mensajes`,
- * paginado por Zonaprop), y las suscripciones a sus avisos (callbacks). Nunca loguea datos del
- * contacto: solo cuántos llegaron.
+ * Los contactos de los avisos de la inmobiliaria en Zonaprop, y las suscripciones a sus avisos
+ * (callbacks). Nunca loguea datos del contacto: solo cuántos llegaron.
+ *
+ * Se leen dos listas con la misma página: `/v2/inmobiliarias/{codigo}/mensajes` deja solo el último
+ * mensaje de cada persona por aviso, y `/v1/...` los trae todos. Sin la segunda se pierde un mensaje
+ * si la persona escribe otro antes de la lectura. La de `/v2` es la base: si la de `/v1` falla, los
+ * contactos entran igual, y la lectura siguiente (vuelve a traer los últimos días) suma lo que falte.
  *
  * Un contacto de un aviso que Norde todavía no maneja (uno de Tokko sin vincular) trae la clave
  * interna del aviso, leída del resumen de avisos online por su `idAvisoNavplat`. Se recuerda: la
@@ -169,37 +217,45 @@ export class ZonapropLeads implements PortalLeadSource, PortalLeadNotifications 
     readonly since: Date;
     readonly offset: number;
     readonly limit: number;
-  }): Promise<Result<PageSlice<PortalLead>, PortalNotConfiguredError | PortalUnavailableError>> {
+  }): Promise<Result<PortalLeadPage, PortalNotConfiguredError | PortalUnavailableError>> {
     if (input.portal !== 'zonaprop') return err({ type: 'PortalNotConfigured' });
     const query = new URLSearchParams({
       fromDate: fromDate(input.since),
       'pageable.page': String(Math.floor(input.offset / input.limit)),
       'pageable.size': String(input.limit),
     });
-    const agency = encodeURIComponent(input.externalAccountId);
-    const result = await this.deps.api.get(
-      `/v2/inmobiliarias/${agency}/mensajes?${query.toString()}`,
-      MessagePageSchema,
-    );
-    if (result.isErr()) return err(readError(result.error));
-    const page = result.value ?? { total: 0, content: [] };
-    const references = await this.#referencesOf(input.externalAccountId, page.content);
+    const path = `inmobiliarias/${encodeURIComponent(input.externalAccountId)}/mensajes?${query.toString()}`;
+    const latest = await this.deps.api.get(`/v2/${path}`, MessagePageSchema);
+    if (latest.isErr()) return err(readError(latest.error));
+    const all = await this.deps.api.get(`/v1/${path}`, MessagePageSchema);
+    if (all.isErr()) {
+      this.deps.logger.warn(
+        { portal: input.portal, error: all.error.type },
+        'Zonaprop full message list not read; only the latest message of each person',
+      );
+    }
+    const pages = [latest.value, all.isOk() ? all.value : undefined];
+    const total = Math.max(...pages.map((page) => page?.total ?? 0));
+    // Las dos se paginan juntas: se sigue mientras alguna traiga la página completa.
+    const read = Math.max(...pages.map((page) => page?.content.length ?? 0));
+    const messages = mergeMessages(pages[1]?.content ?? [], pages[0]?.content ?? []);
+    const references = await this.#referencesOf(input.externalAccountId, messages);
     if (references.isErr()) return err(references.error);
-    const items = page.content.flatMap((m) => {
+    const items = messages.flatMap((m) => {
       const lead = toLead(m, references.value);
       return lead ? [lead] : [];
     });
     this.deps.logger.info(
-      { portal: input.portal, count: items.length, total: page.total },
+      { portal: input.portal, count: items.length, total },
       'Zonaprop leads read',
     );
-    return ok({ items, total: page.total });
+    return ok({ items, total, read });
   }
 
   /** La clave interna de cada aviso ajeno de la página, del resumen de avisos online. */
   async #referencesOf(
     externalAccountId: string,
-    messages: readonly z.infer<typeof MessageSchema>[],
+    messages: readonly Message[],
   ): Promise<
     Result<
       ReadonlyMap<string, string | undefined>,

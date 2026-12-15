@@ -943,7 +943,7 @@ Diseño propuesto:
    - Antes de vincular en producción hay que apagar la publicación de Tokko en Zonaprop.
    - **Pendiente:** Zonaprop tiene que habilitar "asociar avisos" para el integrador de Norde. En el sandbox responde que no hay permiso.
 4. **Consultas**: los contactos de los avisos entran a la **bandeja de consultas** con canal Zonaprop.
-   - Entran solos **cada 10 minutos**, leídos de Zonaprop (los de los últimos 2 días, o desde la última lectura completa si el sistema estuvo caído, hasta 14 días; los que ya estaban no se repiten).
+   - Entran solos **cada 10 minutos**, leídos de Zonaprop (los de los últimos 2 días, o desde la última lectura completa si el sistema estuvo caído, hasta 14 días; los que ya estaban no se repiten). Si una persona escribe varias veces por el mismo aviso, entra cada mensaje.
    - La fecha de cada contacto se acepta como texto o como número (el sandbox la manda como número).
    - **Al instante**, si se activan los avisos desde Mi empresa → Portales ("Recibir las consultas al instante"). Zonaprop avisa por cada contacto y el sistema los vuelve a leer de la API.
    - Entran los que traen teléfono o email: mensajes, "que me llamen", visitas, tasaciones y "ver teléfono" o "ver WhatsApp" de usuarios con sesión. Los anónimos sin datos no entran.

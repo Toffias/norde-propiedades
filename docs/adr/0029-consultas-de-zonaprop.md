@@ -31,6 +31,15 @@ La etapa 4 de Zonaprop (#14) trae a la bandeja de consultas los contactos que ll
 - **Activar los avisos** es una acción de Mi empresa → Portales (`EnablePortalLeadNotifications`, con `portals:manage`). Configura la URL `<BETTER_AUTH_URL>/api/webhooks/portals/zonaprop` con el token del entorno y suscribe los dos eventos. Se audita la URL y el nombre del header, nunca el valor.
 - **No se loguean datos del contacto**: solo cuántos llegaron.
 
+### Actualización (2026-12-15): se leen dos listas
+
+En el sandbox se vio que `/v2/inmobiliarias/{codigo}/mensajes` deja **un solo registro por persona y aviso**, con el último mensaje. Si una persona escribía dos veces antes de la lectura (o mientras la lectura fallaba), el primer mensaje se perdía.
+
+- Se lee también `/v1/inmobiliarias/{codigo}/mensajes`, que trae cada contacto por separado, con la misma fecha y la misma página. Las dos listas se unen por el ID del contacto.
+- `/v2` sigue siendo la base: si falla, falla la lectura. Si falla `/v1`, entran los contactos de `/v2`, queda un warning y la lectura siguiente suma lo que falte.
+- A `/v1` a veces le falta el nombre: se completa con el de `/v2` para la misma persona y el mismo aviso.
+- Un "ver teléfono" posterior a un mensaje entra como consulta aparte, como ya pasa con MercadoLibre.
+
 ## Consecuencias
 
 - Las consultas llegan aunque no se activen los avisos: tardan hasta 10 minutos. Con los avisos activados llegan en segundos, y si un aviso se pierde, la lectura siguiente lo cubre.

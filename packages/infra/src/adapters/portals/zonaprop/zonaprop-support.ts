@@ -133,8 +133,21 @@ const TEST_CONTACT = {
   contactName: 'Prueba Norde',
   contactEmail: 'prueba@example.com',
   contactPhone: '1100000000',
-  contactMessage: 'Consulta de prueba generada desde el panel de Norde (sandbox).',
 } as const;
+
+/**
+ * El texto de una consulta de prueba, con su hora: el sandbox rechaza una igual a la anterior, y así
+ * se puede probar que una persona escriba dos veces por el mismo aviso.
+ */
+function testMessage(at: Date): string {
+  const time = new Intl.DateTimeFormat('es-AR', {
+    timeZone: 'America/Argentina/Buenos_Aires',
+    dateStyle: 'short',
+    timeStyle: 'medium',
+    hourCycle: 'h23',
+  }).format(at);
+  return `Consulta de prueba generada desde el panel de Norde (sandbox), ${time}.`;
+}
 
 /** Los eventos de contacto, como los devuelve Zonaprop en la configuración de callbacks. */
 const LEAD_SUBSCRIPTIONS = [
@@ -225,6 +238,7 @@ export class ZonapropSupportReader implements ZonapropSupport {
       codigoInmobiliaria: input.agencyCode,
       codigoAviso: input.code,
       ...TEST_CONTACT,
+      contactMessage: testMessage(this.options.clock.now()),
       configuracionCallback: {
         url: input.target.url,
         authorizationHeaderKey: input.target.headerName,

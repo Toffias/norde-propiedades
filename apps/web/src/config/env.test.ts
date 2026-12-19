@@ -72,3 +72,42 @@ describe('parseEnv', () => {
     );
   });
 });
+
+describe('IP guard variables', () => {
+  it('defaults to the ADR 0063 limits, on and behind a proxy', () => {
+    const parsed = parseEnv(env({}));
+
+    expect(parsed).toMatchObject({
+      IP_GUARD_ENABLED: true,
+      IP_GUARD_TRUST_PROXY: true,
+      IP_GUARD_EXEMPT_IPS: [],
+      IP_GUARD_BLOCK_MINUTES: 60,
+      IP_GUARD_LOGIN: { max: 10, windowMs: 300_000 },
+      IP_GUARD_ACCOUNT: { max: 5, windowMs: 3_600_000 },
+      IP_GUARD_TOKEN: { max: 5, windowMs: 600_000 },
+      IP_GUARD_FORMS: { max: 5, windowMs: 3_600_000 },
+    });
+  });
+
+  it('reads limits as max/seconds and the exempt IPs and ranges', () => {
+    const parsed = parseEnv(
+      env({
+        IP_GUARD_ENABLED: 'false',
+        IP_GUARD_FORMS: '20/600',
+        IP_GUARD_EXEMPT_IPS: '203.0.113.7, 2001:db8::/48',
+      }),
+    );
+
+    expect(parsed.IP_GUARD_ENABLED).toBe(false);
+    expect(parsed.IP_GUARD_FORMS).toEqual({ max: 20, windowMs: 600_000 });
+    expect(parsed.IP_GUARD_EXEMPT_IPS).toEqual(['203.0.113.7', '2001:db8::/48']);
+  });
+
+  it('rejects a malformed limit or exempt entry', () => {
+    expect(() => parseEnv(env({ IP_GUARD_LOGIN: '10 por minuto' }))).toThrow(/IP_GUARD_LOGIN/);
+    expect(() => parseEnv(env({ IP_GUARD_LOGIN: '0/60' }))).toThrow(/IP_GUARD_LOGIN/);
+    expect(() => parseEnv(env({ IP_GUARD_EXEMPT_IPS: '10.0.0.0/40' }))).toThrow(
+      /IP_GUARD_EXEMPT_IPS/,
+    );
+  });
+});

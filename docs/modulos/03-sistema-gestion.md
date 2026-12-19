@@ -45,7 +45,7 @@ Roles propuestos (a validar con Norde):
 | **Administrativo de alquileres** | Contratos de alquiler, propietarios, inquilinos y actualizaciones                               |
 
 - Los permisos se definen por recurso y acción (ver, crear, editar, borrar, exportar), para poder ajustar roles sin tocar código.
-- Login con email y contraseña, con sesión segura, y verificación en dos pasos opcional para cada usuario (#113).
+- Login con email y contraseña, con sesión segura, y verificación en dos pasos por app o por email: opcional para cada usuario y obligatoria para los administradores (#113, ADR 0063).
 
 **Implementado (#2, ADR 0016):**
 
@@ -87,17 +87,29 @@ Roles propuestos (a validar con Norde):
 - Se registra el **último ingreso** de cada usuario (hook de sesión de Better Auth).
 - Diferencias con Tokko: no hay "empresa" en el usuario (mono-tenant); la sucursal del usuario llega con el ABM de sucursales. La supervisión de ediciones de cartera queda fuera por ahora (pregunta abierta de #3); el 2FA llegó con #113.
 
-**Implementado (#113, verificación en dos pasos, ADR 0044):**
+**Implementado (#113, verificación en dos pasos, ADR 0044 y ADR 0063):**
 
-- **Opcional para todos los usuarios**, con app autenticadora (TOTP) y 10 códigos de respaldo de un uso. Plugin `twoFactor` de Better Auth.
-- **Mi cuenta** (`/mi-cuenta`, desde el menú de la cuenta): cambiar la contraseña y activar, desactivar o generar códigos de respaldo nuevos, siempre confirmando la contraseña.
-  - Activar: QR (o la clave para cargarla a mano), el primer código de la app y los códigos de respaldo para copiar o descargar. Hasta confirmar el primer código no queda activa.
+- **Dos métodos, uno por usuario**: app autenticadora (TOTP) con 10 códigos de respaldo de un uso, o **código por email**. Plugin `twoFactor` de Better Auth.
+- **Obligatoria para los administradores** (rol Administrador). Sin ella, la sesión no tiene permisos y el panel lleva a `/verificacion-en-dos-pasos`, donde solo se puede activar o salir. Las demás personas la activan si quieren.
+- **Mi cuenta** (`/mi-cuenta`, desde el menú de la cuenta): cambiar la contraseña y activar la verificación, cambiar de método, generar códigos de respaldo nuevos (solo con la app) o desactivarla (no para los administradores).
+  - Activar con la app: contraseña, QR (o la clave para cargarla a mano), el primer código de la app y los códigos de respaldo para copiar o descargar. Hasta confirmar el primer código no queda activa.
+  - Activar por email: se manda un código y queda activa al ingresarlo (así se sabe que los emails llegan).
+  - Cambiar de método, regenerar los códigos o desactivar piden primero el **código vigente** (de la app, uno de respaldo o uno por email) y después la contraseña. El código vale 10 minutos y para un solo cambio; 5 incorrectos seguidos frenan los intentos 15 minutos. Cambiar de método desactiva el actual y abre la configuración del nuevo.
+  - Cada cambio se avisa por email y cierra las otras sesiones.
   - Desactivar pide una sesión de menos de un día.
-- **Ingreso**: con la verificación activa, después de la contraseña se pide el código de la app o uno de respaldo; sin el código no hay sesión.
+- **Ingreso**: con la verificación activa, después de la contraseña se pide el código de la app (o uno de respaldo) o el que se manda por email; sin el código no hay sesión.
+  - Por email: el código se manda solo al llegar al paso, y se puede pedir otro cada 30 segundos. Vence a los 10 minutos (`TWO_FACTOR_EMAIL_CODE_MINUTES`), sirve una vez y admite 5 intentos (`TWO_FACTOR_EMAIL_MAX_ATTEMPTS`); después hay que pedir otro. Se guarda solo su hash y no se loguea.
+  - Quien usa la app no puede pedir el código por email.
   - "No pedir el código en este dispositivo por 30 días".
   - El desafío vence a los 10 minutos o con 5 códigos incorrectos (vuelve a pedir la contraseña); 10 incorrectos seguidos bloquean la cuenta 15 minutos.
-- **Recuperación**: si se perdieron el celular y los códigos, un administrador con `users:reset-password` le quita la verificación desde Mi empresa → Usuarios (acción de la fila, solo en quien la tiene activa). Vuelve a entrar solo con la contraseña.
-- Auditoría contra el usuario: `user.signed-in` con el factor usado (`secondFactor`), `user.sign-in-failed` con el motivo y el factor, `user.two-factor-enabled`, `user.two-factor-disabled`, `user.two-factor-backup-codes-regenerated` y `user.two-factor-reset`.
+- **Recuperación**: si se perdieron el celular y los códigos (o el acceso al email), un administrador con `users:reset-password` le quita la verificación desde Mi empresa → Usuarios (acción de la fila, solo en quien la tiene activa). Se cierran sus sesiones y vuelve a entrar solo con la contraseña; si es administrador, tiene que configurarla de nuevo.
+- Auditoría contra el usuario: `user.signed-in` con el factor usado (`secondFactor`: `totp`, `backup-code` o `email-code`), `user.sign-in-failed` con el motivo y el factor, `user.two-factor-enabled` con el método, `user.two-factor-disabled`, `user.two-factor-backup-codes-regenerated` y `user.two-factor-reset`.
+
+**Implementado (límite por IP, ADR 0063):**
+
+- La API de auth (`/api/auth/*`) pasa por un límite por IP antes de Better Auth: el ingreso y cada paso del segundo factor cuentan en el grupo **login** (10 cada 5 minutos, `IP_GUARD_LOGIN`). El panel no tiene alta pública, olvido de contraseña ni verificación de email: la contraseña la blanquea un administrador.
+- Quien pasa el tope queda **bloqueado 60 minutos** (`IP_GUARD_BLOCK_MINUTES`): todo pedido a la API de auth desde esa IP recibe 403 (`IP_BLOCKED`) y el login dice "Hubo demasiados intentos desde tu conexión". El bloqueo queda en el log.
+- IPv6 se agrupa por /64. Las direcciones locales y privadas nunca se limitan; se pueden sumar IPs o rangos exentos (`IP_GUARD_EXEMPT_IPS`). Detrás de Nginx, la IP es el último valor de `X-Forwarded-For` (`IP_GUARD_TRUST_PROXY`). `IP_GUARD_ENABLED=false` lo apaga.
 
 **Implementado (historial de la cuenta):**
 

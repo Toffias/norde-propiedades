@@ -1,3 +1,4 @@
+import { RecordingMailer } from '@norde/core/settings/testing';
 import { FixedClock } from '@norde/core/shared/testing';
 import { hashPassword } from 'better-auth/crypto';
 import { eq } from 'drizzle-orm';
@@ -10,6 +11,7 @@ import {
   rolePermissions,
   roles,
   sessions,
+  twoFactors,
   userPermissions,
   userRoles,
   users,
@@ -45,6 +47,7 @@ const auth = createAuth({
   audit: new DrizzleAuditLog(db, ids, clock),
   logger,
   trustProxy: false,
+  twoFactorEmail: { mailer: new RecordingMailer(), codeMinutes: 10, maxAttempts: 5 },
 });
 const sessionReader = new BetterAuthSessionReader(auth);
 const userAccess = new DrizzleUserAccessQuery(db);
@@ -159,6 +162,26 @@ describe('DrizzleUserAccessQuery', () => {
       'clients:update',
       'rentals:*',
     ]);
+  });
+
+  it('tells which two-factor method the user verifies with', async () => {
+    const userId = await insertUser('camila@norde.com.ar');
+    expect(await userAccess.findByUserId(userId)).toMatchObject({
+      twoFactorEnabled: false,
+      twoFactorMethod: undefined,
+    });
+
+    await db.update(users).set({ twoFactorEnabled: true }).where(eq(users.id, userId));
+    expect((await userAccess.findByUserId(userId))?.twoFactorMethod).toBe('email');
+
+    await db.insert(twoFactors).values({
+      id: ids.next(),
+      userId,
+      secret: 'secreto-cifrado',
+      backupCodes: 'codigos-cifrados',
+      verified: true,
+    });
+    expect((await userAccess.findByUserId(userId))?.twoFactorMethod).toBe('app');
   });
 
   it('returns nothing for an unknown user', async () => {

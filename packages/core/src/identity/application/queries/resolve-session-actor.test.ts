@@ -15,6 +15,7 @@ const CAMILA: UserAccessRecord = {
   branchId: '00000000-0000-7000-8000-0000000000b1',
   mustChangePassword: false,
   twoFactorEnabled: false,
+  twoFactorMethod: undefined,
   roles: [
     { key: 'agent', name: 'Agente' },
     { key: 'rentals-admin', name: 'Administrativo de alquileres' },
@@ -52,6 +53,8 @@ describe('ResolveSessionActor', () => {
       roles: CAMILA.roles,
       mustChangePassword: false,
       twoFactorEnabled: false,
+      twoFactorMethod: undefined,
+      mustSetUpTwoFactor: false,
     });
   });
 
@@ -66,6 +69,40 @@ describe('ResolveSessionActor', () => {
     expect(result.value.actor.can('clients:read')).toBe(false);
     expect(result.value.actor.id).toBe(CAMILA.id);
     expect(result.value.profile.mustChangePassword).toBe(true);
+  });
+
+  it('gives no permissions to an administrator until they set up two-factor', async () => {
+    const admin: UserAccessRecord = {
+      ...CAMILA,
+      roles: [{ key: 'admin', name: 'Administrador' }],
+      rolePermissions: ['clients:read', 'users:*'],
+    };
+    const result = await setup([admin]).execute({ userId: CAMILA.id }, AUTH);
+
+    expect(result.isOk()).toBe(true);
+    if (!result.isOk()) return;
+    expect(result.value.actor.can('clients:read')).toBe(false);
+    expect(result.value.actor.can('users:update')).toBe(false);
+    expect(result.value.profile.mustSetUpTwoFactor).toBe(true);
+  });
+
+  it('lets an administrator with two-factor use their permissions', async () => {
+    const admin: UserAccessRecord = {
+      ...CAMILA,
+      twoFactorEnabled: true,
+      twoFactorMethod: 'email',
+      roles: [{ key: 'admin', name: 'Administrador' }],
+      rolePermissions: ['clients:read'],
+    };
+    const result = await setup([admin]).execute({ userId: CAMILA.id }, AUTH);
+
+    expect(result.isOk()).toBe(true);
+    if (!result.isOk()) return;
+    expect(result.value.actor.can('clients:read')).toBe(true);
+    expect(result.value.profile).toMatchObject({
+      twoFactorMethod: 'email',
+      mustSetUpTwoFactor: false,
+    });
   });
 
   it('fails when the user of the session no longer exists', async () => {

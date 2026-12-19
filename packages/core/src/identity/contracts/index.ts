@@ -360,6 +360,10 @@ export interface TeamDetail {
   readonly deletedAt: Date | undefined;
 }
 
+/** Con qué verifica el segundo paso: una app autenticadora o un código por email (ADR 0063). */
+export const TWO_FACTOR_METHOD_VALUES = ['app', 'email'] as const;
+export type TwoFactorMethodValue = (typeof TWO_FACTOR_METHOD_VALUES)[number];
+
 /** Quién está usando el panel: lo que muestra el menú de la cuenta. */
 export interface SessionProfile {
   readonly id: string;
@@ -370,6 +374,12 @@ export interface SessionProfile {
   readonly mustChangePassword: boolean;
   /** Tiene activa la verificación en dos pasos (la pantalla "Mi cuenta" la muestra). */
   readonly twoFactorEnabled: boolean;
+  /** Con qué la verifica, si la tiene activa. */
+  readonly twoFactorMethod: TwoFactorMethodValue | undefined;
+  /**
+   * Su rol la exige y todavía no la activó (ADR 0063): no puede hacer nada hasta configurarla.
+   */
+  readonly mustSetUpTwoFactor: boolean;
 }
 
 // ---------- Favoritos ----------

@@ -39,6 +39,15 @@ describe('ResetUserTwoFactor', () => {
     ]);
   });
 
+  it('closes the sessions of the user', async () => {
+    const { uow, useCase } = setup();
+    uow.sessions.open.set(CAMILA.id, 2);
+
+    await useCase.execute({ userId: CAMILA.id }, TEST_ADMIN);
+
+    expect(uow.sessions.open.has(CAMILA.id)).toBe(false);
+  });
+
   it('fails when the user does not have it enabled', async () => {
     const { uow, useCase } = setup({ twoFactor: false });
 

@@ -14,6 +14,17 @@ export { UuidV7IdGenerator } from './shared/uuid-v7-id-generator';
 export { DrizzleAuditLog } from './shared/drizzle-audit-log';
 export { DrizzleOutboxPublisher } from './shared/drizzle-outbox-publisher';
 export { maskEmail, maskPhone, type InfraLogger } from './shared/logger';
+export {
+  IP_GUARD_GROUPS,
+  IpGuard,
+  clientIpFromHeaders,
+  ipRateKey,
+  parseExemptIps,
+  type IpGuardConfig,
+  type IpGuardDecision,
+  type IpGuardGroup,
+  type IpLimit,
+} from './shared/ip-guard';
 
 export { createAppraisalsUnitOfWork } from './appraisals/appraisals-unit-of-work';
 export { DrizzleAppraisalQuery } from './appraisals/drizzle-appraisal-query';

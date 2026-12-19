@@ -34,8 +34,7 @@ export function RequiredTwoFactorSetup({
           <h1 className="font-body text-base font-semibold">Activá la verificación en dos pasos</h1>
         </div>
         <p className="text-sm leading-normal text-muted-foreground">
-          Como administrador, para usar el panel necesitás un segundo paso al ingresar. Elegí cómo
-          querés recibir el código.
+          Elegí cómo querés recibir el código al ingresar.
         </p>
       </header>
 

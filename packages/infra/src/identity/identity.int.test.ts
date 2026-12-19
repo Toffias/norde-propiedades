@@ -44,7 +44,7 @@ const auth = createAuth({
   ids,
   audit: new DrizzleAuditLog(db, ids, clock),
   logger,
-  rateLimit: false,
+  trustProxy: false,
 });
 const sessionReader = new BetterAuthSessionReader(auth);
 const userAccess = new DrizzleUserAccessQuery(db);

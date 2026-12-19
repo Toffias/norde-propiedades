@@ -34,7 +34,7 @@ const auth = createAuth({
   ids,
   audit: new DrizzleAuditLog(db, ids, clock),
   logger,
-  rateLimit: false,
+  trustProxy: false,
 });
 
 async function insertUser() {

@@ -31,6 +31,13 @@ describe('twoFactorSignInError', () => {
     });
   });
 
+  it('sends a blocked connection back to the password step', () => {
+    expect(twoFactorSignInError({ status: 403, code: 'IP_BLOCKED' })).toEqual({
+      message: 'Hubo demasiados intentos desde tu conexión. Probá de nuevo más tarde.',
+      restart: true,
+    });
+  });
+
   it('explains that a blocked user has no access', () => {
     expect(twoFactorSignInError({ status: 500, code: 'FAILED_TO_CREATE_SESSION' }).message).toBe(
       'Tu usuario no tiene acceso al panel. Hablá con un administrador.',

@@ -32,8 +32,11 @@ export interface AuthOptions {
   readonly logger: InfraLogger;
   /** Plugins del framework, por ejemplo `nextCookies()` para las Server Actions de Next.js. */
   readonly plugins?: readonly BetterAuthPlugin[];
-  /** En producción siempre; en desarrollo se puede apagar para no frenar las pruebas. */
-  readonly rateLimit: boolean;
+  /**
+   * Detrás de Nginx: el IP de cada sesión sale del último valor de `X-Forwarded-For`, el que agrega
+   * el proxy local. Sin proxy no se confía en ese header.
+   */
+  readonly trustProxy: boolean;
 }
 
 const SIGN_IN_PATH = '/sign-in/email';
@@ -56,6 +59,8 @@ const TWO_FACTOR_COOKIE = 'two_factor';
 /** Nombre con el que aparece la cuenta en la app autenticadora. */
 const TWO_FACTOR_ISSUER = 'Norde Gestión';
 const AUTH_ACTOR = Actor.system('auth', []);
+/** El proxy (Nginx) corre en el mismo servidor. */
+const LOCAL_PROXIES = ['127.0.0.1/32', '::1/128'];
 const Status = z.enum(USER_STATUSES);
 const SignInBody = z.object({ email: z.string() });
 const SessionUser = z.object({ user: z.object({ id: z.string() }) });
@@ -270,12 +275,16 @@ export function createAuth(options: AuthOptions) {
     // Better Auth no da de alta usuarios (lo hace `CreateUser`), pero valida que conoce toda
     // columna obligatoria de `users`.
     user: { additionalFields: { branchId: { type: 'string', required: true, input: false } } },
-    advanced: { database: { generateId: () => options.ids.next() } },
-    // En memoria: alcanza con un solo proceso del panel. Con varios, pasar a `database`.
-    rateLimit: {
-      enabled: options.rateLimit,
-      customRules: { [SIGN_IN_PATH]: { window: 60, max: 5 } },
+    advanced: {
+      database: { generateId: () => options.ids.next() },
+      // Nginx corre en el mismo servidor: se salta su IP y queda el del cliente.
+      ipAddress: options.trustProxy
+        ? { ipAddressHeaders: ['x-forwarded-for'], trustedProxies: LOCAL_PROXIES }
+        : { disableIpTracking: true },
     },
+    // El límite por IP lo pone el guard de la app antes de llegar acá (ADR 0063): el de Better
+    // Auth no bloquea y, sin `trustedProxies`, ignoraba los pedidos con más de un IP reenviado.
+    rateLimit: { enabled: false },
     databaseHooks: {
       session: {
         create: {

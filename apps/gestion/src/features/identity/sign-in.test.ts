@@ -45,6 +45,12 @@ describe('signInErrorMessage', () => {
     );
   });
 
+  it('explains that the connection is blocked for too many attempts', () => {
+    expect(signInErrorMessage({ status: 403, code: 'IP_BLOCKED' })).toBe(
+      'Hubo demasiados intentos desde tu conexión. Probá de nuevo más tarde.',
+    );
+  });
+
   it('explains that a blocked user has no access', () => {
     expect(signInErrorMessage({ status: 401, code: 'FAILED_TO_CREATE_SESSION' })).toBe(
       'Tu usuario no tiene acceso al panel. Hablá con un administrador.',

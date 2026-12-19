@@ -602,6 +602,8 @@ import {
   ZonapropListingCatalog,
   ZonapropLocations,
   ZonapropPortalConnector,
+  IpGuard,
+  clientIpFromHeaders,
 } from '@norde/infra';
 import {
   ReactPdfAppraisalReportRenderer,
@@ -621,6 +623,7 @@ import {
   type Env,
 } from './config/env';
 import { getLogger, setErrorLogSink } from './config/logger';
+import type { RequestIpGuard } from './lib/ip-guard';
 import { developmentCodeLookup } from './features/portals/development-code-lookup';
 import { developmentListingSourceReader } from './features/portals/development-listing-source-reader';
 import { listingSourceReader } from './features/portals/listing-source-reader';
@@ -641,6 +644,8 @@ export interface Container {
   readonly ids: IdGenerator;
   /** Endpoints de Better Auth (`/api/auth/*`): ingreso, salida y sesión. */
   readonly handleAuthRequest: (request: Request) => Promise<Response>;
+  /** Límite por IP y bloqueo de los endpoints anónimos (ADR 0063). */
+  readonly ipGuard: RequestIpGuard;
   readonly sessions: BetterAuthSessionReader;
   readonly resolveSessionActor: ResolveSessionActor;
   readonly identity: {
@@ -1977,7 +1982,7 @@ function createContainer(): Container {
     logger: getLogger(),
     // `nextCookies` va último: deja escribir la cookie de sesión desde Server Actions.
     plugins: [nextCookies()],
-    rateLimit: env.NODE_ENV === 'production',
+    trustProxy: env.IP_GUARD_TRUST_PROXY,
   });
 
   const identityUow = createIdentityUnitOfWork(database.db, { ids, clock });
@@ -2002,6 +2007,7 @@ function createContainer(): Container {
     database,
     ids,
     handleAuthRequest: (request) => auth.handler(request),
+    ipGuard: createRequestIpGuard(env),
     sessions: new BetterAuthSessionReader(auth),
     resolveSessionActor: new ResolveSessionActor({ users: userAccess }),
     settings,
@@ -2077,6 +2083,28 @@ function createContainer(): Container {
       removeFavorites: new RemoveFavorites({ uow: identityUow }),
       getFavoriteIds: new GetFavoriteIds({ favorites: new DrizzleUserFavorites(database.db) }),
     },
+  };
+}
+
+function createRequestIpGuard(env: Env): RequestIpGuard {
+  const guard = new IpGuard(
+    {
+      enabled: env.IP_GUARD_ENABLED,
+      blockMs: env.IP_GUARD_BLOCK_MINUTES * 60_000,
+      exemptIps: env.IP_GUARD_EXEMPT_IPS,
+      limits: {
+        login: env.IP_GUARD_LOGIN,
+        account: env.IP_GUARD_ACCOUNT,
+        token: env.IP_GUARD_TOKEN,
+        forms: env.IP_GUARD_FORMS,
+      },
+    },
+    { now: Date.now, logger: getLogger() },
+  );
+  const ipOf = (headers: Headers) => clientIpFromHeaders(headers, env.IP_GUARD_TRUST_PROXY);
+  return {
+    hit: (headers, group) => guard.hit(ipOf(headers), group),
+    check: (headers) => guard.check(ipOf(headers)),
   };
 }
 

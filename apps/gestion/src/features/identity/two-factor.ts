@@ -1,4 +1,5 @@
 import { UNEXPECTED_ERROR_MESSAGE } from '../../lib/errors';
+import { IP_BLOCKED_CODE, IP_BLOCKED_MESSAGE } from '../../lib/ip-guard';
 import type { SignInFailure } from './sign-in';
 
 // Reglas de presentación de la verificación en dos pasos (#113): qué decir cuando un código no
@@ -31,6 +32,8 @@ export function twoFactorSignInError(failure: SignInFailure): TwoFactorSignInErr
         message: 'Pasó mucho tiempo o hubo muchos intentos. Ingresá tu contraseña de nuevo.',
         restart: true,
       };
+    case IP_BLOCKED_CODE:
+      return { message: IP_BLOCKED_MESSAGE, restart: true };
     case 'FAILED_TO_CREATE_SESSION':
       return {
         message: 'Tu usuario no tiene acceso al panel. Hablá con un administrador.',

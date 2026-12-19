@@ -61,10 +61,13 @@ import {
   type WebInquiryOutcome,
   type WebSearchSubscription,
   type WebSearchSubscriptionOutcome,
+  IpGuard,
+  clientIpFromHeaders,
 } from '@norde/infra';
 
 import { getEnv, type Env } from './config/env';
 import { getLogger, setErrorLogSink } from './config/logger';
+import type { RequestIpGuard } from './lib/ip-guard';
 
 /**
  * El sitio público lee como `system:web`: solo lo publicado, con las reglas del dominio
@@ -192,6 +195,8 @@ export interface Container {
   readonly subscriptions: SubscriptionSender | undefined;
   readonly chat: ChatSender | undefined;
   readonly chatMonitoring: ChatMonitoringUseCases;
+  /** Límite por IP y bloqueo de los formularios y del login del admin (ADR 0063). */
+  readonly ipGuard: RequestIpGuard;
 }
 
 function createStorage(env: Env) {
@@ -266,6 +271,29 @@ function createContainer(): Container {
         ? new WebChatClient({ url: env.AGENT_CHAT_URL, secret: env.AGENT_CHAT_SECRET })
         : undefined,
     chatMonitoring: createChatMonitoring(database),
+    ipGuard: createRequestIpGuard(env),
+  };
+}
+
+function createRequestIpGuard(env: Env): RequestIpGuard {
+  const guard = new IpGuard(
+    {
+      enabled: env.IP_GUARD_ENABLED,
+      blockMs: env.IP_GUARD_BLOCK_MINUTES * 60_000,
+      exemptIps: env.IP_GUARD_EXEMPT_IPS,
+      limits: {
+        login: env.IP_GUARD_LOGIN,
+        account: env.IP_GUARD_ACCOUNT,
+        token: env.IP_GUARD_TOKEN,
+        forms: env.IP_GUARD_FORMS,
+      },
+    },
+    { now: Date.now, logger: getLogger() },
+  );
+  const ipOf = (headers: Headers) => clientIpFromHeaders(headers, env.IP_GUARD_TRUST_PROXY);
+  return {
+    hit: (headers, group) => guard.hit(ipOf(headers), group),
+    check: (headers) => guard.check(ipOf(headers)),
   };
 }
 

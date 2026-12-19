@@ -2,8 +2,9 @@
 
 import { getLogger } from '../../config/logger';
 import { getContainer } from '../../container';
-import { clientRateKey } from '../client-ip';
+import { clientRateKey, hitIpGuard } from '../client-ip';
 import { allowInquiries } from '../inquiries/inquiry-limit';
+import { IP_BLOCKED_MESSAGE } from '../ip-guard';
 import { favoriteExternalId } from './external-id';
 import {
   favoritesFormValues,
@@ -25,14 +26,17 @@ export async function sendFavoritesInquiry(
   form: FormData,
 ): Promise<FavoritesFormState> {
   const parsed = parseFavoritesForm(form);
-  // A un bot se le responde como si hubiera salido bien: así no aprende a esquivar la trampa.
-  if (parsed.kind === 'bot') return { status: 'sent' };
   if (parsed.kind === 'invalid') return parsed.state;
+  // Cada envío, también el de un bot, cuenta en el tope de formularios por IP (ADR 0063): pasarlo
+  // bloquea al IP. Al bot se le sigue respondiendo como si hubiera salido bien.
+  const guard = await hitIpGuard('forms');
+  if (parsed.kind === 'bot') return { status: 'sent' };
   const failed = (message: string): FavoritesFormState => ({
     status: 'error',
     message,
     values: favoritesFormValues(form),
   });
+  if (!guard.allowed) return failed(IP_BLOCKED_MESSAGE);
 
   const { email, phone, message, propertyIds, submissionId, name } = parsed.data;
   // Cada favorito es una consulta en el panel: cuenta como tal en el límite.

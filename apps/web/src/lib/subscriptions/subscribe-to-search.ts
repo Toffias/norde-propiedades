@@ -2,7 +2,8 @@
 
 import { getLogger } from '../../config/logger';
 import { getContainer } from '../../container';
-import { clientRateKey } from '../client-ip';
+import { clientRateKey, hitIpGuard } from '../client-ip';
+import { IP_BLOCKED_MESSAGE } from '../ip-guard';
 import { parseListingFilters, type SearchParamsRecord } from '../properties/listing-filters';
 import { findLocations } from '../properties/queries';
 import { createRateLimiter } from '../rate-limit';
@@ -32,9 +33,11 @@ export async function subscribeToSearch(
   form: FormData,
 ): Promise<SubscribeFormState> {
   const parsed = parseSubscribeForm(form);
-  // A un bot se le responde como si hubiera salido bien: así no aprende a esquivar la trampa.
-  if (parsed.kind === 'bot') return { status: 'sent' };
   if (parsed.kind === 'invalid') return parsed.state;
+  // Cada envío, también el de un bot, cuenta en el tope de formularios por IP (ADR 0063): pasarlo
+  // bloquea al IP. Al bot se le sigue respondiendo como si hubiera salido bien.
+  const guard = await hitIpGuard('forms');
+  if (parsed.kind === 'bot') return { status: 'sent' };
   const failed = (
     message: string,
     fieldErrors?: NonNullable<Extract<SubscribeFormState, { status: 'error' }>['fieldErrors']>,
@@ -44,6 +47,8 @@ export async function subscribeToSearch(
     ...(fieldErrors && { fieldErrors }),
     values: subscribeFormValues(form),
   });
+
+  if (!guard.allowed) return failed(IP_BLOCKED_MESSAGE);
 
   const { name, email, frequency, search } = parsed.data;
   // Los filtros se vuelven a leer de la búsqueda, como en el listado: un valor inválido se ignora.

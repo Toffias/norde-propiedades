@@ -1,10 +1,11 @@
+import { RecordingMailer } from '@norde/core/settings/testing';
 import { FixedClock } from '@norde/core/shared/testing';
 import { hashPassword } from 'better-auth/crypto';
 import { eq, sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
 import { insertTestBranch, useTestDatabase } from '../../test/database';
-import { accounts, auditLog, sessions, twoFactors, users } from '../db/schema';
+import { accounts, auditLog, sessions, twoFactors, users, verifications } from '../db/schema';
 import { DrizzleAuditLog } from '../shared/drizzle-audit-log';
 import type { InfraLogger } from '../shared/logger';
 import { UuidV7IdGenerator } from '../shared/uuid-v7-id-generator';
@@ -27,6 +28,8 @@ const logger: InfraLogger = {
   error: () => undefined,
 };
 
+const mailer = new RecordingMailer();
+
 const auth = createAuth({
   db,
   secret: 'secreto-de-tests-de-integracion-0123456789', // gitleaks:allow
@@ -35,6 +38,7 @@ const auth = createAuth({
   audit: new DrizzleAuditLog(db, ids, clock),
   logger,
   trustProxy: false,
+  twoFactorEmail: { mailer, codeMinutes: 10, maxAttempts: 3 },
 });
 
 async function insertUser() {
@@ -113,6 +117,30 @@ async function enableTwoFactor() {
     returnHeaders: true,
   });
   return { session: cookiesFrom(verified.headers), totpUri, backupCodes };
+}
+
+/** Verifica el código vigente desde la sesión: habilita un cambio protegido por un rato. */
+async function proveCode(session: Headers, totpUri: string) {
+  await auth.api.verifyTOTP({ body: { code: await codeFor(totpUri) }, headers: session });
+}
+
+/** El último código por email que recibió la persona (el asunto lo trae). */
+function lastEmailCode(): string {
+  const subject = mailer.sent.at(-1)?.subject ?? '';
+  return /(\d{6})$/.exec(subject)?.[1] ?? '';
+}
+
+/** Ingresa y activa el código por email: verificando uno que llegó a su casilla. */
+async function enableEmailCode() {
+  const signedIn = await signIn();
+  const session = cookiesFrom(signedIn.headers);
+  await auth.api.sendTwoFactorOTP({ body: {}, headers: session });
+  const verified = await auth.api.verifyTwoFactorOTP({
+    body: { code: lastEmailCode() },
+    headers: session,
+    returnHeaders: true,
+  });
+  return { session: cookiesFrom(verified.headers) };
 }
 
 function auditActions(userId: string) {
@@ -243,7 +271,8 @@ describe('Two-factor authentication', () => {
 
   it('regenerates the backup codes and audits it', async () => {
     const userId = await insertUser();
-    const { session, backupCodes } = await enableTwoFactor();
+    const { session, backupCodes, totpUri } = await enableTwoFactor();
+    await proveCode(session, totpUri);
 
     const regenerated = await auth.api.generateBackupCodes({
       body: { password: PASSWORD },
@@ -257,9 +286,10 @@ describe('Two-factor authentication', () => {
     );
   });
 
-  it('is disabled with the password, and audits it', async () => {
+  it('is disabled with the password and the current code, and audits it', async () => {
     const userId = await insertUser();
-    const { session } = await enableTwoFactor();
+    const { session, totpUri } = await enableTwoFactor();
+    await proveCode(session, totpUri);
 
     await auth.api.disableTwoFactor({ body: { password: PASSWORD }, headers: session });
 
@@ -282,5 +312,172 @@ describe('Two-factor authentication', () => {
     expect(await db.select().from(twoFactors).where(eq(twoFactors.userId, userId))).toEqual([]);
     const signedIn = await signIn();
     expect(signedIn.response).toMatchObject({ user: { id: userId } });
+  });
+
+  it('does not disable it nor regenerate the codes without the current code', async () => {
+    const userId = await insertUser();
+    const { session } = await enableTwoFactor();
+
+    await expect(
+      auth.api.disableTwoFactor({ body: { password: PASSWORD }, headers: session }),
+    ).rejects.toMatchObject({ statusCode: 403, body: { code: 'TWO_FACTOR_CODE_REQUIRED' } });
+    await expect(
+      auth.api.generateBackupCodes({ body: { password: PASSWORD }, headers: session }),
+    ).rejects.toMatchObject({ statusCode: 403 });
+    expect(await twoFactorEnabled(userId)).toBe(true);
+  });
+
+  it('uses the current code for one change only', async () => {
+    await insertUser();
+    const { session, totpUri } = await enableTwoFactor();
+    await proveCode(session, totpUri);
+
+    await auth.api.generateBackupCodes({ body: { password: PASSWORD }, headers: session });
+
+    await expect(
+      auth.api.disableTwoFactor({ body: { password: PASSWORD }, headers: session }),
+    ).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it('stops guessing the current code from the session after a few wrong ones', async () => {
+    await insertUser();
+    const { session } = await enableTwoFactor();
+    for (let i = 0; i < 5; i++) {
+      await expect(
+        auth.api.verifyTOTP({ body: { code: '000000' }, headers: session }),
+      ).rejects.toMatchObject({ statusCode: 401 });
+    }
+
+    await expect(
+      auth.api.verifyTOTP({ body: { code: '000000' }, headers: session }),
+    ).rejects.toMatchObject({ statusCode: 429, body: { code: 'TOO_MANY_ATTEMPTS' } });
+  });
+
+  it('notifies each change by email and closes the other sessions', async () => {
+    const userId = await insertUser();
+    const other = await signIn();
+    mailer.sent.length = 0;
+
+    const { session, totpUri } = await enableTwoFactor();
+    expect(mailer.sent.map((email) => email.subject)).toEqual([
+      'Activaste la verificación en dos pasos',
+    ]);
+    expect(mailer.sent[0]?.to).toBe(EMAIL);
+    expect(await auth.api.getSession({ headers: cookiesFrom(other.headers) })).toBeNull();
+    expect(await auth.api.getSession({ headers: session })).toMatchObject({ user: { id: userId } });
+
+    await proveCode(session, totpUri);
+    await auth.api.disableTwoFactor({
+      body: { password: PASSWORD },
+      headers: session,
+      returnHeaders: true,
+    });
+    expect(mailer.sent.at(-1)?.subject).toBe('Desactivaste la verificación en dos pasos');
+    expect(await db.select().from(sessions).where(eq(sessions.userId, userId))).toHaveLength(1);
+  });
+
+  it('does not set up a second method on top of the one it has', async () => {
+    await insertUser();
+    const { session } = await enableTwoFactor();
+
+    await expect(
+      auth.api.enableTwoFactor({ body: { password: PASSWORD }, headers: session }),
+    ).rejects.toMatchObject({ body: { code: 'TWO_FACTOR_ALREADY_ENABLED' } });
+  });
+});
+
+describe('Two-factor with an email code', () => {
+  it('is enabled only by verifying a code that reached the inbox', async () => {
+    const userId = await insertUser();
+    const signedIn = await signIn();
+    await expect(
+      auth.api.enableTwoFactor({
+        body: { password: PASSWORD, method: 'otp' },
+        headers: cookiesFrom(signedIn.headers),
+      }),
+    ).rejects.toMatchObject({ body: { code: 'EMAIL_CODE_REQUIRED' } });
+    expect(await twoFactorEnabled(userId)).toBe(false);
+
+    await enableEmailCode();
+
+    expect(await twoFactorEnabled(userId)).toBe(true);
+    const enabled = (await auditActions(userId)).find(
+      (entry) => entry.action === 'user.two-factor-enabled',
+    );
+    expect(enabled?.changes).toEqual({ method: { before: null, after: 'email' } });
+  });
+
+  it('signs in with the code sent by email, only once', async () => {
+    const userId = await insertUser();
+    await enableEmailCode();
+    await db.delete(sessions);
+
+    const challenge = await signIn();
+    expect(challenge.response).toMatchObject({ twoFactorMethods: ['otp'] });
+    await auth.api.sendTwoFactorOTP({ body: {}, headers: cookiesFrom(challenge.headers) });
+    const code = lastEmailCode();
+    expect(code).toMatch(/^\d{6}$/);
+    expect(mailer.sent.at(-1)?.to).toBe(EMAIL);
+
+    await auth.api.verifyTwoFactorOTP({ body: { code }, headers: cookiesFrom(challenge.headers) });
+    expect(await db.select().from(sessions).where(eq(sessions.userId, userId))).toHaveLength(1);
+
+    const again = await signIn();
+    await expect(
+      auth.api.verifyTwoFactorOTP({ body: { code }, headers: cookiesFrom(again.headers) }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it('stores only a hash of the code', async () => {
+    await insertUser();
+    await enableEmailCode();
+    const challenge = await signIn();
+    await auth.api.sendTwoFactorOTP({ body: {}, headers: cookiesFrom(challenge.headers) });
+    const code = lastEmailCode();
+
+    const stored = await db.select({ value: verifications.value }).from(verifications);
+    expect(stored.some((row) => row.value.includes(code))).toBe(false);
+  });
+
+  it('counts every attempt and asks for a new code after the limit', async () => {
+    await insertUser();
+    await enableEmailCode();
+    const challenge = await signIn();
+    const headers = cookiesFrom(challenge.headers);
+    await auth.api.sendTwoFactorOTP({ body: {}, headers });
+    const code = lastEmailCode();
+    const wrong = code === '000000' ? '111111' : '000000';
+
+    for (let i = 0; i < 3; i++) {
+      await expect(
+        auth.api.verifyTwoFactorOTP({ body: { code: wrong }, headers }),
+      ).rejects.toMatchObject({ statusCode: 401 });
+    }
+
+    // Agotados los intentos, ni el código correcto sirve: hay que pedir otro.
+    await expect(auth.api.verifyTwoFactorOTP({ body: { code }, headers })).rejects.toMatchObject({
+      body: { code: 'TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE' },
+    });
+  });
+
+  it('is not a shortcut for someone who uses the app', async () => {
+    await insertUser();
+    await enableTwoFactor();
+    const challenge = await signIn();
+
+    await expect(
+      auth.api.sendTwoFactorOTP({ body: {}, headers: cookiesFrom(challenge.headers) }),
+    ).rejects.toMatchObject({ body: { code: 'EMAIL_CODE_NOT_ENABLED' } });
+  });
+
+  it('is disabled with the current code sent by email', async () => {
+    const userId = await insertUser();
+    const { session } = await enableEmailCode();
+
+    await auth.api.sendTwoFactorOTP({ body: {}, headers: session });
+    await auth.api.verifyTwoFactorOTP({ body: { code: lastEmailCode() }, headers: session });
+    await auth.api.disableTwoFactor({ body: { password: PASSWORD }, headers: session });
+
+    expect(await twoFactorEnabled(userId)).toBe(false);
   });
 });

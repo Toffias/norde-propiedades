@@ -4,12 +4,17 @@ import { Button } from '@norde/ui/components/button';
 import Link from 'next/link';
 import { useState, useTransition } from 'react';
 
-import { confirmSearchSubscription } from '../../lib/subscriptions/confirm-subscription';
+import { IP_BLOCKED_MESSAGE } from '../../lib/ip-guard';
+import {
+  confirmSearchSubscription,
+  type ConfirmOutcome,
+} from '../../lib/subscriptions/confirm-subscription';
 
-const FAILED: Readonly<Record<'expired' | 'not_found' | 'rate_limited' | 'failed', string>> = {
+const FAILED: Readonly<Record<Extract<ConfirmOutcome, { ok: false }>['reason'], string>> = {
   expired: 'El link venció. Volvé a suscribirte desde el listado de propiedades.',
   not_found: 'No encontramos este link. Volvé a suscribirte desde el listado de propiedades.',
   rate_limited: 'Recibimos muchos pedidos seguidos. Probá de nuevo en unos minutos.',
+  blocked: IP_BLOCKED_MESSAGE,
   failed: 'No pudimos confirmar tu suscripción. Escribinos y la activamos nosotros.',
 };
 

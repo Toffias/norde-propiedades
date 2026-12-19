@@ -1,5 +1,6 @@
 import type { RoleSummary } from '../../contracts';
 import type { PermissionClaim, UserPermission, UserStatus } from '../../domain/access';
+import type { TwoFactorMethod } from '../../domain/two-factor';
 
 /** Lo que hace falta para armar el `Actor` de un usuario del panel. */
 export interface UserAccessRecord {
@@ -12,6 +13,8 @@ export interface UserAccessRecord {
   /** Entró con una contraseña temporal y todavía no la cambió. */
   readonly mustChangePassword: boolean;
   readonly twoFactorEnabled: boolean;
+  /** Con qué verifica el segundo paso, si lo tiene activo. */
+  readonly twoFactorMethod: TwoFactorMethod | undefined;
   readonly roles: readonly RoleSummary[];
   /** Permisos de todos sus roles (puede haber repetidos). */
   readonly rolePermissions: readonly PermissionClaim[];

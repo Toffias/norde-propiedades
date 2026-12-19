@@ -19,11 +19,16 @@ import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { z } from 'zod';
 
 import { authClient } from '../../../lib/auth-client';
 import { contractResolver } from '../../../lib/form';
 import { signInErrorMessage } from '../sign-in';
+import type { SecondStepMethod } from '../two-factor';
 import { TwoFactorChallenge } from './two-factor-challenge';
+
+/** La respuesta del ingreso cuando falta el segundo paso (Better Auth no la tipa). */
+const TwoFactorRedirect = z.object({ twoFactorMethods: z.array(z.string()) });
 
 export interface SignInFormProps {
   /** Ruta del panel a la que volver (ya validada con `safeReturnPath`). */
@@ -39,8 +44,8 @@ export function SignInForm({ returnTo, suspended }: SignInFormProps) {
   const [error, setError] = useState<string | undefined>(
     suspended ? 'Tu usuario no tiene acceso al panel. Hablá con un administrador.' : undefined,
   );
-  // La contraseña fue correcta y falta el código de la verificación en dos pasos.
-  const [challenged, setChallenged] = useState(false);
+  // La contraseña fue correcta y falta el código de la verificación en dos pasos: con qué.
+  const [challenged, setChallenged] = useState<SecondStepMethod | undefined>();
   const form = useForm<SignInInput>({
     resolver: contractResolver(SignInInputSchema),
     defaultValues: { email: '', password: '' },
@@ -64,7 +69,9 @@ export function SignInForm({ returnTo, suspended }: SignInFormProps) {
       return;
     }
     if ('twoFactorRedirect' in data) {
-      setChallenged(true);
+      // Con la app configurada viene `totp`; si no, solo el código por email.
+      const methods = TwoFactorRedirect.safeParse(data).data?.twoFactorMethods ?? [];
+      setChallenged(methods.includes('totp') ? 'app' : 'email');
       return;
     }
     goToPanel();
@@ -76,12 +83,13 @@ export function SignInForm({ returnTo, suspended }: SignInFormProps) {
     router.refresh();
   }
 
-  if (challenged) {
+  if (challenged !== undefined) {
     return (
       <TwoFactorChallenge
+        method={challenged}
         onSignedIn={goToPanel}
         onRestart={(message) => {
-          setChallenged(false);
+          setChallenged(undefined);
           setError(message);
           form.resetField('password');
         }}

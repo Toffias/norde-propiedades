@@ -14,28 +14,43 @@ import {
 } from '@norde/ui/components/form';
 import { Input } from '@norde/ui/components/input';
 import { Label } from '@norde/ui/components/label';
-import { Loader2Icon, ShieldCheckIcon } from 'lucide-react';
-import { useId, useState } from 'react';
+import { Loader2Icon, MailIcon, ShieldCheckIcon } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { authClient } from '../../../lib/auth-client';
 import { contractResolver } from '../../../lib/form';
 import { FormAlert } from '../../shared/components/form-alert';
-import { twoFactorSignInError } from '../two-factor';
+import { twoFactorSignInError, type SecondStepMethod } from '../two-factor';
 
 export interface TwoFactorChallengeProps {
+  /** Con qué verifica: la app (y sus códigos de respaldo) o un código por email. */
+  readonly method: SecondStepMethod;
   /** El código fue correcto: ya hay sesión. */
   readonly onSignedIn: () => void;
   /** Volver a la contraseña (el desafío venció o el usuario quiere empezar de nuevo). */
   readonly onRestart: (message?: string) => void;
 }
 
-type Method = 'totp' | 'backup-code';
+type Method = 'totp' | 'backup-code' | 'email';
 
-/** Segundo paso del login: el código de la app autenticadora o uno de respaldo. */
-export function TwoFactorChallenge({ onSignedIn, onRestart }: TwoFactorChallengeProps) {
+/** Segundos antes de poder pedir otro código por email. */
+const RESEND_AFTER_S = 30;
+
+/**
+ * Segundo paso del login: el código de la app autenticadora (o uno de respaldo) o el que le
+ * mandamos por email (ADR 0063).
+ */
+export function TwoFactorChallenge({
+  method: secondStep,
+  onSignedIn,
+  onRestart,
+}: TwoFactorChallengeProps) {
   const trustId = useId();
-  const [method, setMethod] = useState<Method>('totp');
+  const [method, setMethod] = useState<Method>(secondStep === 'email' ? 'email' : 'totp');
+  const [sending, setSending] = useState(false);
+  const [resendIn, setResendIn] = useState(0);
+  const sentOnce = useRef(false);
   const [trustDevice, setTrustDevice] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const form = useForm<TwoFactorCodeInput>({
@@ -43,21 +58,59 @@ export function TwoFactorChallenge({ onSignedIn, onRestart }: TwoFactorChallenge
     defaultValues: { code: '' },
   });
 
+  async function sendCode() {
+    setSending(true);
+    setError(undefined);
+    const { error: failure } = await authClient.twoFactor.sendOtp();
+    setSending(false);
+    if (failure) {
+      const { message, restart } = twoFactorSignInError(
+        { status: failure.status, code: failure.code },
+        'email',
+      );
+      if (restart) onRestart(message);
+      else setError(message);
+      return;
+    }
+    setResendIn(RESEND_AFTER_S);
+  }
+
+  // Con el email, el primer código sale solo al llegar a este paso.
+  useEffect(() => {
+    if (method !== 'email' || sentOnce.current) return;
+    sentOnce.current = true;
+    void sendCode();
+    // `sendCode` solo cambia de identidad entre renders: se manda una vez.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [method]);
+
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const timer = setTimeout(() => {
+      setResendIn((left) => left - 1);
+    }, 1000);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [resendIn]);
+
   async function submit(values: TwoFactorCodeInput) {
     setError(undefined);
     const code = values.code.trim();
     const { error: failure } =
       method === 'totp'
         ? await authClient.twoFactor.verifyTotp({ code, trustDevice })
-        : await authClient.twoFactor.verifyBackupCode({ code, trustDevice });
+        : method === 'email'
+          ? await authClient.twoFactor.verifyOtp({ code, trustDevice })
+          : await authClient.twoFactor.verifyBackupCode({ code, trustDevice });
     if (!failure) {
       onSignedIn();
       return;
     }
-    const { message, restart } = twoFactorSignInError({
-      status: failure.status,
-      code: failure.code,
-    });
+    const { message, restart } = twoFactorSignInError(
+      { status: failure.status, code: failure.code },
+      method === 'email' ? 'email' : 'app',
+    );
     if (restart) {
       onRestart(message);
       return;
@@ -79,13 +132,19 @@ export function TwoFactorChallenge({ onSignedIn, onRestart }: TwoFactorChallenge
     <section className="flex flex-col gap-6">
       <header className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
-          <ShieldCheckIcon className="h-5 w-5 text-muted-foreground" aria-hidden />
+          {method === 'email' ? (
+            <MailIcon className="h-5 w-5 text-muted-foreground" aria-hidden />
+          ) : (
+            <ShieldCheckIcon className="h-5 w-5 text-muted-foreground" aria-hidden />
+          )}
           <h1 className="font-body text-base font-semibold">Verificación en dos pasos</h1>
         </div>
         <p className="text-sm leading-normal text-muted-foreground">
           {method === 'totp'
             ? 'Abrí la app autenticadora de tu celular e ingresá el código de 6 dígitos.'
-            : 'Ingresá uno de los códigos de respaldo que guardaste. Cada uno sirve una sola vez.'}
+            : method === 'email'
+              ? 'Te mandamos un código de 6 dígitos a tu email. Vence en unos minutos y sirve una sola vez.'
+              : 'Ingresá uno de los códigos de respaldo que guardaste. Cada uno sirve una sola vez.'}
         </p>
       </header>
 
@@ -102,10 +161,10 @@ export function TwoFactorChallenge({ onSignedIn, onRestart }: TwoFactorChallenge
             name="code"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>{method === 'totp' ? 'Código' : 'Código de respaldo'}</FormLabel>
+                <FormLabel>{method === 'backup-code' ? 'Código de respaldo' : 'Código'}</FormLabel>
                 <FormControl>
                   <Input
-                    {...(method === 'totp'
+                    {...(method !== 'backup-code'
                       ? { inputMode: 'numeric', autoComplete: 'one-time-code', maxLength: 6 }
                       : { autoComplete: 'off', maxLength: 32 })}
                     autoFocus
@@ -140,11 +199,24 @@ export function TwoFactorChallenge({ onSignedIn, onRestart }: TwoFactorChallenge
       </Form>
 
       <div className="flex flex-col gap-1">
-        <Button type="button" variant="ghost" size="sm" onClick={switchMethod}>
-          {method === 'totp'
-            ? 'No tengo el celular: usar un código de respaldo'
-            : 'Usar la app autenticadora'}
-        </Button>
+        {method === 'email' ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={sending || resendIn > 0}
+            onClick={() => void sendCode()}
+          >
+            {sending && <Loader2Icon className="h-4 w-4 animate-spin" />}
+            {resendIn > 0 ? `Pedir otro código (en ${resendIn} s)` : 'Pedir otro código'}
+          </Button>
+        ) : (
+          <Button type="button" variant="ghost" size="sm" onClick={switchMethod}>
+            {method === 'totp'
+              ? 'No tengo el celular: usar un código de respaldo'
+              : 'Usar la app autenticadora'}
+          </Button>
+        )}
         <Button
           type="button"
           variant="ghost"
@@ -158,8 +230,9 @@ export function TwoFactorChallenge({ onSignedIn, onRestart }: TwoFactorChallenge
       </div>
 
       <p className="text-xs leading-normal text-muted-foreground">
-        ¿Perdiste el celular y los códigos? Pedile a un administrador que te quite la verificación
-        en dos pasos.
+        {method === 'email'
+          ? '¿No te llega el email? Revisá el correo no deseado o pedile a un administrador que te quite la verificación en dos pasos.'
+          : '¿Perdiste el celular y los códigos? Pedile a un administrador que te quite la verificación en dos pasos.'}
       </p>
     </section>
   );

@@ -1,6 +1,7 @@
 import { Actor, err, ok, type ForbiddenError, type Result } from '../../../shared';
 import type { SessionProfile } from '../../contracts';
 import { canSignIn, effectivePermissions } from '../../domain/access';
+import { mustSetUpTwoFactor } from '../../domain/two-factor';
 import type { UserAccessQuery } from '../ports/user-access-query';
 
 export interface ResolveSessionActorInput {
@@ -33,10 +34,16 @@ export class ResolveSessionActor {
     if (!canSignIn(user.status)) return err({ type: 'UserSuspended' });
 
     // Con una contraseña temporal (alta o blanqueo) no puede hacer nada más que cambiarla: quien
-    // la conoce es el administrador que la puso.
-    const { granted, denied } = user.mustChangePassword
-      ? { granted: [], denied: [] }
-      : effectivePermissions(user.rolePermissions, user.userPermissions);
+    // la conoce es el administrador que la puso. Un administrador sin verificación en dos pasos
+    // tampoco, hasta configurarla (ADR 0063): eso pasa por la API de auth, no por casos de uso.
+    const setUpTwoFactor = mustSetUpTwoFactor({
+      roleKeys: user.roles.map((role) => role.key),
+      twoFactorEnabled: user.twoFactorEnabled,
+    });
+    const { granted, denied } =
+      user.mustChangePassword || setUpTwoFactor
+        ? { granted: [], denied: [] }
+        : effectivePermissions(user.rolePermissions, user.userPermissions);
     const sessionActor = Actor.user(user.id, granted, denied).withBranch(user.branchId);
 
     return ok({
@@ -51,6 +58,8 @@ export class ResolveSessionActor {
         roles: user.roles,
         mustChangePassword: user.mustChangePassword,
         twoFactorEnabled: user.twoFactorEnabled,
+        twoFactorMethod: user.twoFactorMethod,
+        mustSetUpTwoFactor: setUpTwoFactor,
       },
     });
   }

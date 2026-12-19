@@ -2,6 +2,7 @@ import { APIError, type CollectionBeforeChangeHook, type CollectionConfig } from
 
 import { getEnv } from '../../config/env';
 import { admins, adminsOrSelf, authenticated, isAdmin } from '../access';
+import { guardAuthOperations } from '../hooks/guard-auth-operations';
 import { revalidateOnChange } from '../hooks/revalidate-blog';
 
 /**
@@ -86,5 +87,9 @@ export const Users: CollectionConfig = {
       relationTo: 'media',
     },
   ],
-  hooks: { beforeChange: [closeAnonymousRegister], afterChange: [revalidateOnChange] },
+  hooks: {
+    beforeOperation: [guardAuthOperations],
+    beforeChange: [closeAnonymousRegister],
+    afterChange: [revalidateOnChange],
+  },
 };

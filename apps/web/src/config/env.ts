@@ -3,6 +3,32 @@ import { z } from 'zod';
 // Único archivo de la app que lee process.env.
 // Sin `server-only`: también lo carga el CLI de Payload (fuera de Next.js).
 
+/** Un tope por IP: `máximo/segundos` (`10/300` son 10 pedidos cada 5 minutos). */
+const IpLimitSchema = z
+  .string()
+  .regex(/^\d+\/\d+$/, 'Use max/seconds, like 10/300')
+  .transform((value) => {
+    const [max = 0, seconds = 0] = value.split('/').map(Number);
+    return { max, windowMs: seconds * 1000 };
+  })
+  .refine((limit) => limit.max > 0 && limit.windowMs > 0, 'Max and seconds must be positive');
+
+/** IPs o rangos CIDR separados por comas (`203.0.113.7, 2001:db8::/48`). */
+const IpEntrySchema = z.union([z.ipv4(), z.ipv6(), z.cidrv4(), z.cidrv6()]);
+const IpListSchema = z
+  .string()
+  .default('')
+  .transform((value) =>
+    value
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter((entry) => entry !== ''),
+  )
+  .refine(
+    (entries) => entries.every((entry) => IpEntrySchema.safeParse(entry).success),
+    'Every entry must be an IP or a CIDR range',
+  );
+
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
@@ -85,6 +111,23 @@ const EnvSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  // Límite por IP y bloqueo de los endpoints anónimos (ADR 0063).
+  /** Interruptor: `false` apaga límites y bloqueos. */
+  IP_GUARD_ENABLED: z.stringbool().default(true),
+  /** Detrás de Nginx: el IP sale del último valor de `X-Forwarded-For`. Sin proxy, `false`. */
+  IP_GUARD_TRUST_PROXY: z.stringbool().default(true),
+  /** IPs o rangos que nunca se limitan. Las direcciones locales y privadas ya están exentas. */
+  IP_GUARD_EXEMPT_IPS: IpListSchema,
+  /** Minutos de bloqueo para el IP que pasa cualquier tope. */
+  IP_GUARD_BLOCK_MINUTES: z.coerce.number().int().positive().default(60),
+  /** Ingreso y segundo factor. */
+  IP_GUARD_LOGIN: IpLimitSchema.prefault('10/300'),
+  /** Alta, olvido de contraseña y reenvío de confirmación. */
+  IP_GUARD_ACCOUNT: IpLimitSchema.prefault('5/3600'),
+  /** Verificación de email y blanqueo con token. */
+  IP_GUARD_TOKEN: IpLimitSchema.prefault('5/600'),
+  /** Formularios públicos del sitio. */
+  IP_GUARD_FORMS: IpLimitSchema.prefault('5/3600'),
 });
 
 /** Valores de ejemplo que circularon en `.env.example` o en docs: nunca sirven de secreto. */

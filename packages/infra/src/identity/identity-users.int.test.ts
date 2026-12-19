@@ -1,3 +1,4 @@
+import { RecordingMailer } from '@norde/core/settings/testing';
 import {
   ADMIN_BLOCKING_DENIALS,
   ChangeOwnPassword,
@@ -55,7 +56,8 @@ const auth = createAuth({
   ids,
   audit: new DrizzleAuditLog(db, ids, clock),
   logger: silent,
-  rateLimit: false,
+  trustProxy: false,
+  twoFactorEmail: { mailer: new RecordingMailer(), codeMinutes: 10, maxAttempts: 5 },
 });
 const sessionReader = new BetterAuthSessionReader(auth);
 const uow = createIdentityUnitOfWork(db, { ids, clock });

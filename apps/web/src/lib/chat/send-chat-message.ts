@@ -7,7 +7,8 @@ import { cookies } from 'next/headers';
 import { getEnv } from '../../config/env';
 import { getLogger } from '../../config/logger';
 import { getContainer, type WebChatReply } from '../../container';
-import { clientRateKey } from '../client-ip';
+import { checkIpGuard, clientRateKey } from '../client-ip';
+import { IP_BLOCKED_MESSAGE } from '../ip-guard';
 
 import {
   CHAT_LIMIT_MONITORING,
@@ -145,6 +146,10 @@ export async function sendChatMessage(input: unknown): Promise<ChatActionResult>
 
   const chat = getContainer().chat;
   if (!chat) return { status: 'error', message: UNAVAILABLE };
+  // El chat tiene sus propios topes; un IP bloqueado por pasar otro (ADR 0063) tampoco chatea.
+  if (!(await checkIpGuard()).allowed) {
+    return { status: 'error', message: IP_BLOCKED_MESSAGE, busy: true };
+  }
   const ip = await clientRateKey();
   const hit = limits().checkMessage(ip);
   if (hit) {

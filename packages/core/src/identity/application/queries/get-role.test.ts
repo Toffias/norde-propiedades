@@ -46,6 +46,7 @@ describe('GetUserPermissions', () => {
       branchId: undefined,
       mustChangePassword: false,
       twoFactorEnabled: false,
+      twoFactorMethod: undefined,
       roles: [],
       rolePermissions: ['clients:read', 'rentals:*', 'clients:read'],
       userPermissions: [{ permission: 'rentals:delete', effect: 'deny' }],

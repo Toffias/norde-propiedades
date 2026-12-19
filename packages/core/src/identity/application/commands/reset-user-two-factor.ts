@@ -27,6 +27,7 @@ export type ResetUserTwoFactorError =
  * Un administrador le quita la verificación en dos pasos a un usuario que perdió el celular y los
  * códigos de respaldo (#113). Vuelve a entrar solo con la contraseña y puede activarla de nuevo.
  * Pide el mismo permiso que el blanqueo de contraseña: las dos devuelven el acceso a la cuenta.
+ * Cierra sus sesiones; si es administrador, al volver a entrar tiene que configurarla otra vez.
  */
 export class ResetUserTwoFactor {
   constructor(private readonly deps: { readonly uow: IdentityUnitOfWork }) {}
@@ -50,6 +51,8 @@ export class ResetUserTwoFactor {
       }
 
       await tx.credentials.removeTwoFactor(user.id);
+      // Quien tenía la sesión abierta sin el segundo factor vuelve a ingresar (ADR 0063).
+      await tx.sessions.revokeAll(user.id);
       await tx.audit.record(auditAction(actor, userTarget('user.two-factor-reset', user.id)));
       return ok(undefined);
     });

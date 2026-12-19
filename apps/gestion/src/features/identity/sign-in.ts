@@ -1,4 +1,5 @@
 import { UNEXPECTED_ERROR_MESSAGE } from '../../lib/errors';
+import { IP_BLOCKED_CODE, IP_BLOCKED_MESSAGE } from '../../lib/ip-guard';
 
 // Reglas de presentación del login: a dónde volver y qué decir cuando no se pudo entrar.
 
@@ -29,6 +30,7 @@ export interface SignInFailure {
  * no se revela qué emails tienen cuenta.
  */
 export function signInErrorMessage(failure: SignInFailure): string {
+  if (failure.code === IP_BLOCKED_CODE) return IP_BLOCKED_MESSAGE;
   if (failure.status === 429) return 'Demasiados intentos. Esperá un minuto y probá de nuevo.';
   // El hook que bloquea a los usuarios suspendidos impide crear la sesión.
   if (failure.code === 'FAILED_TO_CREATE_SESSION') {

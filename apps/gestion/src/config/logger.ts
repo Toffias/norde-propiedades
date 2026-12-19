@@ -10,7 +10,16 @@ function redactPaths(keys: readonly string[]): string[] {
 }
 
 /** Datos personales y secretos que nunca se loguean en claro (Ley 25.326). */
-const REDACT_PATHS = redactPaths(['token', 'phone', 'email', 'dni', 'password', 'cookie']);
+const REDACT_PATHS = redactPaths([
+  'token',
+  'phone',
+  'email',
+  'dni',
+  'password',
+  'cookie',
+  // El código de la verificación en dos pasos por email (ADR 0063).
+  'otp',
+]);
 
 declare global {
   /**

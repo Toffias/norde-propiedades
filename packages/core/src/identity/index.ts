@@ -77,6 +77,13 @@ export {
   type AdminRoleNeedsPermissionsError,
   type LastAdministratorError,
 } from './domain/administrators';
+export {
+  TWO_FACTOR_METHODS,
+  TWO_FACTOR_REQUIRED_ROLE_KEYS,
+  mustSetUpTwoFactor,
+  requiresTwoFactor,
+  type TwoFactorMethod,
+} from './domain/two-factor';
 export type { RoleEvent } from './domain/role.events';
 export type { RoleRepository } from './domain/role.repository';
 export {
@@ -109,6 +116,12 @@ export type { PasswordHasher } from './application/ports/password-hasher';
 export type { FavoriteQuery, UserFavorites } from './application/ports/user-favorites';
 export type { RoleListCriteria, RoleListQuery } from './application/ports/role-list-query';
 export type { UserAccessQuery, UserAccessRecord } from './application/ports/user-access-query';
+export {
+  twoFactorChangeEmail,
+  twoFactorCodeEmail,
+  type TwoFactorChange,
+  type TwoFactorEmail,
+} from './application/two-factor-emails';
 export type { UserListCriteria, UserListQuery } from './application/ports/user-list-query';
 export type {
   BranchNotFoundError,

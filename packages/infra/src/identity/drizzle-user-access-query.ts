@@ -6,11 +6,18 @@ import {
   type UserAccessQuery,
   type UserAccessRecord,
 } from '@norde/core/identity';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 
 import type { DbExecutor } from '../db/executor';
-import { rolePermissions, roles, userPermissions, userRoles, users } from '../db/schema';
+import {
+  rolePermissions,
+  roles,
+  twoFactors,
+  userPermissions,
+  userRoles,
+  users,
+} from '../db/schema';
 
 // Columnas `text` de la base → tipos del core. Un valor fuera de catálogo falla fuerte en lugar
 // de propagar un tipo mentiroso (o, peor, un permiso mal escrito que nadie usa).
@@ -35,8 +42,11 @@ export class DrizzleUserAccessQuery implements UserAccessQuery {
         branchId: users.branchId,
         mustChangePassword: users.mustChangePassword,
         twoFactorEnabled: users.twoFactorEnabled,
+        // Con la app autenticadora queda su secreto verificado; con el código por email, nada.
+        appSecretId: twoFactors.id,
       })
       .from(users)
+      .leftJoin(twoFactors, and(eq(twoFactors.userId, users.id), eq(twoFactors.verified, true)))
       .where(eq(users.id, userId))
       .limit(1);
     if (!user) return undefined;
@@ -68,6 +78,11 @@ export class DrizzleUserAccessQuery implements UserAccessQuery {
       branchId: user.branchId,
       mustChangePassword: user.mustChangePassword,
       twoFactorEnabled: user.twoFactorEnabled,
+      twoFactorMethod: user.twoFactorEnabled
+        ? user.appSecretId === null
+          ? 'email'
+          : 'app'
+        : undefined,
       roles: roleRows,
       rolePermissions: rolePermissionRows.map((row) => toPermission(row.permission)),
       userPermissions: ownRows.map((row) => ({

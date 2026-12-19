@@ -1,5 +1,3 @@
-import { isIP } from 'node:net';
-
 import { z } from 'zod';
 
 // Único archivo de la app que lee process.env.
@@ -16,6 +14,7 @@ const IpLimitSchema = z
   .refine((limit) => limit.max > 0 && limit.windowMs > 0, 'Max and seconds must be positive');
 
 /** IPs o rangos CIDR separados por comas (`203.0.113.7, 2001:db8::/48`). */
+const IpEntrySchema = z.union([z.ipv4(), z.ipv6(), z.cidrv4(), z.cidrv6()]);
 const IpListSchema = z
   .string()
   .default('')
@@ -26,15 +25,7 @@ const IpListSchema = z
       .filter((entry) => entry !== ''),
   )
   .refine(
-    (entries) =>
-      entries.every((entry) => {
-        const [address = '', prefix] = entry.split('/');
-        const version = isIP(address);
-        if (version === 0) return false;
-        if (prefix === undefined) return true;
-        const bits = Number(prefix);
-        return Number.isInteger(bits) && bits >= 0 && bits <= (version === 4 ? 32 : 128);
-      }),
+    (entries) => entries.every((entry) => IpEntrySchema.safeParse(entry).success),
     'Every entry must be an IP or a CIDR range',
   );
 

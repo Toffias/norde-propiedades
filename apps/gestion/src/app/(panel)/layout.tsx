@@ -15,6 +15,9 @@ export default async function PanelLayout({ children }: { readonly children: Rea
   const { profile, actor } = await requireSession();
   // Con una contraseña temporal la sesión no tiene permisos: lo único que puede hacer es cambiarla.
   if (profile.mustChangePassword) redirect('/cambiar-contrasena');
+  // Un administrador sin verificación en dos pasos tampoco: lo único que puede hacer es activarla
+  // (ADR 0063).
+  if (profile.mustSetUpTwoFactor) redirect('/verificacion-en-dos-pasos');
   const cookieStore = await cookies();
   const collapsed = cookieStore.get(SIDEBAR_COOKIE)?.value === SIDEBAR_COLLAPSED;
   const searchKinds = parseSearchKinds(cookieStore.get(SEARCH_KINDS_COOKIE)?.value);

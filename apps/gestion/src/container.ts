@@ -1983,6 +1983,15 @@ function createContainer(): Container {
     // `nextCookies` va último: deja escribir la cookie de sesión desde Server Actions.
     plugins: [nextCookies()],
     trustProxy: env.IP_GUARD_TRUST_PROXY,
+    twoFactorEmail: {
+      mailer: new ResendMailer({
+        apiKey: env.RESEND_API_KEY,
+        fromAddress: env.MAIL_FROM_ADDRESS,
+        logger: getLogger(),
+      }),
+      codeMinutes: env.TWO_FACTOR_EMAIL_CODE_MINUTES,
+      maxAttempts: env.TWO_FACTOR_EMAIL_MAX_ATTEMPTS,
+    },
   });
 
   const identityUow = createIdentityUnitOfWork(database.db, { ids, clock });

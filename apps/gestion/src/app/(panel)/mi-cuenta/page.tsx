@@ -1,4 +1,5 @@
 import { ListMyActivityQuerySchema } from '@norde/core/audit/contracts';
+import { requiresTwoFactor } from '@norde/core/identity';
 import { Badge } from '@norde/ui/components/badge';
 import { Button } from '@norde/ui/components/button';
 import { DataTableError } from '@norde/ui/components/data-table';
@@ -78,7 +79,11 @@ export default async function AccountPage({
               blanquear.
             </p>
           </SectionCard>
-          <TwoFactorSettings enabled={profile.twoFactorEnabled} />
+          <TwoFactorSettings
+            method={profile.twoFactorMethod}
+            required={requiresTwoFactor(profile.roles.map((role) => role.key))}
+            email={profile.email}
+          />
         </div>
         <SectionCard
           title="Historial"

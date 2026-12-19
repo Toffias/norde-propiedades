@@ -52,13 +52,28 @@ describe('twoFactorSignInError', () => {
   });
 });
 
+describe('twoFactorSignInError with a code by email', () => {
+  it('points to the last email and lets ask for a new code', () => {
+    expect(twoFactorSignInError({ status: 401, code: 'INVALID_CODE' }, 'email').message).toBe(
+      'El código no es correcto. Usá el del último email que te mandamos.',
+    );
+    expect(twoFactorSignInError({ status: 400, code: 'OTP_HAS_EXPIRED' }, 'email')).toEqual({
+      message: 'El código venció. Pedí uno nuevo.',
+      restart: false,
+    });
+    expect(
+      twoFactorSignInError({ status: 400, code: 'TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE' }, 'email'),
+    ).toEqual({ message: 'Hubo muchos intentos con ese código. Pedí uno nuevo.', restart: false });
+  });
+});
+
 describe('twoFactorSettingsError', () => {
   it('maps the expected failures', () => {
     expect(twoFactorSettingsError({ status: 400, code: 'INVALID_PASSWORD' })).toBe(
       'La contraseña no es correcta.',
     );
     expect(twoFactorSettingsError({ status: 401, code: 'INVALID_CODE' })).toBe(
-      'El código no es correcto. Usá el que muestra la app en este momento.',
+      'El código no es correcto.',
     );
     expect(twoFactorSettingsError({ status: 403, code: 'SESSION_NOT_FRESH' })).toBe(
       'Por seguridad, salí y volvé a ingresar para hacer este cambio.',
@@ -67,6 +82,18 @@ describe('twoFactorSettingsError', () => {
       'Demasiados intentos. Esperá un minuto y probá de nuevo.',
     );
     expect(twoFactorSettingsError({ status: 500 })).toBe(UNEXPECTED_ERROR_MESSAGE);
+  });
+
+  it('explains the rules to change it', () => {
+    expect(twoFactorSettingsError({ status: 403, code: 'TWO_FACTOR_CODE_REQUIRED' })).toBe(
+      'Pasó mucho tiempo desde que verificaste el código. Empezá de nuevo.',
+    );
+    expect(twoFactorSettingsError({ status: 429, code: 'TOO_MANY_ATTEMPTS' })).toBe(
+      'Demasiados códigos incorrectos. Esperá 15 minutos y probá de nuevo.',
+    );
+    expect(twoFactorSettingsError({ status: 400, code: 'OTP_HAS_EXPIRED' })).toBe(
+      'El código venció. Pedí uno nuevo.',
+    );
   });
 });
 

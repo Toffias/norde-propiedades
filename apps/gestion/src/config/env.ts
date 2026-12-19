@@ -183,6 +183,10 @@ const EnvSchema = z.object({
    * fotos durante la migración (#17). Sin key, no se muestra la opción.
    */
   TOKKO_API_KEY: z.string().min(1).optional(),
+  /** Minutos que dura el código de la verificación en dos pasos por email (ADR 0063). */
+  TWO_FACTOR_EMAIL_CODE_MINUTES: z.coerce.number().int().min(1).max(60).default(10),
+  /** Intentos por código por email: agotados, hay que pedir otro. */
+  TWO_FACTOR_EMAIL_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(5),
   // Límite por IP y bloqueo de los endpoints anónimos (ADR 0063).
   /** Interruptor: `false` apaga límites y bloqueos. */
   IP_GUARD_ENABLED: z.stringbool().default(true),

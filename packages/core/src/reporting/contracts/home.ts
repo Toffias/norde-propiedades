@@ -118,13 +118,17 @@ export interface UpcomingSigningRow {
   readonly urgency: UrgencyValue;
 }
 
-/** Un aviso con problemas en un portal: pausado o con error. */
+/** Los estados de un aviso con problemas: con error, pausado por el portal o esperando un pago. */
+export const PORTAL_ALERT_STATUS_VALUES = ['error', 'paused', 'payment_required'] as const;
+export type PortalAlertStatusValue = (typeof PORTAL_ALERT_STATUS_VALUES)[number];
+
+/** Un aviso con problemas en un portal. */
 export interface PortalAlertRow {
   /** La publicación. */
   readonly id: string;
   readonly portal: PortalValue;
-  readonly status: 'paused' | 'error';
-  /** Por qué lo pausó el portal o por qué falló, listo para mostrar. */
+  readonly status: PortalAlertStatusValue;
+  /** Por qué lo pausó el portal, qué pago espera o por qué falló, listo para mostrar. */
   readonly lastError: string | undefined;
   readonly owner:
     | {

@@ -52,7 +52,7 @@ export interface PortalDefinition {
   readonly choosesPlan: boolean;
   /**
    * Los planes que destacan el aviso, en los portales cuyo plan define simple o destacado
-   * (MercadoLibre: Oro y Oro Premium; Plata es simple). Vacío: el plan no cambia el tipo.
+   * (MercadoLibre: los Oro; Plata es simple). Vacío: el plan no cambia el tipo.
    */
   readonly featuredPlans: readonly string[];
   /**
@@ -101,7 +101,8 @@ export const PORTAL_CATALOG: Readonly<Record<PortalId, PortalDefinition>> = {
     listingScope: 'operation',
     // El plan es el tipo de aviso de ML (`listing_type_id`), según los paquetes de la cuenta (ADR 0062).
     choosesPlan: true,
-    featuredPlans: ['gold', 'gold_premium'],
+    // Oro especial no se ofrece al publicar: lo traen los avisos vinculados de Tokko.
+    featuredPlans: ['gold', 'gold_special', 'gold_premium'],
     defaultPlan: 'silver',
     resumeConsumesCredit: false,
     linksExisting: true,

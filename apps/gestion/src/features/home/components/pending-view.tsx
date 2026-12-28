@@ -3,6 +3,7 @@ import type {
   HomeWidget,
   PendingOpportunityRow,
   PortalAlertRow,
+  PortalAlertStatusValue,
   UnassignedInquiryRow,
   UpcomingSigningRow,
   UrgencyValue,
@@ -57,6 +58,14 @@ function inquirySubject(row: UnassignedInquiryRow): string {
   const subject = row.propertyCode ?? row.developmentName;
   return subject === undefined ? channel : `${channel} · ${subject}`;
 }
+
+const ALERT_STATUS_LABELS: Readonly<
+  Record<PortalAlertStatusValue, { readonly badge: string; readonly sentence: string }>
+> = {
+  error: { badge: 'Con error', sentence: 'no se pudo publicar' },
+  paused: { badge: 'Pausado', sentence: 'está pausado' },
+  payment_required: { badge: 'Pago requerido', sentence: 'espera un pago' },
+};
 
 function alertHref(row: PortalAlertRow): Route {
   return row.owner.kind === 'property'
@@ -507,7 +516,7 @@ export function PendingView({
               urgency={row.urgency}
               avatar={<MegaphoneIcon className="size-4" />}
               title={alertSubject(row)}
-              age={row.status === 'error' ? 'Con error' : 'Pausado'}
+              age={ALERT_STATUS_LABELS[row.status].badge}
               detail={`${PORTAL_LABELS[row.portal]} · ${formatAge(row.since, now)}`}
               quote={row.lastError}
               actions={
@@ -618,8 +627,8 @@ function alertsTile(widget: HomeWidget<PortalAlertRow>, now: Date): ReactNode {
         ) : (
           <>
             <Strong>{first.owner.kind === 'property' ? first.owner.code : first.owner.name}</Strong>{' '}
-            {first.status === 'error' ? 'no se pudo publicar' : 'está pausado'} en{' '}
-            {PORTAL_LABELS[first.portal]} ({formatAge(first.since, now)}).
+            {ALERT_STATUS_LABELS[first.status].sentence} en {PORTAL_LABELS[first.portal]} (
+            {formatAge(first.since, now)}).
           </>
         )
       }

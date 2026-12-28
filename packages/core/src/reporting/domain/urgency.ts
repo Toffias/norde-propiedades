@@ -29,8 +29,8 @@ export function signingUrgency(signingDate: string, today: string): Urgency {
   return days <= SIGNING_WARNING_DAYS ? 'warning' : 'ok';
 }
 
-/** Un aviso con problemas: rojo si falló, ámbar si está pausado (por el portal o a mano allá). */
-export function portalAlertUrgency(status: 'paused' | 'error'): Urgency {
+/** Un aviso con problemas: rojo si falló, ámbar si el portal lo pausó o espera un pago. */
+export function portalAlertUrgency(status: 'paused' | 'payment_required' | 'error'): Urgency {
   return status === 'error' ? 'overdue' : 'warning';
 }
 

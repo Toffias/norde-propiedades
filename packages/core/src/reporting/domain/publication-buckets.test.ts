@@ -25,6 +25,17 @@ describe('publicationTier', () => {
     expect(publicationTier('simple', 'HOME')).toBe('featured');
     expect(publicationTier('simple', 'SUPERDESTACADO')).toBe('featured');
   });
+
+  it('is simple with silver and featured with any gold plan (MercadoLibre)', () => {
+    expect(publicationTier('simple', 'silver')).toBe('simple');
+    expect(publicationTier('featured', 'gold')).toBe('featured');
+    expect(publicationTier('featured', 'gold_premium')).toBe('featured');
+    expect(publicationTier('featured', 'gold_special')).toBe('featured');
+  });
+
+  it('is featured with gold_special even when it was stored as simple (linked from Tokko)', () => {
+    expect(publicationTier('simple', 'gold_special')).toBe('featured');
+  });
 });
 
 describe('publicationCriteria', () => {
@@ -120,6 +131,19 @@ describe('tallyPublications', () => {
       error: 8,
       missing: 9,
     });
+  });
+
+  it('counts the silver listings of MercadoLibre as simple', () => {
+    expect(
+      tallyPublications(
+        [
+          tally('published', 10, { plan: 'silver' }),
+          tally('published', 2, { listingType: 'featured', plan: 'gold_premium' }),
+          tally('published', 1, { plan: 'gold_special' }),
+        ],
+        0,
+      ),
+    ).toMatchObject({ published: 13, simple: 10, featured: 3 });
   });
 
   it('ignores the unpublished listings', () => {

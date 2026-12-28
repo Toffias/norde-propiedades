@@ -253,16 +253,17 @@ describe('DrizzleHomeDashboardQuery: pending', () => {
     expect(pending.items.map((item) => item.clientPhone)).toEqual([undefined, '+5491155550002']);
   });
 
-  it('lists the failed listings first, then the ones the portal paused, by how long they have been so', async () => {
+  it('lists the failed listings first, then the ones the portal paused or holds unpaid, by how long they have been so', async () => {
     const propertyId = await insertProperty(1);
     await seedDevelopments();
     await seedPortalAlerts(propertyId);
 
     const alerts = await home.portalAlerts(5);
-    expect(alerts.total).toBe(3);
+    expect(alerts.total).toBe(4);
     expect(alerts.items.map((item) => [item.id, item.status])).toEqual([
       [id('c100', 2), 'error'],
       [id('c100', 3), 'paused'],
+      [id('c100', 6), 'payment_required'],
       [id('c100', 1), 'paused'],
     ]);
     expect(alerts.items[0]).toMatchObject({
@@ -596,6 +597,15 @@ async function seedPortalAlerts(propertyId: string) {
     // Pausada por el equipo (sin motivo del portal): no es un problema, como en Difusión.
     listing(4, { operation: 'rent', status: 'paused' }),
     listing(5, { operation: 'temporary_rent', status: 'unpublished' }),
+    listing(6, {
+      portal: 'mercadolibre_developments',
+      propertyId: null,
+      developmentId: id('e000', 2),
+      operation: null,
+      status: 'payment_required',
+      lastError: 'MercadoLibre espera un pago para mostrar el aviso.',
+      lastSyncedAt: new Date('2026-09-30T11:00:00Z'),
+    }),
   ]);
 }
 

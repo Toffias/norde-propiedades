@@ -233,7 +233,7 @@ describe('GetUpcomingSignings', () => {
 });
 
 describe('GetPortalAlerts', () => {
-  const alert = (id: string, status: 'paused' | 'error') => ({
+  const alert = (id: string, status: 'paused' | 'payment_required' | 'error') => ({
     id,
     portal: 'mercadolibre' as const,
     status,
@@ -244,10 +244,13 @@ describe('GetPortalAlerts', () => {
 
   it('lists the listings with problems, the failed ones in red', async () => {
     const home = new StubHomeDashboardQuery();
-    home.alerts = { total: 2, items: [alert('l1', 'error'), alert('l2', 'paused')] };
+    home.alerts = {
+      total: 3,
+      items: [alert('l1', 'error'), alert('l2', 'paused'), alert('l3', 'payment_required')],
+    };
     const publisher = Actor.user(AGENT_ID, ['portals:publish']);
     const widget = unwrap(await new GetPortalAlerts({ home }).execute({}, publisher));
-    expect(widget.items.map((row) => row.urgency)).toEqual(['overdue', 'warning']);
+    expect(widget.items.map((row) => row.urgency)).toEqual(['overdue', 'warning', 'warning']);
     expect(widget.urgency).toBe('overdue');
     expect(home.calls[0]).toEqual({ method: 'portalAlerts', scope: undefined, args: [5] });
   });

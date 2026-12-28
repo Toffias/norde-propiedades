@@ -5,7 +5,6 @@ import {
   PUBLICATION_BUCKETS,
   publicationCriteria,
   publicationTier,
-  SIMPLE_PLANS,
   tallyPublications,
 } from './publication-buckets';
 
@@ -17,20 +16,25 @@ describe('publication buckets', () => {
 
 describe('publicationTier', () => {
   it('is featured by its listing type (MercadoLibre)', () => {
-    expect(publicationTier('featured', undefined, undefined)).toBe('featured');
-    expect(publicationTier('simple', undefined, undefined)).toBe('simple');
+    expect(publicationTier('featured', undefined)).toBe('featured');
+    expect(publicationTier('simple', undefined)).toBe('simple');
   });
 
   it('is featured by any plan but SIMPLE (Zonaprop)', () => {
-    expect(publicationTier('simple', 'SIMPLE', SIMPLE_PLANS)).toBe('simple');
-    expect(publicationTier('simple', 'HOME', SIMPLE_PLANS)).toBe('featured');
-    expect(publicationTier('simple', 'SUPERDESTACADO', SIMPLE_PLANS)).toBe('featured');
+    expect(publicationTier('simple', 'SIMPLE')).toBe('simple');
+    expect(publicationTier('simple', 'HOME')).toBe('featured');
+    expect(publicationTier('simple', 'SUPERDESTACADO')).toBe('featured');
   });
 
-  it('follows the type set by the plan in MercadoLibre: silver is simple', () => {
-    expect(publicationTier('simple', 'silver', undefined)).toBe('simple');
-    expect(publicationTier('featured', 'gold', undefined)).toBe('featured');
-    expect(publicationTier('featured', 'gold_premium', undefined)).toBe('featured');
+  it('is simple with silver and featured with any gold plan (MercadoLibre)', () => {
+    expect(publicationTier('simple', 'silver')).toBe('simple');
+    expect(publicationTier('featured', 'gold')).toBe('featured');
+    expect(publicationTier('featured', 'gold_premium')).toBe('featured');
+    expect(publicationTier('featured', 'gold_special')).toBe('featured');
+  });
+
+  it('is featured with gold_special even when it was stored as simple (linked from Tokko)', () => {
+    expect(publicationTier('simple', 'gold_special')).toBe('featured');
   });
 });
 
@@ -84,7 +88,6 @@ describe('tallyPublications with listings awaiting the portal', () => {
         },
       ],
       0,
-      undefined,
     );
     expect(counts).toMatchObject({ pending: 2, review: 1, published: 0 });
   });
@@ -117,7 +120,6 @@ describe('tallyPublications', () => {
           tally('error', 8),
         ],
         9,
-        SIMPLE_PLANS,
       ),
     ).toEqual({
       published: 11,
@@ -137,15 +139,15 @@ describe('tallyPublications', () => {
         [
           tally('published', 10, { plan: 'silver' }),
           tally('published', 2, { listingType: 'featured', plan: 'gold_premium' }),
+          tally('published', 1, { plan: 'gold_special' }),
         ],
         0,
-        undefined,
       ),
-    ).toMatchObject({ published: 12, simple: 10, featured: 2 });
+    ).toMatchObject({ published: 13, simple: 10, featured: 3 });
   });
 
   it('ignores the unpublished listings', () => {
-    expect(tallyPublications([tally('unpublished', 3)], 0, undefined)).toMatchObject({
+    expect(tallyPublications([tally('unpublished', 3)], 0)).toMatchObject({
       published: 0,
       paused: 0,
       error: 0,

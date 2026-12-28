@@ -51,6 +51,7 @@ describe('portal catalog', () => {
   it('chooses the MercadoLibre listing type as its plan', () => {
     expect(listingTypeOfPlan('mercadolibre', 'silver')).toBe('simple');
     expect(listingTypeOfPlan('mercadolibre', 'gold')).toBe('featured');
+    expect(listingTypeOfPlan('mercadolibre', 'gold_special')).toBe('featured');
     expect(listingTypeOfPlan('mercadolibre', 'gold_premium')).toBe('featured');
     expect(listingTypeOfPlan('mercadolibre', undefined)).toBeUndefined();
     // En Zonaprop el plan no define simple o destacado.

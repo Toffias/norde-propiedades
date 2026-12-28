@@ -5,7 +5,7 @@ import {
   LISTING_TYPE_VALUES,
 } from '@norde/core/portals/contracts';
 import {
-  simplePlansOf,
+  SIMPLE_PLANS,
   type ListingTally,
   type PortalKindTally,
   type PortalPublicationRequest,
@@ -267,15 +267,12 @@ export class DrizzlePublicationOverviewQuery implements PublicationOverviewQuery
     request: PortalPublicationRequest,
     criteria: Extract<PublicationCriteria, { kind: 'listed' }>,
   ): SQL | undefined {
-    const simplePlans = simplePlansOf(request.portal);
     const featured = or(
       eq(portalListings.listingType, 'featured'),
-      simplePlans === undefined
-        ? undefined
-        : and(
-            isNotNull(portalListings.plan),
-            sql`${portalListings.plan} <> all(${sql.param([...simplePlans])}::text[])`,
-          ),
+      and(
+        isNotNull(portalListings.plan),
+        sql`${portalListings.plan} <> all(${sql.param([...SIMPLE_PLANS])}::text[])`,
+      ),
     );
     return and(
       eq(portalListings.portal, request.portal),

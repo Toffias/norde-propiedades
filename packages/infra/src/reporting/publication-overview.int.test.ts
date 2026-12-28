@@ -204,27 +204,27 @@ describe('DrizzlePublicationOverviewQuery', () => {
   });
 
   it('lists the silver listings of MercadoLibre as simple, the gold ones as featured', async () => {
-    for (const n of [1, 2, 3]) await insertProperty(n);
+    for (const n of [1, 2, 3, 4]) await insertProperty(n);
     await db.insert(portalAccounts).values({
       portal: 'mercadolibre',
       isEnabled: true,
       ...connected,
       ...stamps,
     });
-    await db
-      .insert(portalListings)
-      .values([
-        listing(1, { propertyId: id('a000', 1), plan: 'silver' }),
-        listing(2, { propertyId: id('a000', 2), listingType: 'featured', plan: 'gold' }),
-        listing(3, { propertyId: id('a000', 3), listingType: 'featured', plan: 'gold_premium' }),
-      ]);
+    await db.insert(portalListings).values([
+      listing(1, { propertyId: id('a000', 1), plan: 'silver' }),
+      listing(2, { propertyId: id('a000', 2), listingType: 'featured', plan: 'gold' }),
+      listing(3, { propertyId: id('a000', 3), listingType: 'featured', plan: 'gold_premium' }),
+      // Vinculado de Tokko antes de que Oro especial fuera un plan destacado.
+      listing(4, { propertyId: id('a000', 4), plan: 'gold_special' }),
+    ]);
     expect(await codes(request('mercadolibre', 'property', 'simple'))).toEqual({
       total: 1,
       codes: ['NOR001'],
     });
     expect(await codes(request('mercadolibre', 'property', 'featured'))).toEqual({
-      total: 2,
-      codes: ['NOR003', 'NOR002'],
+      total: 3,
+      codes: ['NOR004', 'NOR003', 'NOR002'],
     });
   });
 

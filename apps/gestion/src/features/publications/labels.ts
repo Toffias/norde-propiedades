@@ -15,7 +15,11 @@ export const BUCKET_LABELS: Readonly<
   featured: { label: 'Destacadas', hint: 'Publicadas con más exposición', tone: 'green' },
   pending: { label: 'Publicando', hint: 'En cola para mandar al portal', tone: 'amber' },
   paused: { label: 'Pausadas', hint: 'Por el equipo o por una reserva', tone: 'gray' },
-  review: { label: 'A revisar', hint: 'Pausadas o vencidas por el portal', tone: 'amber' },
+  review: {
+    label: 'A revisar',
+    hint: 'Pausadas o vencidas por el portal, o con pago requerido',
+    tone: 'amber',
+  },
   error: { label: 'Con error', hint: 'El portal las rechazó: no están publicadas', tone: 'red' },
   missing: { label: 'Sin publicar', hint: 'Disponibles y sin aviso en el portal', tone: 'gray' },
 };

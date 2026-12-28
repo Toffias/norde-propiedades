@@ -203,6 +203,31 @@ describe('DrizzlePublicationOverviewQuery', () => {
     expect(await query.missingCount('zonaprop', 'development', PUBLISHABLE)).toBe(1);
   });
 
+  it('lists the silver listings of MercadoLibre as simple, the gold ones as featured', async () => {
+    for (const n of [1, 2, 3]) await insertProperty(n);
+    await db.insert(portalAccounts).values({
+      portal: 'mercadolibre',
+      isEnabled: true,
+      ...connected,
+      ...stamps,
+    });
+    await db
+      .insert(portalListings)
+      .values([
+        listing(1, { propertyId: id('a000', 1), plan: 'silver' }),
+        listing(2, { propertyId: id('a000', 2), listingType: 'featured', plan: 'gold' }),
+        listing(3, { propertyId: id('a000', 3), listingType: 'featured', plan: 'gold_premium' }),
+      ]);
+    expect(await codes(request('mercadolibre', 'property', 'simple'))).toEqual({
+      total: 1,
+      codes: ['NOR001'],
+    });
+    expect(await codes(request('mercadolibre', 'property', 'featured'))).toEqual({
+      total: 2,
+      codes: ['NOR003', 'NOR002'],
+    });
+  });
+
   it('lists each counter, the latest change first', async () => {
     await seed();
     expect(await codes(request('mercadolibre', 'property', 'published'))).toEqual({

@@ -90,11 +90,11 @@ export {
   type ListPortalPublicationsError,
   type PortalKindNotPublishedError,
 } from './application/queries/list-portal-publications';
+export { simplePlansOf } from './application/publication-support';
 export {
   PUBLICATION_BUCKETS,
   publicationCriteria,
   publicationTier,
-  SIMPLE_PLANS,
   type ListingTally,
   type PublicationBucket,
   type PublicationCriteria,

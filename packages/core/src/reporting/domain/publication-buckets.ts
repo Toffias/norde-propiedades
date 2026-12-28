@@ -28,15 +28,25 @@ export type PublicationBucket = (typeof PUBLICATION_BUCKETS)[number];
 export type PublicationTier = 'simple' | 'featured';
 
 /**
- * Los planes de Zonaprop que no destacan el aviso. Cualquier otro plan contratado (`HOME`,
- * `SUPERDESTACADO`…) cuenta como destacada.
+ * Los planes que no destacan el aviso, en los portales donde el plan no define el tipo (Zonaprop):
+ * cualquier otro plan contratado (`HOME`, `SUPERDESTACADO`…) cuenta como destacada.
  */
 export const SIMPLE_PLANS: readonly string[] = ['SIMPLE'];
 
-/** Una publicación es destacada por su tipo (MercadoLibre) o por su plan (Zonaprop). */
-export function publicationTier(listingType: string, plan: string | undefined): PublicationTier {
+/**
+ * Una publicación es destacada por su tipo (MercadoLibre) o por su plan (Zonaprop). `simplePlans`
+ * son los planes simples del portal, o `undefined` si el tipo ya sale del plan y alcanza con mirarlo
+ * (MercadoLibre: Plata es simple; Oro y Oro Premium, destacadas).
+ */
+export function publicationTier(
+  listingType: string,
+  plan: string | undefined,
+  simplePlans: readonly string[] | undefined,
+): PublicationTier {
   if (listingType === 'featured') return 'featured';
-  if (plan !== undefined && !SIMPLE_PLANS.includes(plan)) return 'featured';
+  if (plan !== undefined && simplePlans !== undefined && !simplePlans.includes(plan)) {
+    return 'featured';
+  }
   return 'simple';
 }
 
@@ -105,8 +115,12 @@ export interface ListingTally {
 
 export type PublicationCounts = Readonly<Record<PublicationBucket, number>>;
 
-/** Reparte los agregados en los contadores. `missing` se cuenta aparte. */
-export function tallyPublications(tallies: readonly ListingTally[], missing: number) {
+/** Reparte los agregados de un portal en los contadores. `missing` se cuenta aparte. */
+export function tallyPublications(
+  tallies: readonly ListingTally[],
+  missing: number,
+  simplePlans: readonly string[] | undefined,
+) {
   const counts: Record<PublicationBucket, number> = {
     published: 0,
     simple: 0,
@@ -121,7 +135,7 @@ export function tallyPublications(tallies: readonly ListingTally[], missing: num
     switch (tally.status) {
       case 'published':
         counts.published += tally.count;
-        counts[publicationTier(tally.listingType, tally.plan)] += tally.count;
+        counts[publicationTier(tally.listingType, tally.plan, simplePlans)] += tally.count;
         break;
       case 'pending':
       case 'processing':

@@ -2,7 +2,7 @@ import { PORTAL_CATALOG, PORTALS } from '../../../portals';
 import { err, ok, type Actor, type ForbiddenError, type Result } from '../../../shared';
 import type { PublicationOverview } from '../../contracts';
 import { tallyPublications } from '../../domain/publication-buckets';
-import { canSeePublications, PUBLISHABLE } from '../publication-support';
+import { canSeePublications, PUBLISHABLE, simplePlansOf } from '../publication-support';
 import type { PublicationOverviewQuery } from '../ports/publication-overview-query';
 
 export type GetPublicationOverviewError = ForbiddenError;
@@ -43,7 +43,11 @@ export class GetPublicationOverview {
           const index = targets.findIndex((t) => t.portal === portal && t.kind === kind);
           return {
             kind,
-            counts: tallyPublications(tally?.tallies ?? [], missing[index] ?? 0),
+            counts: tallyPublications(
+              tally?.tallies ?? [],
+              missing[index] ?? 0,
+              simplePlansOf(portal),
+            ),
             publishedOwners: tally?.publishedOwners ?? 0,
           };
         }),

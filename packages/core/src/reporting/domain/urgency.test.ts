@@ -38,9 +38,10 @@ describe('signingUrgency', () => {
 });
 
 describe('portalAlertUrgency', () => {
-  it('is overdue when the listing failed and asks for attention when it is paused', () => {
+  it('is overdue when the listing failed and asks for attention when it is paused or unpaid', () => {
     expect(portalAlertUrgency('error')).toBe('overdue');
     expect(portalAlertUrgency('paused')).toBe('warning');
+    expect(portalAlertUrgency('payment_required')).toBe('warning');
   });
 });
 

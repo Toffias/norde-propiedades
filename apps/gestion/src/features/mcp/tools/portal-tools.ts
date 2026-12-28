@@ -253,7 +253,7 @@ export const PORTAL_TOOLS: readonly McpTool[] = [
     name: 'get_portal_alerts',
     title: 'Alertas de portales',
     description:
-      'Las alertas de portales del Inicio: los avisos que necesitan atención (con error o pausados por el portal).',
+      'Las alertas de portales del Inicio: los avisos que necesitan atención (con error, pausados por el portal o con el pago pendiente).',
     input: NoInputSchema,
     readOnly: true,
     run: (_input, { useCases, actor }) => useCases.reporting.getPortalAlerts.execute({}, actor),

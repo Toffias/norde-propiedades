@@ -28,12 +28,12 @@ export type PublicationBucket = (typeof PUBLICATION_BUCKETS)[number];
 export type PublicationTier = 'simple' | 'featured';
 
 /**
- * Los planes de Zonaprop que no destacan el aviso. Cualquier otro plan contratado (`HOME`,
- * `SUPERDESTACADO`…) cuenta como destacada.
+ * Los planes que no destacan el aviso: Simple en Zonaprop y Plata (`silver`) en MercadoLibre.
+ * Cualquier otro plan (`HOME`, `SUPERDESTACADO`, `gold`, `gold_special`…) cuenta como destacada.
  */
-export const SIMPLE_PLANS: readonly string[] = ['SIMPLE'];
+export const SIMPLE_PLANS: readonly string[] = ['SIMPLE', 'silver'];
 
-/** Una publicación es destacada por su tipo (MercadoLibre) o por su plan (Zonaprop). */
+/** Una publicación es destacada por su tipo o por su plan, el que la destaque. */
 export function publicationTier(listingType: string, plan: string | undefined): PublicationTier {
   if (listingType === 'featured') return 'featured';
   if (plan !== undefined && !SIMPLE_PLANS.includes(plan)) return 'featured';

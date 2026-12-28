@@ -40,8 +40,13 @@ export function PublicationSummary({ overview }: { readonly overview: Publicatio
         ? 'xl:grid-cols-4'
         : 'xl:grid-cols-3';
 
+  // `grid-cols-1` limita la columna al ancho de la pantalla: sin ella, el encabezado de un portal
+  // la ensancha en el celular.
   return (
-    <div data-tour="publications-summary" className={cn('grid gap-4 sm:grid-cols-2', columns)}>
+    <div
+      data-tour="publications-summary"
+      className={cn('grid grid-cols-1 gap-4 sm:grid-cols-2', columns)}
+    >
       <ChannelCard
         title="Para difundir"
         leading={
@@ -164,7 +169,7 @@ function ChannelCard({
       <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
         <h2 className="flex min-w-0 items-center gap-2 text-base font-bold">
           {leading}
-          <span className="truncate">{title}</span>
+          <span className="min-w-0 sm:truncate">{title}</span>
         </h2>
         {action !== undefined && <div className="-my-1.5 shrink-0">{action}</div>}
       </div>

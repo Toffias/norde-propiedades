@@ -39,7 +39,7 @@ describe('GetPublicationOverview', () => {
             {
               status: 'published',
               listingType: 'simple',
-              plan: undefined,
+              plan: 'silver',
               hasReason: false,
               count: 10,
             },

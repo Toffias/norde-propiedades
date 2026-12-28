@@ -22,7 +22,10 @@ import type {
   UnassignedInquiryRecord,
   UpcomingSigningRecord,
 } from '@norde/core/reporting';
-import { INQUIRY_MESSAGE_EXCERPT_LENGTH } from '@norde/core/reporting/contracts';
+import {
+  INQUIRY_MESSAGE_EXCERPT_LENGTH,
+  PORTAL_ALERT_STATUS_VALUES,
+} from '@norde/core/reporting/contracts';
 import type { PageSlice } from '@norde/core/shared';
 import {
   and,
@@ -35,6 +38,7 @@ import {
   isNotNull,
   isNull,
   lte,
+  ne,
   or,
   sql,
   type AnyColumn,
@@ -66,9 +70,9 @@ const Portal = z.enum(PORTALS);
 /**
  * Los estados de un aviso con problemas (`portal_listings_portal_status_idx`). Una pausada solo
  * cuenta si la pausó o la venció el portal (dejó motivo), como el contador "Revisar" de Difusión.
+ * Una que espera un pago cuenta siempre.
  */
-const ALERT_STATUSES = ['error', 'paused'] as const;
-const AlertStatus = z.enum(ALERT_STATUSES);
+const AlertStatus = z.enum(PORTAL_ALERT_STATUS_VALUES);
 
 /** Estados editables de oportunidades: una lista corta de configuración. */
 const MAX_STAGES = 50;
@@ -215,8 +219,8 @@ export class DrizzleHomeDashboardQuery implements HomeDashboardQuery {
     // pausadas se filtra sobre esas filas (las mismas reglas que Difusión: error o "Revisar").
     const where = and(
       inArray(portalListings.portal, [...PORTALS]),
-      inArray(portalListings.status, [...ALERT_STATUSES]),
-      or(eq(portalListings.status, 'error'), isNotNull(portalListings.lastError)),
+      inArray(portalListings.status, [...PORTAL_ALERT_STATUS_VALUES]),
+      or(ne(portalListings.status, 'paused'), isNotNull(portalListings.lastError)),
     );
     const since = sql<Date>`coalesce(${portalListings.lastSyncedAt}, ${portalListings.updatedAt})`;
     const [rows, [total]] = await Promise.all([
